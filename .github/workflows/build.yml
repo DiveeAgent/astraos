@@ -105,12 +105,14 @@ jobs:
           cargo build --release --locked -p lyra -p release
           tools/build.sh -p astrad -p lyra -p guest -p link; tools/build.sh desktop; ls -la target/x86_64-unknown-linux-musl/release | grep -v '\.d$'
       - name: The image
+        id: image
         run: |
           python3 image/build.py --iso --bundle; rm -f keys/astraos-apps.key
           mkdir -p out; mv "build/image/astraOS-$V.iso" "build/image/astraOS-$V.tnuup" out/; (cd out && sha256sum astraOS-* > SHA256SUMS && cat SHA256SUMS && ls -la)
       - name: Does it start?
+        id: starts
         run: |
-          sudo chmod 666 /dev/kvm || true; export VM_PORT=4700; mkdir -p pictures
+          sudo chmod 666 /dev/kvm || true; export VM_PORT=4700; mkdir -p pictures freetnu/build/test
           python3 freetnu/tools/vm.py start "out/astraOS-$V.iso" --mem 6G --cpu host -- -enable-kvm -global VGA.xres=1600 -global VGA.yres=1000 -global VGA.vgamem_mb=64
           for k in 1 2 3 4; do sleep 30; python3 freetnu/tools/vm.py shot "pictures/$k.png"; done; python3 freetnu/tools/vm.py stop || true
           # a picture with nothing on it is small
@@ -118,16 +120,18 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: pictures, path: pictures, retention-days: 14 }
-      - if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+      - if: ${{ !cancelled() && steps.image.outcome == 'success' && !startsWith(github.ref, 'refs/tags/') }}
         uses: actions/upload-artifact@v4
         with: { name: "astraOS-${{ env.V }}", path: out, retention-days: 7, compression-level: 0 }
+      # (a draft may be made of a version that has not started here: whoever signs it
+      # looks at the pictures; what the runner signs by itself must have started)
       - name: The release
-        if: startsWith(github.ref, 'refs/tags/')
-        env: { GH_TOKEN: "${{ github.token }}", ASTRA_OTA_KEY: "${{ secrets.ASTRA_OTA_KEY }}" }
+        if: ${{ !cancelled() && steps.image.outcome == 'success' && startsWith(github.ref, 'refs/tags/') }}
+        env: { GH_TOKEN: "${{ github.token }}", ASTRA_OTA_KEY: "${{ secrets.ASTRA_OTA_KEY }}", STARTS: "${{ steps.starts.outcome }}" }
         run: |
           if [ "$(gh release view "v$V" --json isDraft -q .isDraft 2>/dev/null)" = false ]; then echo "$V is out already"; exit 1; fi
           gh release view "v$V" >/dev/null 2>&1 || gh release create "v$V" --draft --verify-tag --title "astraOS $V" --notes-file "docs/releases/$V.txt"
-          if [ -n "$ASTRA_OTA_KEY" ]; then
+          if [ -n "$ASTRA_OTA_KEY" ] && [ "$STARTS" = success ]; then
             target/release/astra-release make --version "$V" --bundle "out/astraOS-$V.tnuup" --iso "out/astraOS-$V.iso" --notes "docs/releases/$V.txt" --out signed
             gh release upload "v$V" --clobber out/* signed/stable.manifest signed/stable.manifest.sig; gh release edit "v$V" --draft=false --latest
           else
