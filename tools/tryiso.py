@@ -61,7 +61,7 @@ def main():
     a = sys.argv[1:]; bios = "--bios" in a; keep = a[a.index("--keep") + 1] if "--keep" in a else None
     iso, out = a[0], a[1]; os.makedirs(out, exist_ok=True); d = tempfile.mkdtemp(prefix="tryiso"); disk = keep or os.path.join(d, "disk"); n = [0]; slow = 1 if KVM else 6
     with open(disk, "wb") as f: f.truncate(30 << 30)
-    uefi = None if bios else firmware(); drive = ["-drive", f"if=none,id=d,file={disk},format=raw,cache=unsafe", "-device", "ide-hd,drive=d,serial=try,bootindex=1" if bios else "nvme,drive=d,serial=try,bootindex=1"] # (a BIOS does not start from NVMe)
+    uefi = None if bios else firmware(); drive = ["-drive", f"if=none,id=d,file={disk},format=raw,cache=unsafe", "-device", "ide-hd,bus=ide.1,drive=d,serial=try,bootindex=1" if bios else "nvme,drive=d,serial=try,bootindex=1"] # (a BIOS does not start from NVMe)
     def shot(m, name): n[0] += 1; p = m.look(); s = save(p, f"{out}/{n[0]:02}-{name}.png"); print(f"{n[0]:02} {name}: {s >> 10} KiB", flush=True); return p, s
     def there(m, name, least, secs):
         """Waits until there is more on the screen than a plain colour."""
@@ -81,10 +81,13 @@ def main():
         m.click(cx - 350 + 38 + 9, cy + 218); time.sleep(slow); shot(m, "agreed"); nxt(); end = time.time() + 900 * slow
         # the button on the right comes back when it has ended, well or not
         def ended(p): w, _, px = p; o = (int(cy + 300 - 24 - 17) * w + int(cx + 350 - 38 - 8)) * 3; r, g, b = px[o:o + 3]; return r > 180 and g < 60 and b > 70
-        time.sleep(5 * slow); k = 0
+        time.sleep(5 * slow); k = 0; was, since = None, time.time()
         while time.time() < end:
             p = m.look(); wrote = os.stat(disk).st_blocks * 512; k += 1
             if ended(p): break
+            # (the bar and the disk stand still: the machine hangs)
+            if (p[2], wrote) != was: was, since = (p[2], wrote), time.time()
+            elif time.time() - since > 180 * slow: shot(m, "stuck"); sys.exit(f"the installation hangs, with {wrote >> 20} MiB on the disk")
             if k % 4 == 1: shot(m, "work"); print(f"   on the disk: {wrote >> 20} MiB", flush=True)
             time.sleep(5 * slow)
         shot(m, "end"); print(f"   on the disk: {wrote >> 20} MiB", flush=True)
