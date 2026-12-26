@@ -35,10 +35,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: v
-        run: echo "tag=$(cat image/freetnu.txt)" >> "$GITHUB_OUTPUT"
+        # (with its commit: a tag that was moved is another version)
+        run: |
+          t=$(cat image/freetnu.txt); c=$(git ls-remote https://github.com/tnuproject/freetnu "refs/tags/$t^{}" "refs/tags/$t" | sort -k2 | tail -1 | cut -c1-12); test -n "$c"
+          echo "tag=$t" >> "$GITHUB_OUTPUT"; echo "commit=$c" >> "$GITHUB_OUTPUT"
       - id: have
         uses: actions/cache@v4
-        with: { path: freetnu.tar.zst, key: "freetnu-${{ steps.v.outputs.tag }}-1" }
+        with: { path: freetnu.tar.zst, key: "freetnu-${{ steps.v.outputs.tag }}-${{ steps.v.outputs.commit }}" }
       - if: steps.have.outputs.cache-hit != 'true'
         uses: actions/checkout@v4
         with: { repository: tnuproject/freetnu, ref: "${{ steps.v.outputs.tag }}", submodules: true, path: freetnu }
