@@ -1,7 +1,7 @@
 //! astra-release: makes a version of astraOS known.
 //!
 //!   astra-release key                     a new key (once in the life of the system)
-//!   astra-release make --version 27.0 --bundle FILE [--iso FILE] [--notes TEXT or FILE]
+//!   astra-release make --version 27.0 --bundle FILE [--iso FILE or SIZE:SHA256] [--notes TEXT or FILE]
 //!                      [--channel stable] [--variant NAME] [--build ID] --out FOLDER
 //!
 //! The key is in keys/astraos-ota.key (or in ASTRA_OTA_KEY) and never leaves
@@ -32,12 +32,15 @@ fn main() {
             let out = PathBuf::from(must("--out")); std::fs::create_dir_all(&out).unwrap_or_else(|e| die(e)); let v = must("--version"); let ch = get("--channel").unwrap_or("stable".into()); let var = get("--variant").unwrap_or_default(); let line = if var.is_empty() { ch.clone() } else { format!("{ch}-{var}") };
             let put = |from: String, name: String| -> (String, u64, String) { let to = out.join(&name); let id = |p: &Path| { use std::os::unix::fs::MetadataExt; std::fs::metadata(p).ok().map(|m| (m.dev(), m.ino())) }; if id(Path::new(&from)) != id(&to) { let _ = std::fs::remove_file(&to); std::fs::copy(&from, &to).unwrap_or_else(|e| die(format!("{from}: {e}"))); } let (n, s) = sum(&to); if n < 1 << 20 { die(format!("{name} has only {n} bytes")); } (name, n, s) };
             let b = put(must("--bundle"), format!("astraOS-{v}.tnuup")); let mut m = format!("Version: {v}\nCodename: {}\nReleased: {}\nChannel: {ch}\nBuild: {}\n", get("--codename").unwrap_or_default(), today(), get("--build").unwrap_or_default()); if !var.is_empty() { m += &format!("Variant: {var}\n"); } m += &format!("Bundle: {}\nSize: {}\nSHA256: {}\n", b.0, b.1, b.2);
-            if let Some(i) = get("--iso") { let i = put(i, format!("astraOS-{v}.iso")); m += &format!("ISO: {}\nISO-Size: {}\nISO-SHA256: {}\n", i.0, i.1, i.2); } m += &format!("Notes: {}\n", notes(&get("--notes").unwrap_or(format!("astraOS {v}"))));
+            if let Some(i) = get("--iso") { let i = match known(&i) { Some((n, s)) => (format!("astraOS-{v}.iso"), n, s), None => put(i, format!("astraOS-{v}.iso")) }; m += &format!("ISO: {}\nISO-Size: {}\nISO-SHA256: {}\n", i.0, i.1, i.2); } m += &format!("Notes: {}\n", notes(&get("--notes").unwrap_or(format!("astraOS {v}"))));
             std::fs::write(out.join(format!("{line}.manifest")), &m).unwrap_or_else(|e| die(e)); std::fs::write(out.join(format!("{line}.manifest.sig")), format!("{}\n", hex(&k.sign(m.as_bytes()).to_bytes()))).unwrap_or_else(|e| die(e)); print!("{m}");
         }
         _ => die("key or make"),
     }
 }
+/// SIZE:SHA256 of an image that lies elsewhere: it need not be fetched only to be named.
+fn known(i: &str) -> Option<(u64, String)> { let (n, s) = i.split_once(':')?; let n = n.parse().ok().filter(|n| *n >= 1 << 20)?; (s.len() == 64 && s.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))).then(|| (n, s.to_string())) }
+#[test] fn an_image_elsewhere() { let s = "0a".repeat(32); assert_eq!(known(&format!("2000000:{s}")), Some((2_000_000, s.clone()))); for x in ["build/x.iso".to_string(), format!("12:{s}"), format!("2000000:{}", &s[1..]), format!("2000000:{}", s.to_uppercase())] { assert_eq!(known(&x), None); } }
 /// What is new, from a text or from a file with it: the manifest has one line
 /// for it, so the ends of lines are written \n.
 fn notes(n: &str) -> String { let t = if std::path::Path::new(n).is_file() { std::fs::read_to_string(n).unwrap_or_else(|e| die(&format!("{n}: {e}"))) } else { if n.contains('/') && !n.contains(' ') { die(&format!("{n}: there is no such file")); } n.to_string() }; t.trim().lines().map(|l| l.split_whitespace().collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join("\\n") }

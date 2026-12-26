@@ -17,7 +17,7 @@ Computers with astraOS look at `https://github.com/tnuproject/astraos/releases/l
    tools/sign.sh 27.1
    ```
 
-   It fetches the files, checks them, signs the manifest and publishes the draft. From then on computers offer the update.
+   It fetches the bundle and checks it, compares the sum of the image with the one that GitHub counted, signs the manifest and publishes the draft. From then on computers offer the update.
 
 With the secret `ASTRA_OTA_KEY` in the repository the runner does step 5 by itself. That is more comfortable, and less safe: whoever can push a tag can then update every computer.
 
