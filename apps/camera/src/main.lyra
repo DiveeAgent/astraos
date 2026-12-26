@@ -1,0 +1,51 @@
+app "Camera"
+
+save mode = "photo"; save mirror = true; save wait = 0; save cam = ""
+state cams = []; state shots = []; state left = 0; state flash = false; state film = none; state making = false; state wrong = ""
+state player = Player(picture: "live:camera")
+
+on start { look() }
+on reopen { look() }
+on quit { if film != none { endFilm() }; player.close() }
+/// The cameras there are, by name.
+func look() {
+    let o = []; for f in try files.list("/dev") ?? [] { if f.name.starts("video") { let n = (try files.read("/sys/class/video4linux/" + f.name + "/name") ?? f.name).trim(); let i = (try files.read("/sys/class/video4linux/" + f.name + "/index") ?? "0").trim(); if i == "0" { o.add([path: f.path, name: n]) } } }; cams = o
+    if o.empty { wrong = "none"; return }; if not o.any({ it.path == cam }) { cam = o[0].path }; wrong = ""; begin(); gather()
+}
+func begin() { player.load("av://v4l2:" + cam); player.set("vf", mirror ? "hflip" : ""); player.set("mute", true) }
+func gather() { shots = (try files.list(folder()) ?? []).filter({ f in f.ext in ["jpg", "mp4"] }).sorted(by: "time", down: true).slice(0, 24) }
+func folder() { return files.folder("Pictures") + "/Camera" }
+func name_(e) { files.make(folder()); return files.free(folder() + "/" + when(now(), as: "yyyy-MM-dd HH.mm.ss") + "." + e) }
+func press_() { if left > 0 { left = 0; return }; if film != none { endFilm(); return }; if wait > 0 { left = wait; while left > 0 { sleep(1); if left == 0 { return }; left -= 1; if left > 0 { board.ask("sound", "note") } } }; if mode == "photo" { shoot() } else { beginFilm() } }
+func shoot() { let to = name_("jpg"); flash = true; board.ask("sound", "shot"); player.engine.do("screenshot-to-file", to, "video"); sleep(0.12); flash = false; for i in 0..20 { sleep(0.1); if files.exists(to) { break } }; gather() }
+func beginFilm() { let k = "/tmp/astra-camera/" + uuid(); files.make("/tmp/astra-camera"); film = [at: now(), raw: k + ".mkv", wav: k + ".wav", rec: none]; player.set("stream-record", film.raw); film.rec = try sound.record(film.wav) ?? none }
+func endFilm() { let f = film; film = none; player.set("stream-record", ""); if f.rec != none { f.rec.stop() }; making = true; let to = name_("mp4"); let a = f.rec != none and files.exists(f.wav) ? ["-i", f.wav] : []; let r = try process.run(["ffmpeg", "-v", "error", "-y", "-i", f.raw] + a + ["-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest"] + (mirror ? ["-vf", "hflip"] : []) + [to]) ?? none; making = false; if r == none or not r.ok { alert("The video could not be made", r?.error ?? "") } else { try files.delete(f.raw); try files.delete(f.wav) }; gather() }
+every 0.5 { if film != none { film.now = now() } }
+
+window "Camera", width: 760, height: 600, minWidth: 460, minHeight: 400 {
+    stack {
+        stack { gap() }.fill().background(#000000)
+        if wrong == "none" { nothing("camera-slash", "No camera found", "Connected disks appear here automatically.").key("r") { look() } }
+        else { image("live:camera").fill(); if player.wrong != "" { nothing("camera-slash", "The camera is not responding", "It may be in use by another app.") } }
+        if flash { stack { gap() }.fill().background(#ffffff).enter(.none).exit(.fade) }
+        if left > 0 { text(str(left), 150).weight(600).color(#ffffff).shadow(30).id("n" + left).enter(.pop).exit(.fade) }
+        if film != none { row(gap: 8) { stack { gap() }.size(10, 10).round(5).background(#ff3b30); text(clockText((film.now ?? now()) - film.at), 14).weight(600).digits().color(#ffffff) }.padding(14, 7).round(10).background(#00000090).at(0.5, 0).padding(16).enter(.down) }
+        if making { row(gap: 9) { ring(none, 18); text("Processing video…", 13).color(#ffffff) }.padding(14, 8).round(10).background(#00000090).at(0.5, 0).padding(16) }
+        column(gap: 12, align: .fill) {
+            gap()
+            row { gap(); segment([photo: "Photo", video: "Video"], $mode).width(170); gap() }.opacity(film == none ? 1 : 0)
+            row(gap: 14) {
+                stack { if shots.empty { symbol("image", 22).color(#ffffff80) } else { let s = shots[0]; if s.ext == "jpg" { photo(s.path + "?" + s.time).fill() } else { symbol("film-slate.fill", 24).color(#ffffff) } } }.size(54, 54).round(8).background(#ffffff22).clip().onTap { if not shots.empty { files.open(shots[0].path) } }.press(0.9).tip("The last one").context { if not shots.empty { let s = shots[0].path; command("Open", symbol: "arrow-square-out") { files.open(s) }; command("Send with PetalDrop…", symbol: "flower-lotus") { board.launch("petal", [s]) }; command("Show the pictures", symbol: "folder-open") { board.launch("files", [folder()]) }; line(); command("Move to Trash", symbol: "trash", red: true) { files.trash(s); gather() } } }
+                gap(); iconButton("timer", tip: "Wait", on: wait > 0).menu { for k, v in ["0": "Immediately", "3": "3 seconds", "10": "10 seconds"] { command(v, on: str(wait) == k) { wait = k.number() } } }
+                stack { stack { gap() }.size(70, 70).round(35).border(#ffffff, 4); if mode == "photo" { stack { gap() }.size(56, 56).round(28).background(#ffffff) } else { let on = film != none; stack { gap() }.size(on ? 28 : 56, on ? 28 : 56).round(on ? 8 : 28).background(#ff3b30) } }.size(74, 74).onTap { press_() }.press(0.86).key("space") { press_() }.disabled(wrong != "" or making)
+                iconButton("flip-horizontal", tip: "Mirror", on: mirror) { mirror = not mirror; player.set("vf", mirror ? "hflip" : "") }; gap()
+                iconButton("video-camera", tip: "Select camera").menu { for c in cams { command(c.name, on: c.path == cam) { cam = c.path; begin() } } }.frame(54, 54)
+            }
+        }.fill().padding(22, 18)
+    }.context {
+        command(film != none ? "Stop" : "Take", symbol: "camera", keys: "cmd+t", disabled: wrong != "" or making) { press_() }; command("Mirror", on: mirror) { mirror = not mirror; player.set("vf", mirror ? "hflip" : "") }; line()
+        command("Photo", on: mode == "photo", disabled: film != none) { mode = "photo" }; command("Video", on: mode == "video", disabled: film != none) { mode = "video" }; if cams.count > 1 { line(); for c in cams { command(c.name, on: c.path == cam) { cam = c.path; begin() } } }; line(); command("Show the pictures", symbol: "folder-open") { files.make(folder()); board.launch("files", [folder()]) }
+    }
+}
+every 4 { if wrong == "none" { look() } }
+menu "Camera" { command("Take", symbol: "camera", keys: "cmd+t") { press_() }; command("Photo", on: mode == "photo") { mode = "photo" }; command("Video", on: mode == "video") { mode = "video" }; line(); command("Show the pictures", symbol: "folder-open") { files.make(folder()); board.launch("files", [folder()]) } }

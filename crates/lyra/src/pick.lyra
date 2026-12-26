@@ -1,0 +1,139 @@
+// Choosing a file, a folder, or where to keep something: every app has it.
+
+let fileKinds = [
+    image: ["png", "jpg", "jpeg", "webp", "gif", "bmp"],
+    video: ["mp4", "mkv", "mov", "webm", "avi", "m4v", "ogv"],
+    audio: ["mp3", "flac", "ogg", "opus", "m4a", "wav", "aac"],
+    archive: ["zip", "tar", "gz", "xz", "zst", "bz2", "7z", "rar", "tgz"],
+    code: ["rs", "c", "h", "cpp", "py", "js", "ts", "lyra", "sh", "html", "css", "json", "toml", "yaml", "yml", "xml", "java", "go"],
+    pdf: ["pdf"]
+]
+
+/// What kind of thing this is: "image", "video", "audio", "archive", "code", "pdf" or none.
+func fileKind(ext) { for k, v in fileKinds { if ext in v { return k } }; return none }
+
+let _homes = [Desktop: "folder-desktop", Documents: "folder-documents", Downloads: "downloads", Pictures: "folder-pictures", Music: "folder-music", Movies: "folder-videos", Videos: "folder-videos", Applications: "folder-apps"]
+
+/// The icons of the apps, by the name of their file; asked for again when there are others.
+state _shown = [at: 0, all: [:]]
+func _apps() { if now() - _shown.at > 3 { _shown.at = now(); spawn { let m = [:]; for a in (try board.ask("apps")) ?? [] { m[a.path.name.beforeLast(".")] = a.icon; m[a.name] = a.icon }; if m.json() != _shown.all.json() { _shown.all = m } } }; return _shown.all }
+
+/// The folders that everybody has are called by their name in the language of the person (on the disk it stays as it is).
+func folderName(path) { let n = path.name(); return _homes[n] != none and path.folder() == files.path("~") ? n.t() : n }
+
+/// The icon of a file: small pictures show themselves.
+func fileIcon(f, seen = true) {
+    if kind(f) == "text" { let i = _disk.info(f); f = i ?? [dir: false, path: f, name: f.name, ext: f.ext.lower(), time: 0]; if i == none { seen = false } }
+    if f.dir {
+        if f.path == files.path("~") { return "folder-home" }
+        if f.path.folder() == files.path("~") { return _homes[f.name] ?? "folder" }
+        return "folder"
+    }
+    if f.ext in ["apkg", "desktop"] { let a = _apps()[f.name.beforeLast(".")]; return a ?? (f.ext == "apkg" ? _disk.icon(f.path) : none) ?? "app" }
+    if f.ext in ["exe", "msi", "deb", "appimage", "flatpak"] { return "installer" }
+    let k = fileKind(f.ext)
+    if k == "image" and seen { return f.path + "?" + f.time }
+    return k ? "doc-" + k : "document"
+}
+
+struct _Pick { dir = "", list = [], sel = [], name = "", kinds = none, folder = false, saving = false, many = false, gate = none, back = [], title = "", folderName = none, find = "", yes = "", filters = [], filter = 0 }
+
+func _read(p) { p.list = (try _disk.list(p.dir)) ?? [] }
+func _go(p, d) { p.back.add(p.dir); p.dir = d; p.sel = []; p.find = ""; _read(p) }
+func _fits(p, f) {
+    if f.dir { return true }; if p.folder { return false }
+    let k = p.filters.empty ? p.kinds : p.filters[p.filter].kinds
+    return k == none or f.ext in k or k.some({ f.name.lower().ends("." + it) })
+}
+func _done(p, v) { for x in (kind(v) == "list" ? v : [v]) { _disk.give(x) }; p.gate.open(v); win.close() }
+
+func _choose(p) {
+    if p.saving {
+        let n = p.name.trim()
+        if n.empty { return }
+        let to = p.dir + "/" + n
+        if _disk.exists(to) and not confirm(t("Replace “{}”?", n), "A file with this name already exists in the folder.", yes: "Replace", red: true) { return }
+        return _done(p, to)
+    }
+    if p.folder { return _done(p, p.sel.empty ? p.dir : p.sel[0]) }
+    if p.sel.empty { return }
+    let f = _disk.info(p.sel[0])
+    if f != none and f.dir { return _go(p, f.path) }
+    _done(p, p.many ? p.sel : p.sel[0])
+}
+
+func _start(p) { p.gate = gate(); p.dir = files.path(p.dir); _read(p); open("_pick", p); return p.gate.wait() }
+
+/// Asks for a file. None: they changed their mind.
+func files_pick(kinds = none, many = false, folder = false, title = none, from = "~") {
+    return _start(_Pick(dir: from, kinds: kind(kinds) == "text" ? fileKinds[kinds] : kinds, many: many, folder: folder, title: title ?? (folder ? "Choose a folder" : "Open")))
+}
+/// Asks where something is to be kept.
+func files_save(name, title = none, from = "~/Documents") {
+    return _start(_Pick(dir: from, name: name, saving: true, title: title ?? "Save"))
+}
+
+/// What a program of Linux asks for (the Files of apps/choose); the files, and which filter was on.
+func files_ask(q) {
+    let p = _Pick(dir: q.from, name: q.name, saving: q.saving, folder: q.folder, many: q.many, title: q.title, yes: q.yes, filters: q.filters, filter: q.filter)
+    let got = _start(p)
+    return [files: got == none ? [] : kind(got) == "list" ? got : [got], filter: p.filter]
+}
+
+window _pick p.title, width: 780, height: 500, minWidth: 560, minHeight: 360, remember: false, onClose: { p.gate.open(none); win.close() } { p in
+    let shown = p.list.filter { f in p.find.empty or f.name.like(p.find) }
+    split {
+        sidebar(width: 190) {
+            section("Places")
+            for n in ["", "Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos"] {
+                let d = files.path("~") + (n.empty ? "" : "/" + n)
+                if n.empty or _disk.exists(d) {
+                    sideItem(n.empty ? "Home" : t(n), symbol: ["": "house", Desktop: "desktop", Documents: "file-text", Downloads: "download-simple", Pictures: "image", Music: "music-notes", Movies: "film-strip", Videos: "film-strip"][n], selected: p.dir == d) { _go(p, d) }
+                }
+            }
+        }
+        column(gap: 0, align: .fill) {
+            row(gap: 8) {
+                iconButton("caret-left") { if not p.back.empty { p.dir = p.back.pop(); p.sel = []; _read(p) } }.disabled(p.back.empty)
+                iconButton("arrow-up") { _go(p, p.dir.folder()) }.disabled(p.dir == "/")
+                column(gap: 0) { heading(p.dir == files.path("~") ? "Home" : folderName(p.dir)).lines(1); if p.title != "" and p.title != "Open" and p.title != "Save" { small(p.title).lines(1) } }
+                gap()
+                search($p.find).width(190)
+                if p.saving or p.folder { iconButton("folder-plus") { p.folderName = t("New Folder") } }
+            }.height(52).padding(x: 14)
+            divider()
+            if shown.empty { nothing("folder-open", "No Items", "") } else {
+                scroll {
+                    grid(min: 96, gap: 6) {
+                        for f in shown {
+                            let on = f.path in p.sel
+                            column(gap: 5, align: .center) {
+                                image(fileIcon(f)).size(56).round(6)
+                                text(f.dir ? folderName(f.path) : f.name, 12).center().lines(2, fit: f.dir).color(on ? .onAccent : .text)
+                            }.padding(6, 8).round(12).background(on ? .accent : .clear).fillWidth().opacity(_fits(p, f) ? 1 : 0.35).id(f.path).onTap {
+                                if not _fits(p, f) { return }
+                                if p.saving and not f.dir { p.name = f.name }
+                                if p.many and not f.dir { if on { p.sel.remove(f.path) } else { p.sel = p.sel.filter { not (_disk.info(it) ?? [dir: true]).dir }; p.sel.add(f.path) } } else { p.sel = [f.path] }
+                            }.onDouble { if f.dir { _go(p, f.path) } else if _fits(p, f) { p.sel = [f.path]; _choose(p) } }
+                        }
+                    }.padding(12)
+                }
+            }
+            divider()
+            row(gap: 10) {
+                if p.filters.count > 1 { picker(p.filters.map({ f, i in [id: i, name: f.name] }), $p.filter) }
+                if p.saving { field($p.name, hint: "Name", onEnter: { _choose(p) }).focus() } else { gap() }
+                button("Cancel") { _done(p, none) }.key("escape") { _done(p, none) }
+                button(p.yes != "" ? p.yes : p.saving ? "Save" : p.folder ? "Choose" : "Open", style: .main) { _choose(p) }.disabled(p.saving ? p.name.trim().empty : not p.folder and p.sel.empty)
+            }.padding(14, 11)
+        }
+    }
+    if p.folderName != none {
+        sheet(close: { p.folderName = none }, width: 320) {
+            heading("New Folder")
+            let make = { let d = p.dir + "/" + p.folderName.trim(); _disk.make(d); p.folderName = none; _go(p, d) }
+            field($p.folderName, onEnter: make).focus()
+            row { gap(); button("Cancel") { p.folderName = none }; button("Create", style: .main, action: make) }
+        }
+    }
+}

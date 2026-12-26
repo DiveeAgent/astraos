@@ -1,0 +1,6 @@
+Double = Double
+Points = Points
+Best = Record
+No move is left = Plus aucun coup possible
+{} points = {} points
+Arrows push the tiles, or pull with the pointer. = Les flèches poussent les tuiles, ou fais-les glisser.

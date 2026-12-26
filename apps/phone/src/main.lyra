@@ -1,0 +1,76 @@
+app "MyAstra"
+
+state near = [:]
+state keep = [photos: true]
+state mine = none           // the account's phones, whether they are there now or not
+state code_ = false         // the way to install the app is wanted, though there is a phone
+state asked = 0             // when the lines were made anew the last time
+state quiet = []            // apps whose notifications stay on the phone
+state seen = [:]            // the phone's apps that have said something: id -> name
+state rings = false
+
+on start { look(); more() }
+on reopen { open("main") }
+on active { look(); more() }
+on news(what) { look() }
+func tell(do_, with = none) { return board.ask("near", [do: do_, with: with]) }
+func say(do_, with = [:]) { try { tell("say", [do: do_, with: with]) } catch e { alert("Something went wrong", str(e).t()) } }
+func look() { near = try tell("look") ?? near; turned(near.screen); for a in try board.ask("phone_apps") ?? [] { seen[a.id] = a }; quiet = try board.ask("conf", "quiet_apps") ?? [] }
+func more() { if mine == none and near.id != none { let l = try board.ask("id", [do: "call", with: [path: "/api/id/devices"]]) ?? none; if l != none { mine = l.filter({ it.kind == "phone" or it.kind == "tablet" }).sortBy({ 0 - (it.seen ?? 0) }) } }; let v = try board.ask("id", [do: "phone.look"]) ?? none; if v != none { keep = v.keep ?? keep } }
+func phone() { return (near.phones ?? []).first }
+func ago(x) { let s = now() - x; return s < 90 ? t("just now") : s < 3600 ? t("{} minutes ago", (s / 60).round()) : s < 86400 ? t("{} hours ago", (s / 3600).round()) : when(x, as: "d MMM") }
+/// Looks for the phone once more: with new lines, as after sleep.
+func again() { asked = now(); mine = none; try tell("wake"); more(); look() }
+func call_name(c) { return c.name != "" ? c.name : c.number != "" ? c.number : t("Unknown number") }
+
+/// The phone itself, as far as one sees it from here.
+component picture(p) { stack {
+    stack { }.size(186, 372).round(32).background(gradient(#34343a, #161619)).shadow(30, 14)
+    stack { column(gap: 4, align: .center) { gap(40); text(when(now(), as: "time"), 30).weight(600).color(#ffffff); text(when(now(), as: "EEEE d MMMM").cap(), 11.5).color(#ffffff.fade(0.8)); gap(); stack { symbol(p.charging ? "lightning.fill" : "battery-high.fill", 15).color(#ffffff) }; text(str(p.battery.round()) + "%", 13).weight(600).color(#ffffff); gap(18) }.fill() }.size(172, 358).round(26).background(gradient(#8c2f63, #2b1a45)).clip()
+    stack { }.size(46, 13).round(7).background(#0c0a12).at(0.5, 0.045)
+} }
+component tile_(symbol_, name, sub, color_, on = false, act = none) { column(gap: 9, align: .start) {
+    symbol(symbol_.before("."), 22).color(.text2); column(gap: 1) { text(name, 13.5).weight(600).lines(1); small(sub).lines(2) }
+}.padding(14).fillWidth().round(12).background(on ? .press : .field).press(0.96).onTap { if act != none { act() } } }
+
+window main "MyAstra", width: 760, height: 600, minWidth: 620, minHeight: 500 { let p = phone(); let c = near.call
+    if near.id == none { column(gap: 0) { gap(); nothing("app", "Connect Your Phone", "Sign in to the same astraID on this computer and in MyAstra on your phone.") { button("Open Settings…", style: .main) { board.launch("settings", ["page:id"]) } }; gap() }.fill() }
+    // the server sees it, or the account has one: it only has to say how it is
+    else if p == none and not code_ and ((near.there ?? []).count > 0 or (mine ?? []).count > 0) { let o = (near.there ?? []).first; let m = (mine ?? []).first; let slow = o != none and now() - o.at / 1000 > 25
+        column(gap: 0, align: .center) { gap()
+            stack { symbol("device-mobile", 40).color(.text2) }.size(88, 88).round(44).background(.press).opacity(o != none ? 1 : 0.55)
+            gap(16); title(o?.name ?? m.name).lines(1); gap(4)
+            if o != none and not slow or now() - asked < 6 { gap(4); ring(none, 20); gap(4) }
+            text(o != none ? (slow ? "Your phone was found but is not responding. Open MyAstra on the phone and check for updates." : "Connecting…") : t("Not connected now. Last seen: {}.", ago(m.seen)), 13.5).color(.text2).center().frame(380)
+            if o == none { gap(18); column(gap: 9, align: .start) { for l in ["Open MyAstra on the phone once.", "Both need an internet connection, but not the same network.", "On your phone, allow MyAstra to run in the background: Settings > Apps > MyAstra > Battery > Unrestricted."] { row(gap: 9, align: .start) { symbol("check-circle.fill", 16).color(.accent); text(l, 13).frame(360) } } } }
+            gap(22); row(gap: 10) { button("Search Again", style: .main, symbol: "arrow-clockwise") { again() }; button("Another Phone…") { code_ = true } }; gap()
+        }.fill().padding(30).enter(.fade) }
+    else if p == none { row(gap: 40, align: .center) {
+        column(gap: 14, align: .center) { qr(app.site() + "/phone", 220).shadow(24, 10); small(app.site().split("://").last + "/phone") }
+        column(gap: 16, align: .start) { title("Connect Your Phone"); for i, l in ["Scan the code with your Android phone to install MyAstra.", t("Sign in there with {}.", near.id.mail ?? "astraID"), "Choose what to share with this computer: notifications, calls, photos."] { row(gap: 12, align: .start) { stack { text(str(i + 1), 13).weight(600).color(.onAccent) }.size(26, 26).round(13).background(.accent); text(l, 14).frame(280) } }; if (mine ?? []).count > 0 { button("Back") { code_ = false } } else { small("Already installed? Open MyAstra on your phone and check its connection.").frame(320) } }
+    }.center().fill().padding(30).enter(.fade) }
+    else { row(gap: 0, align: .fill) {
+        column(gap: 14, align: .center) { gap(); picture(p); heading(p.name).lines(1); small((p.model ?? "") + (p.net == "wifi" ? " · Wi-Fi" : (p.net == "mobile" ? " · " + t("Mobile data") : ""))).lines(1); gap() }.width(262).glass("side")
+        divider().width(1).background(.window)
+        scroll { column(gap: 18, align: .fill) {
+            if c != none { row(gap: 12) { stack { symbol("phone.fill", 20).color(#ffffff) }.size(42, 42).round(21).background(#30c85a); column(gap: 0) { text(call_name(c), 15).weight(600).lines(1); small(c.state == "ring" ? "Incoming call" : "On the phone now") }.fillWidth(); if c.state == "ring" { button("Decline", style: .red) { say("decline") }; button("Answer", style: .main) { say("answer") } } else { button("Hang Up", style: .red) { say("hangup") } } }.padding(14).round(12).background(.field).enter(.zoom) }
+            grid(columns: 2, gap: 12) {
+                tile_("paper-plane-tilt.fill", "Send something", "Files, photos or a text", #ff3d9e, act: { board.launch("petal") })
+                tile_(rings ? "bell-ringing.fill" : "bell.fill", rings ? "Ringing" : "Find my phone", rings ? "Click to stop" : "Plays a sound even in silent mode", #ff9f0a, on: rings, act: { say(rings ? "quiet" : "ring"); rings = not rings })
+                tile_("clipboard-text.fill", "Send Clipboard", "To paste it on the phone", #0a84ff, act: { let s = try clip.get() ?? ""; if s == "" { alert("The clipboard is empty") } else { say("clip", [text: s]); notify("MyAstra", "Sent to your phone.", symbol: "clipboard-text.fill") } })
+                tile_("device-mobile.fill", "Screen of the phone", "View and control it from here", #30b0c7, on: shown(), act: { see() })
+                tile_("phone.fill", "Calls", "Call history and dialling", #30c85a, act: { board.launch("calls") })
+                tile_("images.fill", "Photos", near.taking?.on == true ? t("{} so far…", near.taking.n) : "View phone photos", #5e5ce6, act: { board.launch("photos") })
+            }
+            group("On this computer") {
+                setting("Phone photos", sub: not ("photos" in (p.can ?? [])) ? "Allow access to photos in MyAstra on your phone first" : (near.taking?.error ?? "") != "" ? near.taking.error.t() : "New photos are saved to Pictures automatically") { if near.taking?.on == true { ring(none, 17) }; toggle(keep.photos == true) { v in let k = try board.ask("id", [do: "phone.photos", with: [on: v]]) ?? none; if k != none { keep = k } } }
+                setting("Contacts", sub: "contacts" in (p.can ?? []) ? "Same as your astraID" : "Allow access to contacts in MyAstra on your phone first") { button("Open") { board.launch("contacts") } }
+            }
+            if not seen.keys.empty { group("Notifications from the phone") { for k in seen.keys { let a = seen[k]; row(gap: 12) { appIcon(a.icon, 32); label(a.name).fillWidth(); toggle(not (k in quiet)) { v in let l = quiet.filter({ q in q != k }); if not v { l.add(k) }; quiet = l; board.ask("set", [k: "quiet_apps", v: l]) } }.padding(12, 7).id(k) } } }
+        }.padding(22, 20) }.fill().background(.window)
+    } }
+}
+every 3 { if near.id == none or phone() == none or near.taking?.on == true { look() } }
+// (as long as the window waits for the phone, the lines are looked after)
+every 20 { if near.id != none and phone() == none { mine = none; more(); if (near.there ?? []).empty { try tell("wake") } } }
+menu "Phone" { command("Send something…", symbol: "paper-plane-tilt", keys: "cmd+n") { board.launch("petal") }; command("Screen of the phone", symbol: "device-mobile", keys: "cmd+s", disabled: phone() == none) { see() }; command("Find my phone", symbol: "bell-ringing", disabled: phone() == none) { say("ring"); rings = true } }

@@ -1,0 +1,9 @@
+<svg width="344" height="344" viewBox="0 0 344 344" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="343.04" height="343.04" rx="120" fill="#3E4A61"/>
+<g transform="translate(20.58 20.58) scale(0.88)"><g transform="translate(236 176) scale(0.8)" fill="white" fill-opacity="0.38"><circle cx="0" cy="-86" r="50"/><rect x="-58" y="-44" width="116" height="30" rx="15"/><path d="M-32 -6 H32 C36 44 52 72 76 92 Q86 100 80 108 H-80 Q-86 100 -76 92 C-52 72 -36 44 -32 -6 Z"/><rect x="-98" y="100" width="196" height="42" rx="20"/></g><g fill="url(#cp)"><g transform="translate(142 172) scale(0.92)" ><circle cx="0" cy="-86" r="50"/><rect x="-58" y="-44" width="116" height="30" rx="15"/><path d="M-32 -6 H32 C36 44 52 72 76 92 Q86 100 80 108 H-80 Q-86 100 -76 92 C-52 72 -36 44 -32 -6 Z"/><rect x="-98" y="100" width="196" height="42" rx="20"/></g></g></g>
+<defs>
+<linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop stop-color="white" stop-opacity="0.98"/><stop offset="1" stop-color="white" stop-opacity="0.66"/></linearGradient>
+<linearGradient id="h" x1="0" y1="0" x2="0" y2="1"><stop stop-color="white" stop-opacity="0.62"/><stop offset="1" stop-color="white" stop-opacity="0.34"/></linearGradient>
+<linearGradient id="cp" x1="0" y1="-140" x2="0" y2="150" gradientUnits="userSpaceOnUse"><stop stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="0.72"/></linearGradient>
+</defs>
+</svg>

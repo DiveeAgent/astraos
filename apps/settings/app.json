@@ -1,0 +1,6 @@
+{
+  "id": "settings", "name": "Settings", "names": { "it": "Impostazioni", "es": "Ajustes", "fr": "Réglages", "de": "Einstellungen", "pt": "Ajustes" },
+  "version": "27.3", "author": "astraOS", "about": "Customise and manage your computer.", "icon": "settings", "category": "system",
+  "words": ["preferences", "wifi", "bluetooth", "wallpaper", "sound", "display", "impostazioni", "sfondo", "schermo", "suono", "aggiornamenti", "update"],
+  "allow": ["system", "network", "programs", "files"]
+}

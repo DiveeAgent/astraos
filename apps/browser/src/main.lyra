@@ -1,0 +1,53 @@
+app "Browser"
+
+/// The engine is that of Firefox, dressed by the files beside this one. This
+/// window is seen where the engine is missing, and when a site plays something
+/// protected: for that there is the build of Mozilla itself.
+state media = false; state busy = false; state wrong = ""; state part = none; state done = false
+on open(l) { media = l.some({ it == "media" }); let i = l.index("enter"); if i != none and l.count > i + 2 { ticket = l[i + 1]; word = l[i + 2]; look() } else { open("engine") } }
+on reopen { if ticket == "" { open("engine") } }
+
+// "Enter with astraID": a page asks who is on this computer (planet.cfg). What
+// it is comes from the server, which knows the pages of every site; the answer
+// goes there too.
+var ticket = ""; var word = ""; state who = none; state share = true; state going = false; state up = false
+func look() {
+    // (the page's own request may still be on its way)
+    for i in 0..14 { who = try board.ask("id", [do: "enter.look", with: [t: ticket, here: word]]) ?? none; if who != none { open("enter"); return none }; sleep(0.25) }
+    app.quit()
+}
+func answer(yes) { if going { return none }; going = true; try { board.ask("id", [do: "enter.say", with: [t: ticket, here: word, yes: yes, mail: share]]) } catch e { }; app.quit() }
+func host() { return who.origin.after("://") }
+func own() { return who.client == "" }
+func first() { return who.me.name.split(" ")[0] }
+func picture() { let p = "/var/lib/astra/faces/" + files.path("~").split("/").last; let h = files.path("~/.face"); return files.exists(p) ? p : files.exists(h) ? h : "faces/daisy.jpg" }
+window enter "astraID", width: 404, height: own() ? 366 : 446, fixed: true, frame: false, remember: false, onClose: { answer(false) } {
+    if not up { spawn { up = true; win.above(true) } } // (a click on the page behind does not hide it)
+    column(gap: 0, align: .center) {
+        row(gap: -12) { avatar(picture(), 76); photo("app:astraid.png").size(32, 32).round(16).clip().offset(-14, 22) }
+        gap(16); heading(own() ? t("Sign in to astraID?") : t("Enter {}?", who.name)).center()
+        gap(3); small(host()).center()
+        gap(18)
+        column(gap: 0, align: .fill) {
+            row(gap: 12) { symbol("user.fill", 18).color(.text2); column(gap: 0) { text(who.me.name, 14).weight(600).lines(1); small(who.me.mail).lines(1) }.fillWidth() }.padding(13, 10)
+            if not own() and who.mail { divider(); row(gap: 12) { symbol("envelope-simple.fill", 18).color(.text2); column(gap: 0) { text("Include page address", 13.5) }.fillWidth(); toggle($share) }.padding(13, 9) }
+        }.fillWidth().round(10).background(.field)
+        if not own() { gap(12); small("They receive your name and picture, but no other data.").center() }
+        gap()
+        column(gap: 8, align: .fill) { button(t("Continue as {}", first()), style: .main) { answer(true) }.key("return"); button("Not now") { answer(false) }.key("escape") }.fillWidth()
+    }.padding(24, 24).fill().background(.window).round(12)
+}
+func get() {
+    busy = true; wrong = ""; part = none
+    spawn { while busy { let n = try board.ask("now") ?? none; if n?.part != none { part = n.part }; sleep(0.4) } }
+    try { board.root("app.get", [name: media ? "astra-web" : "firefox", lang: app.lang]); done = true } catch e { wrong = t(e) }
+    busy = false; if done and not media { again() }
+}
+/// The browser ends by itself, keeps its pages, and comes back with the other engine.
+func again() { if media { process.run(["pkill", "-TERM", "-x", "firefox"]); process.run(["pkill", "-TERM", "-x", "firefox-bin"]); sleep(2.5) }; board.launch("browser"); app.quit() }
+window engine "Browser", width: 460, height: 384, fixed: true { column(gap: 14, align: .center) {
+    gap(); appIcon(size: 92); heading(done ? "Ready" : media ? "Protected music and films" : "Browser setup is incomplete").center()
+    small(done ? "The browser restarts and reopens your tabs." : media ? "Apple Music, Spotify, Netflix and others play only on the build of Firefox that Mozilla makes itself, with a part by Google (Widevine) whose terms apply. It is fetched once (up to 280 MB) and kept up to date; bookmarks and passwords stay." : "A one-time download is required.").center()
+    if wrong != "" { text(wrong, 12.5).color(.red).center() }
+    if busy { row(gap: 11) { progress(part ?? 0).width(220); text(str(((part ?? 0) * 100).round()) + "%", 12).color(.text2).width(38) }.height(34) } else if done { button("Start the Browser Again", style: .main, symbol: "arrow-clockwise") { again() } } else { row(gap: 9) { if media { button("Not now") { app.quit() } }; button("Download", style: .main, symbol: "download-simple") { get() } } }
+    gap() }.fill().padding(28) }

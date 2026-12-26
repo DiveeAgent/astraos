@@ -1,0 +1,29 @@
+{
+  "id": "disks",
+  "name": "Disks",
+  "names": {
+    "it": "Dischi",
+    "es": "Discos",
+    "fr": "Disques",
+    "de": "Festplatten",
+    "pt": "Discos"
+  },
+  "version": "27.0",
+  "author": "astraOS",
+  "about": "View, check and format disks.",
+  "icon": "disks",
+  "category": "system",
+  "words": [
+    "disk",
+    "usb",
+    "format",
+    "partition",
+    "formatta",
+    "chiavetta"
+  ],
+  "allow": [
+    "files",
+    "programs",
+    "system"
+  ]
+}

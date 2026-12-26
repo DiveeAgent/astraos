@@ -1,0 +1,102 @@
+let ACCENTS = ["#ff0084", "#ff375f", "#ff9f0a", "#ffcc00", "#30d158", "#40c8e0", "#0a84ff", "#5e5ce6", "#bf5af2", "#8e8e93"]
+component looks() { leaf("Appearance", none) {
+    group { row(gap: 14) { for k in [[id: "light", name: "Light"], [id: "dark", name: "Dark"], [id: "auto", name: "Automatic"]] { let on = conf.shade == k.id; column(gap: 7, align: .center) { sample(k.id).border(on ? .accent : .line, on ? 2 : 1); text(k.name, 12).weight(on ? 500 : 400).color(on ? .text : .text2) }.fillWidth().onTap { put("shade", k.id) }.press(0.95) } }.padding(16) }
+    group("Colour") { row(gap: 8) { gap(); for c in ACCENTS { let on = conf.accent == c; stack { stack { gap() }.size(20, 20).round(10).background(c.color()) }.size(28, 28).round(14).border(on ? .text2 : .clear, 1.5).onTap { put("accent", c) }.press(0.82) }; gap() }.padding(12) }
+    group("Icons") { row(gap: 14) { for k in [[id: "own", name: "Colourful"], [id: "dark", name: "Dark"], [id: "clear", name: "Glass"], [id: "tint", name: "Tinted"]] { let on = conf.icons == k.id; column(gap: 7, align: .center) { stack { photo(wall(conf.wallpaper)).fill(); row(gap: 6) { for i in ["music", "calendar", "weather"] { image("dress:" + k.id + ":" + i).size(26) } } }.frame(118, 58).round(8).clip().border(on ? .accent : .line, on ? 2 : 1); text(k.name, 12).weight(on ? 500 : 400).color(on ? .text : .text2) }.fillWidth().onTap { put("icons", k.id) }.press(0.95) } }.padding(16) }
+    group("Motion and transparency") {
+        setting("Animation speed", symbol: "wind", color: hue.teal) { segment([[id: 0.7, name: "Calm"], [id: 1, name: "Normal"], [id: 1.5, name: "Fast"]], conf.speed) { v in put("speed", v) }.width(230) }
+        setting("Reduce motion", symbol: "person-simple-walk", color: hue.green, sub: "Replace movement with simple fades") { toggle(conf.calm) { v in put("calm", v) } }
+        setting("Reduce transparency", symbol: "square-half.fill", color: hue.grey, sub: "Use solid colours instead of blurred backgrounds") { toggle(conf.solid) { v in put("solid", v) } }
+    }
+} }
+component sample(k) { let half = { d, w in stack { stack { gap() }.fill().background(d ? gradient(#3a0a2c, #12040e, kind: "slant") : gradient(#ffd3ea, #ffffff, kind: "slant")); column(gap: 4) { row(gap: 3) { for c in [#e0635c, #d8a53f, #5aae68] { stack { gap() }.size(5, 5).round(2.5).background(c) } }; stack { gap() }.size(38, 5).round(2.5).background(d ? #ffffff50 : #00000030); stack { gap() }.size(26, 5).round(2.5).background(.accent) }.padding(8).frame(74, 46).round(7).background(d ? #1c1c20 : #ffffff).shadow(10, 3).at(0.35, 0.62) }.frame(w, 84).clip() }
+    row(gap: 0) { if k == "auto" { half(false, 64); half(true, 64) } else { half(k == "dark", 128) } }.round(8).clip() }
+
+state walls = []
+func wall(w) { return w.starts("/") ? w : "wallpapers/" + w + (app.dark() ? "_dark.png" : "_light.png") }
+component wallpaper() { if walls.empty { spawn { walls = board.ask("wallpapers") } }; leaf("Wallpaper", none) {
+    row(gap: 16) { photo(wall(conf.wallpaper)).frame(232, 146).round(10).clip().shadow(16, 6); column(gap: 8) { heading(conf.wallpaper.starts("/") ? conf.wallpaper.stem : [wallpaper: "astra", teamtnu: "Team TNU"][conf.wallpaper] ?? conf.wallpaper.cap()); small(conf.wallpaper.starts("/") ? "Your desktop and the lock screen show it." : "Switches between light and dark automatically."); button("Choose a picture…", symbol: "image") { let f = files.pick(kinds: ["png", "jpg", "jpeg", "webp"], folder: files.path("~")); if f != none { put("wallpaper", f) } } }.fillWidth() }
+    grid(min: 150, gap: 12) { for w in walls { let on = conf.wallpaper == w; photo(wall(w)).fillWidth().height(96).round(8).clip().border(on ? .accent : .line, on ? 2 : 1).onTap { put("wallpaper", w) }.press(0.95).id(w) } }
+    group("When idle") {
+        setting("Screen saver", symbol: "monitor-play.fill", color: hue.purple, sub: conf.saver == "photos" ? "Slideshow of your pictures" : conf.saver == "" ? "No screen saver is shown" : "Slowly moving wallpaper with a clock") { segment([[id: "flow", name: "Waves"], [id: "photos", name: "Pictures"], [id: "", name: "Off"]], conf.saver) { v in put("saver", v) }.width(270) }
+        if conf.saver != "" { setting("Start after", symbol: "clock.fill", color: hue.blue) { picker(AFTER.filter { it.id > 0 and it.id <= 1800 }, conf.saver_after) { v in put("saver_after", v) } }; let dark = sys.battery != none and not sys.charging ? conf.screen_battery : conf.screen_plugged; if dark > 0 and dark <= conf.saver_after { small("The display turns off earlier. See Energy & Sleep.").padding(16, 8) } }
+    }
+} }
+/// The clock of the lock: its letters, and how heavy they are.
+let CLOCKS = [[id: "Poppins", a: 100, b: 900], [id: "Inter", a: 100, b: 900], [id: "Outfit", a: 100, b: 900], [id: "Quicksand", a: 300, b: 700], [id: "Nunito", a: 200, b: 900], [id: "Space Grotesk", a: 300, b: 700], [id: "Oswald", a: 200, b: 700], [id: "Unbounded", a: 200, b: 900], [id: "Orbitron", a: 400, b: 900], [id: "JetBrains Mono", a: 100, b: 800], [id: "Playfair Display", a: 400, b: 900], [id: "Bitter", a: 100, b: 900]]
+func heavy(f) { return min(f.b, max(f.a, (conf.lock_weights ?? [:])[f.id] ?? 700)) }
+func weigh_(f, w) { let m = (conf.lock_weights ?? [:]).merge([:]); m[f.id] = w.round(); put("lock_weights", m) }
+state minute = ""
+func tick() { let d = date(now()); minute = clockOf(d.hour * 60 + d.minute).before(" ") }
+every 2 { if page == "lock" and win.id >= 0 { tick() } }
+component lockPage() { if minute == "" { tick() }; let f = CLOCKS.find({ it.id == conf.lock_font }) ?? CLOCKS[0]; leaf("Lock Screen", none) {
+    let w = win.width - 227 - 44
+    stack {
+        photo(wall(conf.wallpaper)).frame(w, 220); stack { gap() }.frame(w, 220).background(#00000040)
+        column(gap: 0, align: .center) { text(when(now(), as: "EEEE d MMMM"), 14).weight(600).color(#ffffffe8); text(minute, 96).font(f.id).weight(heavy(f)).color(#ffffff).tracking(-0.03).leading(1.1) }.at(0.5, 0.42)
+    }.frame(w, 220).round(16).clip()
+    group("Clock") {
+        setting("Font weight", symbol: "text-b.bold", color: hue.pink) { text("A", 14).weight(300).color(.text2); slider(heavy(f), from: f.a, to: f.b) { v in weigh_(f, v) }.width(260); text("A", 14).weight(800).color(.text2) }
+        grid(min: 122, gap: 8) { for c in CLOCKS { let on = c.id == f.id
+            column(gap: 3, align: .center) { text("12:45", 27).font(c.id).weight(heavy(c)).leading(1.2).color(on ? .accent : .text); text(c.id, 11.5).color(on ? .text : .text2).lines(1) }.padding(x: 6, y: 10).fillWidth().round(9).background(on ? .press : .field).border(on ? .accent : .clear, on ? 1.5 : 0).press(0.95).onTap { put("lock_font", c.id) }.id(c.id)
+        } }.padding(12)
+    }
+    group("Password") { setting("Require password after the display turns off", symbol: "lock-simple.fill", color: hue.orange, sub: conf.lock_wait < 0 ? "The computer is never locked automatically" : "Always required after sleep") { picker(ASKED, conf.lock_wait) { v in put("lock_wait", v) } } }
+} }
+let CORNERS = ["": "Nothing", mission: "Show all windows", pad: "Apps", notes: "Notifications", control: "Control Centre", desktop: "Show the desktop", lock: "Lock", sleep: "Sleep", screen: "Turn off the screen", sticky: "Quick note"]
+component dock() { leaf("Desktop & Dock", none) {
+    group("Dock") {
+        setting("Size", symbol: "arrows-out-line-horizontal", color: hue.blue) { slider(conf.dock_size, from: 38, to: 84) { v in put("dock_size", v.round()) }.width(250) }
+        setting("Magnification", symbol: "magnifying-glass-plus.bold", color: hue.indigo) { slider(conf.dock_zoom, from: 0, to: 1) { v in put("dock_zoom", v.round(to: 2)) }.width(250) }
+        setting("Minimise effect", symbol: "magic-wand.fill", color: hue.purple) { segment([[id: "flow", name: "Flow"], [id: "zoom", name: "Scale"]], conf.dock_way) { v in put("dock_way", v) }.width(210) }
+        setting("Hide when not in use", symbol: "eye-slash.fill", color: hue.grey) { toggle(conf.dock_hide) { v in put("dock_hide", v) } }
+    }
+    group("Desktop") {
+        setting("Show files on the desktop", symbol: "files.fill", color: hue.blue, sub: "Shows the contents of the Desktop folder") { toggle(conf.desk_icons) { v in put("desk_icons", v) } }
+        if conf.desk_icons { setting("Stacks", symbol: "stack.fill", color: hue.indigo, sub: "Group files on the desktop by kind") { toggle(conf.desk_piles) { v in put("desk_piles", v) } }
+            setting("Sort by", symbol: "sort-ascending.bold", color: hue.grey) { picker([[id: "none", name: "None"], [id: "name", name: "Name"], [id: "kind", name: "Kind"], [id: "date", name: "Date"], [id: "size", name: "Size"]], conf.desk_sort) { v in put("desk_sort", v) } } }
+        more("Widgets", "squares-four.fill", hue.orange, "widgets", str(conf.widgets?.count ?? 0)); setting("Battery percentage in the bar", symbol: "battery-high.fill", color: hue.green) { toggle(conf.bar_percent) { v in put("bar_percent", v) } } }
+    group("Corners of the screen") { for i, n in ["Top left", "Top right", "Bottom left", "Bottom right"] { setting(n, symbol: ["arrow-up-left.bold", "arrow-up-right.bold", "arrow-down-left.bold", "arrow-down-right.bold"][i]) { picker(CORNERS, conf.corners[i]) { v in let c = conf.corners.copy(); c[i] = v; put("corners", c) } } } }
+} }
+let WIDGETS = [[id: "weather-small", name: "Weather", symbol: "cloud-sun.fill", color: "#0a84ff"], [id: "weather", name: "Weather, wide", symbol: "cloud-sun.fill", color: "#0a84ff"], [id: "calendar", name: "Calendar", symbol: "calendar.fill", color: "#ff453a"], [id: "month", name: "Month", symbol: "calendar-dots.fill", color: "#ff453a"], [id: "clock", name: "Clock", symbol: "clock.fill", color: "#1c1c1e"], [id: "battery", name: "Battery", symbol: "battery-high.fill", color: "#30d158"]]
+component widgets() { leaf("Widgets", "dock") {
+    small("Widgets are shown on the desktop, behind windows. Drag to reorder them.").padding(4, 0)
+    group { let on = conf.widgets; for id in on { let w = WIDGETS.find { it.id == id }; if w != none { setting(w.name, symbol: w.symbol) { symbol("dots-six-vertical.bold", 18).color(.text3); toggle(true) { v in put("widgets", on.filter { it != id }) } }.id(id).drag(id).onDrop { x in let l = on.copy(); if x in l { l.move(l.index(x), l.index(id)); put("widgets", l) } } } }
+        for w in WIDGETS.filter({ w in not (w.id in on) }) { setting(w.name, symbol: w.symbol) { toggle(false) { v in put("widgets", on + [w.id]) } }.id(w.id) } }
+} }
+state modes = []
+/// One that is chosen by hand is tried first: the desktop goes back by itself if nobody says that it can be seen.
+func resolution(i) {
+    if i == "auto" { put("mode", ""); sleep(1); modes = board.ask("modes"); return none }
+    let m = modes[i]; board.ask("display", [w: m.w, h: m.h, hz: m.hz]); sleep(1); modes = board.ask("modes")
+    if confirm("Keep this resolution?", t("Reverting automatically in {} seconds.", "15"), yes: "Keep") { put("mode", m.w + "x" + m.h + "@" + m.hz) } else { board.ask("display", [back: true]) }
+    sleep(1); modes = board.ask("modes")
+}
+component display() { if modes.empty { spawn { modes = board.ask("modes") } }; leaf("Display", none) {
+    if sys.light_there { group { setting("Brightness", symbol: "sun.fill", color: hue.orange) { slider(sys.light ?? 1, from: 0.05, to: 1) { v in sys.light = v; board.ask("light", v) }.width(260) } } }
+    group { setting("Size of text and windows", symbol: "text-aa.bold", color: hue.blue) { segment([[id: 0, name: "Automatic"], [id: 0.85, name: "Smaller"], [id: 1.15, name: "Larger"], [id: 1.3, name: "Largest"]], conf.scale) { v in put("scale", v) }.width(330) }
+        if modes.count > 0 { setting("Resolution", symbol: "monitor.fill", color: hue.indigo) { let is = modes.findIndex { it.on }; picker([[id: "auto", name: "Automatic"]].addAll(modes.map({ m, i in [id: i, name: m.w + " × " + m.h + "  " + m.hz + " Hz"] })), (conf.mode ?? "") == "" or is == none ? "auto" : is) { i in resolution(i) } } } }
+    group { more("Screen off and sleep", "moon.fill", hue.indigo, "battery") }
+    group { setting("Night light", symbol: "moon-stars.fill", color: hue.orange, sub: "Warmer colours, easier on the eyes in the evening") { toggle(conf.night) { v in put("night", v) } }; if conf.night { setting("Warmth", symbol: "thermometer-hot.fill", color: hue.red) { slider(conf.night_warm) { v in put("night_warm", v) }.width(260) } } }
+} }
+let AFTER = [[id: 60, name: "1 minute"], [id: 120, name: "2 minutes"], [id: 300, name: "5 minutes"], [id: 600, name: "10 minutes"], [id: 900, name: "15 minutes"], [id: 1200, name: "20 minutes"], [id: 1800, name: "30 minutes"], [id: 3600, name: "1 hour"], [id: 7200, name: "2 hours"], [id: 0, name: "Never"]]
+let ASKED = [[id: 0, name: "Immediately"], [id: 60, name: "After 1 minute"], [id: 300, name: "After 5 minutes"], [id: 900, name: "After 15 minutes"], [id: 3600, name: "After 1 hour"], [id: -1, name: "Never"]]
+let LID = [sleep: "Sleep", screen: "Turn off the screen", none: "Do nothing"]
+let BUTTON = [ask: "Ask what to do", sleep: "Sleep", screen: "Turn off the screen", off: "Shut Down"]
+/// The screen goes dark, and the computer sleeps: once for the battery, once for the mains.
+component times(name, dark, rest) { group(name) {
+    setting("Turn off the screen after", symbol: "monitor.fill", color: hue.blue) { picker(AFTER, conf[dark]) { v in put(dark, v) } }
+    setting("Sleep after", symbol: "moon.fill", color: hue.indigo) { picker(AFTER, conf[rest]) { v in put(rest, v) } }
+    if conf[rest] > 0 and (conf[dark] == 0 or conf[dark] > conf[rest]) { small("The computer goes to sleep before the display turns off.").padding(16, 8) }
+} }
+component battery() { leaf("Energy & Sleep", none) {
+    if sys.battery != none { group { row(gap: 16) { ring(sys.battery, 46).color(sys.battery < 0.15 ? .red : .green); column(gap: 2) { text((sys.battery * 100).round() + "%", 20).weight(600).digits(); small(sys.charging ? "Charging" : sys.left ?? "") }.fillWidth(); symbol(sys.charging ? "battery-charging.fill" : "battery-high.fill", 40).color(sys.battery < 0.2 and not sys.charging ? .red : .green) }.padding(16) } }
+    group { setting("Low power", symbol: "leaf.fill", color: hue.green, sub: "Extends battery life by reducing performance") { toggle(sys.saver) { v in sys.saver = v; board.ask("saver", v) } }; setting("Battery percentage in the bar", symbol: "percent.bold", color: hue.grey) { toggle(conf.bar_percent) { v in put("bar_percent", v) } } }
+    if sys.battery != none { times("On battery", "screen_battery", "sleep_battery"); times("Plugged in", "screen_plugged", "sleep_plugged") } else { times("Display and sleep", "screen_plugged", "sleep_plugged") }
+    small("Videos and calls keep the display on. The computer stays awake while music is playing or software is being installed.").padding(16, 0)
+    group("Password") { setting("Require password after the display turns off", symbol: "lock-simple.fill", color: hue.orange, sub: conf.lock_wait < 0 ? "The computer is never locked automatically" : "Always required after sleep") { picker(ASKED, conf.lock_wait) { v in put("lock_wait", v) } } }
+    group("Lid and button") {
+        if sys.battery != none { setting("Lid closed, on battery", symbol: "laptop.fill", color: hue.green) { picker(LID, conf.lid_battery) { v in put("lid_battery", v) } }; setting("Lid closed, plugged in", symbol: "plug.fill", color: hue.green) { picker(LID, conf.lid_plugged) { v in put("lid_plugged", v) } } }
+        setting("The power button", symbol: "power.bold", color: hue.red) { picker(BUTTON, conf.power_key) { v in put("power_key", v) } }
+    }
+} }

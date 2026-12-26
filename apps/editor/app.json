@@ -1,0 +1,5 @@
+{
+  "id": "editor", "name": "Text Editor", "names": { "it": "Editor di testo", "es": "Editor de texto", "fr": "Éditeur de texte", "de": "Texteditor", "pt": "Editor de texto" },
+  "version": "27.0", "author": "astraOS", "about": "Write and edit text files.", "icon": "editor", "category": "work",
+  "words": ["write", "txt", "text", "scrivere", "testo", "documento"], "opens": ["txt", "md", "log", "csv", "json", "xml", "ini", "conf", "yaml", "yml", "toml"], "allow": ["files"]
+}

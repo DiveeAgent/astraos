@@ -1,0 +1,9 @@
+<svg width="344" height="344" viewBox="0 0 344 344" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="343.04" height="343.04" rx="120" fill="url(#tb)"/>
+<path d="M122 104 L190 171.500 L122 239" stroke="white" stroke-width="30" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.20"/><path d="M62 104 L130 171.500 L62 239" stroke="url(#tp)" stroke-width="34" stroke-linecap="round" stroke-linejoin="round" /><rect x="196" y="222" width="96" height="34" rx="17" fill="#3DDC97" />
+<defs>
+<linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop stop-color="white" stop-opacity="0.98"/><stop offset="1" stop-color="white" stop-opacity="0.66"/></linearGradient>
+<linearGradient id="h" x1="0" y1="0" x2="0" y2="1"><stop stop-color="white" stop-opacity="0.62"/><stop offset="1" stop-color="white" stop-opacity="0.34"/></linearGradient>
+<linearGradient id="tp" x1="0" y1="88" x2="0" y2="256" gradientUnits="userSpaceOnUse"><stop stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="0.72"/></linearGradient><linearGradient id="tb" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#2B303B"/><stop offset="1" stop-color="#1A1D24"/></linearGradient>
+</defs>
+</svg>

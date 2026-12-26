@@ -1,0 +1,5 @@
+{
+  "id": "phone", "name": "MyAstra",
+  "version": "27.3", "author": "astraOS", "about": "Notifications, calls, photos and files from your phone.", "icon": "myastra", "category": "tools",
+  "words": ["phone", "telefono", "android", "smartphone", "calls", "chiamate", "notifications", "notifiche", "mirror", "cellulare", "kde connect"], "allow": ["programs", "system"]
+}

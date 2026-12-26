@@ -1,0 +1,11 @@
+Solitaire = Solitaire
+{} moves = Coups : {}
+Finish = Terminer
+Your best time! = Ton meilleur temps !
+You won! = Gagné !
+{} · {} moves = {} · Coups : {}
+{} games won of {} = Parties gagnées : {} sur {}
+Put away what fits = Ranger ce qui convient
+Turn three cards = Retourner trois cartes
+Rose = Rose
+Sun = Soleil

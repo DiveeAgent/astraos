@@ -1,0 +1,76 @@
+app "Habits"
+
+let PALETTE = ["#ff375f", "#ff9f0a", "#ffd60a", "#30d158", "#40c8e0", "#0a84ff", "#5e5ce6", "#bf5af2", "#ff0084", "#ac8e68"]
+let SIGNS = ["drop", "barbell", "book-open", "moon", "sun", "leaf", "person-simple-run", "bicycle", "carrot", "heart", "brain", "music-notes", "pencil-simple", "pill", "broom", "phone-slash", "piggy-bank", "translate", "paw-print", "star"]
+let IDEAS = [["Drink water", "drop", "#0a84ff"], ["Move a little", "person-simple-run", "#30d158"], ["Read ten pages", "book-open", "#ff9f0a"], ["To bed in time", "moon", "#5e5ce6"]]
+save habits = []              // [id, name, sign, color, days (0 is Monday), done: "2026-12-26" -> true, at (minutes or none), made]
+save look = ""
+state form = none; state back_ = 0
+
+on start { tell() }
+on news(what) { tell() }
+func noon(x) { let d = date(x); return time(d.year, d.month, d.day, 12, 0) }
+func key_(x) { let d = date(x); return str(d.year) + "-" + str(d.month).pad(2, "0") + "-" + str(d.day).pad(2, "0") }
+func wd(x) { return date(x).weekday }
+func due(h, x) { return wd(x) in h.days }
+func did(h, x) { return h.done.get(key_(x), false) }
+func turn(h, x) { if x > noon(now()) + 60 { return }; let k = key_(x); h.done[k] = not h.done.get(k, false); if h.done[k] and habits.all({ not due(it, now()) or did(it, now()) }) and key_(x) == key_(now()) { board.ask("sound", "done") }; tell() }
+/// How many of its days in a row, until today or the last one before.
+func streak(h) { let x = noon(now()); let n = 0; if not did(h, x) { x -= 86400 }; for i in 0..3000 { if did(h, x) { n += 1 } else if due(h, x) { return n }; x -= 86400 }; return n }
+func longest(h) { let k = h.done.keys().filter({ h.done[it] }).sorted(); if k.empty { return 0 }; let p = k[0].split("-").map({ it.number() }); let x = time(p[0], p[1], p[2], 12, 0); let n = 0; let m = 0; let end = noon(now()); while x <= end + 60 { if did(h, x) { n += 1; m = max(m, n) } else if due(h, x) { n = 0 }; x += 86400 }; return m }
+func share(h) { let x = noon(now()); let a = 0; let b = 0; for i in 0..30 { if x >= noon(h.made) - 60 or did(h, x) { if due(h, x) { b += 1; if did(h, x) { a += 1 } } }; x -= 86400 }; return b == 0 ? 0 : round(a * 100 / b) }
+/// The next reminder of each that has one.
+func tell() {
+    let l = []; for h in habits { if h.at != none and not h.days.empty { for i in 0..8 { let d = date(noon(now()) + i * 86400); let x = time(d.year, d.month, d.day, floor(h.at / 60), h.at % 60); if x > now() and due(h, x) and not did(h, x) { l.add([id: h.id, at: x, title: h.name, text: t("It is time for it."), symbol: h.sign + ".fill"]); break } } } }; board.due(l)
+}
+func make(n, s, c) { habits.add([id: uuid(), name: n, sign: s, color: c, days: [0, 1, 2, 3, 4, 5, 6], done: [:], at: none, made: now()]) }
+func ready() { let f = form; if f.name.trim() == "" { return }; if f.of == none { make(f.name.trim(), f.sign, f.color); let h = habits.last; h.days = f.days; h.at = f.ring ? f.at : none; look = h.id } else { let h = f.of; h.name = f.name.trim(); h.sign = f.sign; h.color = f.color; h.days = f.days; h.at = f.ring ? f.at : none }; form = none; tell() }
+func edit_(h) { form = h == none ? [of: none, name: "", sign: "star", color: PALETTE.random(), days: [0, 1, 2, 3, 4, 5, 6], ring: false, at: 540] : [of: h, name: h.name, sign: h.sign, color: h.color, days: h.days.map({ it }), ring: h.at != none, at: h.at ?? 540] }
+
+component dot(h, x, z) {
+    let on_ = did(h, x); let can = x <= noon(now()) + 60
+    stack { if on_ { symbol("check.bold", z * 0.5).color(#ffffff).enter(.pop) } else { text(str(date(x).day), z * 0.38).digits().color(due(h, x) ? .text2 : .text3) } }.size(z, z).round(z / 2).background(on_ ? h.color : due(h, x) and can ? .field : .clear).border(key_(x) == key_(now()) ? h.color : .clear, 1.6).opacity(can ? 1 : 0.4).onTap { turn(h, x) }.press(0.82)
+}
+component line_(h) {
+    let x0 = noon(now()); let n = streak(h)
+    row(gap: 12) {
+        tile(h.sign + ".fill", h.color, 38)
+        column(gap: 1, align: .start) { text(h.name, 15).weight(600).lines(1); small(n == 0 ? "Today is a good day to begin" : n == 1 ? "1 day" : t("{} days in a row", n)).lines(1) }.fillWidth()
+        row(gap: 5) { for i in 0..7 { let x = x0 - (6 - i) * 86400; column(gap: 3, align: .center) { text(dayName(date(x).weekday).slice(0, 1).upper(), 10).color(.text3); dot(h, x, 30) } } }
+    }.padding(14, 10).round(10).background(look == h.id ? app.accent.fade(0.12) : .card).onTap { look = look == h.id ? "" : h.id; back_ = 0 }.press(0.99).id(h.id).context { command("Edit…", symbol: "pencil-simple") { edit_(h) }; command("Delete", symbol: "trash", red: true) { if confirm(t("Delete “{}”?", h.name), "Its days are gone too.", yes: "Delete", red: true) { habits.remove(h); look = ""; tell() } } }
+}
+component month_(h) {
+    let d = date(noon(now())); let m = d.month - 1 - back_; let y = d.year + floor(m / 12); m = m - floor(m / 12) * 12 + 1; let first = time(y, m, 1, 12, 0); let lead = wd(first)
+    column(gap: 6, align: .fill) {
+        row { iconButton("caret-left") { back_ += 1 }; gap(); text(monthName(m) + " " + y, 14).weight(600); gap(); iconButton("caret-right") { back_ -= 1 }.disabled(back_ == 0) }
+        grid(columns: 7, gap: 4) { for i in 0..7 { text(dayName(i).slice(0, 1).upper(), 10.5).color(.text3).center() }; for i in 0..lead { stack { gap() }.size(30, 30) }; for i in 0..monthDays(y, m) { dot(h, first + i * 86400, 30) } }
+    }
+}
+component fact(n, name) { column(gap: 1, align: .center) { text(n, 21).weight(600).digits(); small(name).center().lines(2) }.fillWidth() }
+
+window "Habits", width: 900, height: 620, minWidth: 720, minHeight: 440 {
+    let h = habits.find({ it.id == look }); let mine = habits.filter({ due(it, now()) }); let k = mine.tally({ did(it, now()) })
+    row(gap: 0, align: .fill) {
+        column(gap: 0, align: .fill) {
+            header("") { tools { iconButton("plus", tip: "New habit") { edit_(none) } } }
+            if habits.empty { nothing("app", "Small things, every day", "Choose one to begin with, or write your own.") { column(gap: 8, align: .fill) { for x in IDEAS { button(x[0], symbol: x[1]) { make(t(x[0]), x[1], x[2]); look = habits.last.id } }; button("Your own…", style: .main) { edit_(none) } }.width(260) } } else {
+                row(gap: 12) { column(gap: 2, align: .start) { text(k == mine.count and k > 0 ? "All done for today!" : t("{} of {} today", k, mine.count), 15).weight(600); small(when(now(), as: "EEEE d MMMM")) }; gap(); ring(mine.empty ? 0 : k / mine.count, 34) }.padding(24, 6)
+                scroll { column(gap: 9, align: .fill) { for x in habits { line_(x) } }.padding(20, 10) }.fill()
+            }
+        }.fillWidth()
+        if h != none { column(gap: 16, align: .fill) { gap(18)
+            row(gap: 11) { tile(h.sign + ".fill", h.color, 34); text(h.name, 17).weight(600).lines(2).fillWidth(); iconButton("pencil-simple", tip: "Edit") { edit_(h) } }
+            row(gap: 6) { fact(str(streak(h)), "in a row"); fact(str(longest(h)), "the longest"); fact(share(h) + "%", "of 30 days") }.padding(4, 12).round(10).background(.card)
+            month_(h); gap(); small(h.at == none ? "No reminder" : t("Reminds you at {}", when(time(2026, 1, 1, floor(h.at / 60), h.at % 60), as: "time"))).center(); gap(14)
+        }.width(290).padding(left: 18, right: 18).background(.side) }
+    }
+    if form != none { let f = form; sheet(close: { form = none }, width: 400) {
+        heading(f.of == none ? "New habit" : "Edit"); field($f.name, hint: "Read, walk, drink water…", onEnter: ready).focus()
+        grid(columns: 10, gap: 6) { for s in SIGNS { stack { symbol(f.sign == s ? s + ".fill" : s, 18).color(f.sign == s ? #ffffff : .text2) }.size(31, 31).round(7).background(f.sign == s ? f.color : .field).onTap { f.sign = s }.press(0.86) } }
+        row(gap: 7) { for c in PALETTE { stack { gap() }.size(24, 24).round(12).background(c).border(f.color == c ? .text : .clear, 2).onTap { f.color = c }.press(0.86) } }
+        label("On which days"); row(gap: 6) { for i in 0..7 { let on_ = i in f.days; stack { text(dayName(i).slice(0, 2), 12).weight(600).color(on_ ? #ffffff : .text2) }.height(34).fillWidth().round(7).background(on_ ? f.color : .field).onTap { f.days = on_ ? f.days.filter({ it != i }) : f.days.map({ it }).addAll([i]).sorted() }.press(0.9) } }
+        row { label("Remind me"); gap(); if f.ring { text(when(time(2026, 1, 1, floor(f.at / 60), f.at % 60), as: "time"), 14).weight(600).digits() }; toggle($f.ring) }; if f.ring { slider(f.at, from: 300, to: 1425, step: 15) { v in f.at = round(v) } }
+        row { gap(); button("Cancel") { form = none }; button(f.of == none ? "Add" : "Done", style: .main) { ready() }.disabled(f.name.trim() == "" or f.days.empty) }
+    } }
+}
+menu "Habit" { command("New habit…", symbol: "plus", keys: "cmd+n") { edit_(none) }; for i, x in habits { command(x.name, on: did(x, now()), keys: i < 9 ? "cmd+" + (i + 1) : "") { turn(x, noon(now())) } } }

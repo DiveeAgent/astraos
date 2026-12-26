@@ -1,0 +1,46 @@
+// Programs of Linux and the browser ask the desktop for a file (sysboard/src/portal.rs),
+// and scripts ask small questions with `zenity` (crates/guest/src/ask.rs).
+// It is started with what is asked, and says the answer in what it prints.
+app "Files"
+
+var q = [:]
+state value = ""
+state now = [part: 0, text: ""]
+state marked = []
+
+on open(l) {
+    q = l[0].json()
+    if (q.do ?? "files") == "files" { say(files.ask(q)); return none }
+    value = q.value ?? ""; now = [part: q.part ?? 0, text: q.text ?? ""]; if q.check != none { for i in 0..q.rows.count { if q.rows[i][0].upper() == "TRUE" { marked = marked + [i] } } }; open("dialog")
+}
+func say(v) { print("picked " + v.json()); app.quit() }
+func done(yes) {
+    if q.do == "list" { let n = q.columns ?? 1; let c = q.check != none ? 1 : 0; return say([yes: yes, rows: marked.map({ q.rows[it][min(c, n - 1)] })]) }
+    say([yes: yes, value: value])
+}
+every 0.2 { if q.do == "progress" { let v = try files.read(q.file).json() ?? none; if v != none and v != now { now = v } } }
+
+func sign() { return q.do == "ask" ? "question.fill" : q.do == "entry" ? (q.secret ? "lock.fill" : "text-aa") : q.kind == "error" ? "x-circle.fill" : q.kind == "warning" ? "warning.fill" : q.do == "progress" ? "hourglass" : "info.fill" }
+func tint() { return q.kind == "error" ? "#ff453a" : q.kind == "warning" ? "#ff9f0a" : .accent }
+func mark(i) { if q.check == "many" { marked = i in marked ? marked.filter({ it != i }) : marked + [i] } else { marked = [i] } }
+
+func name() { return (q.title ?? "") == "" ? "astraOS" : q.title }
+func high() { return q.do == "list" ? 420 : q.do == "progress" ? (q.fixed == true ? 146 : 200) : q.do == "entry" ? 226 : min(440, 160 + (q.text ?? "").count / 44 * 18) }
+
+window dialog name(), width: q.do == "list" ? 460 : 400, height: high(), fixed: true, frame: false, remember: false, onClose: { done(false) } {
+    column(gap: 0, align: .start) {
+        row(gap: 14, align: .start) {
+            if q.do != "list" { symbol(sign(), 34).color(tint()) }
+            column(gap: 5, align: .start) { text(name(), 16).weight(600).lines(2); if (now.text ?? "") != "" { text(now.text, 13).color(.text2).lines(16) } else if q.do == "progress" { text("Getting ready…", 13).color(.text2) } }.fillWidth()
+        }.fillWidth()
+        if q.do == "entry" { gap(16); field($value, secret: q.secret == true, onEnter: { done(true) }).focus().fillWidth() }
+        if q.do == "progress" { gap(18); if q.pulse == true and now.over != true { progress() } else { progress(min(1, (now.part ?? 0) / 100)) } }
+        if q.do == "list" { gap(12); scroll { column(gap: 2, align: .fill) { for i in 0..q.rows.count { let r = q.rows[i]; let on = i in marked; row(gap: 10, align: .center) { if q.check != none { symbol(on ? "check-circle.fill" : "circle", 18).color(on ? .accent : .text3) }; for c in (q.check != none ? r.slice(1) : r) { text(c, 13.5).lines(1).fillWidth() } }.padding(8, 10).round(7).background(on and q.check == none ? .accent : .clear).onTap { mark(i) } } } }.fill() }
+        gap()
+        row(gap: 10) {
+            gap()
+            if q.do != "say" and q.fixed != true { button(q.cancel ?? "Cancel", style: .soft) { done(false) } }
+            if q.do != "progress" or now.over == true { button(q.ok ?? "OK", style: .main) { done(true) } }
+        }.fillWidth()
+    }.padding(24, 24).fill().background(.window).round(12)
+}

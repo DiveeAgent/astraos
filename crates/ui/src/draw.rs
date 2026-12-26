@@ -1,0 +1,208 @@
+//! How the parts look.
+use crate::node::*;
+use crate::theme::Theme;
+use crate::view::*;
+use gfx::text::{rich, text, Align, Lay, Style};
+use gfx::{black, rect, white, Color, Look, Paint, Path, Rec, Rect, Xf, CLEAR};
+use sysanim::{curve, Motion, Spring};
+
+/// Glass that shows what is behind the window.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Behind { pub r: Rect, pub rad: [f32; 4], pub look: Look, pub alpha: f32 }
+pub struct Cx<'a> { pub t: Theme, pub rec: &'a mut Rec, pub behind: Option<&'a mut Vec<Behind>>, pub mouse: Option<[f32; 2]>, pub org: [f32; 2], pub focus: u32, pub ring: bool, pub now: f32, pub waits: bool, pub live: bool, /// how what one holds is pulled, for the first thing with a shape
+    pub gel: Option<[f32; 2]>, /// how much of the text cursor is seen
+    pub lit: f32, /// something of the same window lies below what is drawn now
+    pub over: bool }
+
+fn glide(m: &mut Option<Motion<4>>, to: Color, live: bool) -> Color {
+    match m { Some(m) => { if live { m.go(to.0) } else { m.jump(to.0) } Color(m.x.map(|v| v.clamp(0.0, 1.0))) } None => { *m = Some(Motion::new(to.0).with(Spring::new(0.26, 1.0)).eps(0.004)); to } }
+}
+
+impl Node {
+    pub fn draw(&mut self, c: &mut Cx) {
+        let r = Rect::from(self.at.x); let t = self.tr.val(); let (mut a, mut z, mut sh) = (self.alpha.val(), self.zoom.val(), self.shift.x);
+        if t != 1.0 || self.gone {
+            let k = t.clamp(0.0, 1.0); a *= (k * 1.6).min(1.0); let q = |from: f32| from + (1.0 - from) * t;
+            match self.trans { Trans::Zoom => z *= q(0.9), Trans::Pop => z *= q(0.35).max(0.01), Trans::Up => sh[1] += (1.0 - t) * 34.0, Trans::Down => sh[1] -= (1.0 - t) * 34.0, Trans::Left => sh[0] += (1.0 - t) * 44.0, Trans::Right => sh[0] -= (1.0 - t) * 44.0, Trans::Sheet => { z *= q(0.94); sh[1] += (1.0 - t) * 60.0 } Trans::Grow => { z *= q(0.6).max(0.01) } Trans::Fade | Trans::None => {} }
+        }
+        if a < 0.004 { return; } if self.m.off { a *= 0.42; }
+        let p = self.press.val(); let own = matches!(self.kind, Kind::Toggle { .. } | Kind::Slider { .. } | Kind::Segment { .. } | Kind::Check { .. }); if let Some(k) = self.m.press { z *= 1.0 + (k - 1.0) * p; } let mut lent = false; if !own && !self.gel.still() { let shaped = self.m.bg.is_some() || self.m.glass.is_some() || self.m.line.is_some() || self.hover.val() > 0.01 && self.m.hover.is_some() || matches!(self.kind, Kind::Image { .. }); let l = self.gel.lean(); if shaped { self.pulled = Some(self.gel.0.x); } else { c.gel = Some(self.gel.0.x); lent = true; } sh[0] += l[0] * if shaped { 0.0 } else { 0.4 }; sh[1] += l[1] * if shaped { 0.0 } else { 0.4 }; } else if !own && c.gel.is_some() && (matches!(self.kind, Kind::Image { .. }) || self.m.bg.is_some() || self.m.glass.is_some()) { self.pulled = c.gel.take(); }
+        c.rec.save(); c.rec.shift(r.x + sh[0], r.y + sh[1]); if (z - 1.0).abs() > 0.0005 { c.rec.zoom(z, r.w / 2.0, r.h / 2.0); } c.rec.fade(a);
+        if (r.w - r.h).abs() < 0.01 && self.m.rad != [0.0; 4] { c.rec.settle(rect(0.0, 0.0, r.w, r.h)); }
+        let keep = c.org; c.org = [c.org[0] + r.x + sh[0], c.org[1] + r.y + sh[1]];
+        if c.rec.sees(rect(-60.0, -60.0, r.w + 120.0, r.h + 120.0)) { self.body(rect(0.0, 0.0, r.w, r.h), c); }
+        if lent { c.gel = None; } self.pulled = None; c.org = keep; c.rec.restore();
+    }
+
+    fn body(&mut self, b: Rect, c: &mut Cx) {
+        let flat = b; let lean = self.pulled.map(|p| [p[0] * 0.55, p[1] * 0.55]); let b = match self.pulled { Some(p) => Rect::from(sysanim::gel(p, b.w, b.h)), None => b }; let rad = self.m.rad; let r0 = rad.iter().copied().fold(0.0, f32::max);
+        // (glass first: what it blurs is what is behind the thing, not the thing's own shadow, which only lies around it)
+        let shade = |c: &mut Cx, cut| if let Some((blur, dy, col)) = self.m.shadow { let col = c.t.col(col); c.rec.shadow(b, r0, blur, dy, col, cut); }; if self.m.glass.is_none() { shade(c, false); }
+        if let Some(g) = self.m.glass {
+            let l = c.t.look(g);
+            match (&mut c.behind, g) { (Some(v), Glass::Side | Glass::Panel | Glass::Menu | Glass::Bar) if !c.over || matches!(g, Glass::Side | Glass::Bar) => { let d = c.rec.dev(b); let k = c.rec.zoomed(); v.push(Behind { r: d, rad: rad.map(|q| q * k), look: Look { blur: l.blur * k, ..l }, alpha: c.rec.alpha() }); } _ => c.rec.glass(b, rad, l) }
+            shade(c, true);
+        }
+        match &self.m.bg {
+            Some(Fill::One(col)) if !self.m.sel => { let to = c.t.col(*col); let col = glide(&mut self.bg, to, c.live); c.rec.fill4(b, rad, col); }
+            Some(f) if !self.m.sel => { let f = c.t.fill(f); c.rec.fill4(b, rad, f); }
+            _ => if let Some(m) = &self.bg { let to = Color(m.to).with_a(0.0); let col = glide(&mut self.bg, to, c.live); if col.a() > 0.004 { c.rec.fill4(b, rad, col); } }
+        }
+        if let Some(h) = self.m.hover { let k = self.hover.val().clamp(0.0, 1.0); if k > 0.004 { let col = c.t.col(h).fade(k + self.press.val().max(0.0) * 0.7); c.rec.fill4(b, rad, col); } }
+        else if self.m.press.is_some() && self.m.bg.is_some() { let k = self.press.val().clamp(0.0, 1.0); if k > 0.01 { c.rec.fill4(b, rad, black(0.12 * k)); } }
+        if self.m.light { let k = self.hover.val().clamp(0.0, 1.0); if let (true, Some(m)) = (k > 0.01, c.mouse) { let (x, y) = ((m[0] - c.org[0]) / b.w.max(1.0), (m[1] - c.org[1]) / b.h.max(1.0)); let q = 90.0f32.max(b.w.min(b.h) * 0.9) / b.w.max(1.0); let l = if c.t.dark { 0.15 } else { 0.5 } * k; c.rec.fill4(b, rad, Paint::Radial((x, y), 1.0, vec![(0.0, white(l)), (0.5, white(l * 0.35)), (1.0, white(0.0))]).scale(q, q * b.w / b.h.max(1.0))); } }
+        let clip = self.m.clip || matches!(self.kind, Kind::Scroll { .. }); if clip { c.rec.save(); c.rec.clip_round(b, rad); }
+        if let Some((m, a, id)) = &self.sel { let k = a.val().clamp(0.0, 1.0); if k > 0.004 { let o = self.origin(); let r = Rect::from(m.x).shift(o[0], o[1]); let n = self.kids.iter().find(|k| k.id == *id).or(self.kids.first()); if let Some(n) = n { let q = n.m.rad; let f = n.m.bg.clone().unwrap_or(Fill::One(Tone::Press.into())); let f = c.t.fill(&f).fade(k); c.rec.fill4(r, q, f); } } }
+        self.inside(if matches!(self.kind, Kind::Image { .. }) { b } else { flat }, c);
+        if !self.kids.is_empty() {
+            let mut o = self.origin(); if let Some(l) = lean { o[0] += l[0]; o[1] += l[1]; } c.rec.shift(o[0], o[1]); c.org = [c.org[0] + o[0], c.org[1] + o[1]];
+            let was = c.over; let pile = matches!(self.kind, Kind::Pile); for k in &mut self.kids { k.draw(c); if pile && !k.gone { c.over = true; } } c.over = was;
+            c.rec.shift(-o[0], -o[1]); c.org = [c.org[0] - o[0], c.org[1] - o[1]];
+        }
+        // on glass, a list melts away under the upper edge of its window
+        if let (Ex::Scroll(s), Kind::Scroll { across: false, .. }, Some(Glass::Side), true) = (&self.ex, &self.kind, self.m.glass, c.behind.is_some()) { c.rec.soft_top(rect(0.0, 0.0, b.w, 58.0), (s.s.at / 22.0).clamp(0.0, 1.0)); }
+        if let (Ex::Scroll(s), Kind::Scroll { across, bar, .. }) = (&self.ex, &self.kind) { let k = s.bar.val().clamp(0.0, 1.0); if *bar && k > 0.01 && s.s.max > 1.0 {
+            let (len, total) = (s.page, s.page + s.s.max); let over = if s.s.at < 0.0 { -s.s.at } else { (s.s.at - s.s.max).max(0.0) }; let l = (len * len / total - over).max(28.0).min(len - 8.0); let at = 4.0 + (s.s.at.clamp(0.0, s.s.max) / s.s.max) * (len - 8.0 - l); let w = 6.0 + 3.0 * self.hover.val().clamp(0.0, 1.0) * (self.press.val() > 0.1) as u8 as f32;
+            let col = c.t.tone(Tone::Text).with_a(0.32 * k); if *across { c.rec.fill(rect(at, b.h - w - 3.0, l, w), w / 2.0, col); } else { c.rec.fill(rect(b.w - w - 3.0, at, w, l), w / 2.0, col); }
+        } }
+        if clip { c.rec.restore(); }
+        if let Some((w, f)) = &self.m.line { let f = c.t.fill(f); c.rec.ring4(b, rad, *w, f); }
+        if matches!(self.m.glass, Some(Glass::Panel | Glass::Menu | Glass::Thin)) { let h = c.t.hair(); c.rec.ring4(b.inset(-1.0), rad.map(|q| q + 1.0), 1.0, h.fade(0.6)); c.rec.ring4(b, rad, 1.0, c.t.rim()); }
+        if c.focus == self.id && c.ring && !matches!(self.kind, Kind::Field { .. } | Kind::Editor { .. } | Kind::Term { .. }) { c.rec.ring4(b.inset(-3.0), rad.map(|q| q + 3.0), 2.5, c.t.calm().fade(0.7)); }
+    }
+
+    fn inside(&mut self, b: Rect, c: &mut Cx) {
+        let p = self.m.pad; let i = rect(p[0], p[1], (b.w - p[0] - p[2]).max(0.0), (b.h - p[1] - p[3]).max(0.0)); let accent = c.t.calm(); let v = self.val.val();
+        match &self.kind {
+            Kind::Row { .. } | Kind::Column { .. } | Kind::Pile | Kind::Grid { .. } | Kind::Scroll { .. } | Kind::Gap => {}
+            Kind::Rule => { let col = c.t.tone(Tone::Line); if b.w > b.h { c.rec.fill(rect(0.0, b.h / 2.0 - 0.5, b.w, 1.0), 0.0, col) } else { c.rec.fill(rect(b.w / 2.0 - 0.5, 0.0, 1.0, b.h), 0.0, col) } }
+            Kind::Text(t) => {
+                let to = c.t.col(t.col); let col = glide(&mut self.fg, to, c.live); let Ex::Text(x) = &self.ex else { return }; let Some(l) = &x.t else { return }; let y = i.y + if l.lines.len() <= 1 { (i.h - l.h) / 2.0 } else { 0.0 };
+                match &x.old {
+                    Some((old, dir)) if self.val.moving => {
+                        // letter by letter, those that stay stand still
+                        let st = style(t); let (o, n): (Vec<char>, Vec<char>) = (old.chars().collect(), t.s.chars().collect()); let lh = l.line_height(); let ol = text(old, &st, &Lay { width: i.w.max(1.0) + 0.6, align: if t.align == Side::Center { Align::Center } else if t.align == Side::End { Align::End } else { Align::Start }, lines: t.lines });
+                        c.rec.save(); c.rec.clip(rect(-20.0, y - 2.0, b.w + 40.0, l.h + 4.0)); let byte = |v: &[char], k: usize| v[..k].iter().map(|c| c.len_utf8()).sum::<usize>(); let k = v.clamp(0.0, 1.0);
+                        for (j, ch) in n.iter().enumerate() { let back = n.len() - j; let was = o.len().checked_sub(back).map(|q| o[q]); let (x1, _, _) = l.caret(byte(&n, j)); let g = text(&ch.to_string(), &st, &Lay::default()); if was == Some(*ch) { let (x0, _, _) = ol.caret(byte(&o, o.len() - back)); c.rec.text(&g, i.x + curve::lerp(x0, x1, v), y, col); } else { c.rec.text(&g, i.x + x1, y + (1.0 - v) * lh * 0.7 * dir, col.fade(k)); } }
+                        for (j, ch) in o.iter().enumerate() { let back = o.len() - j; if n.len().checked_sub(back).map(|q| n[q]) != Some(*ch) { let (x0, _, _) = ol.caret(byte(&o, j)); let g = text(&ch.to_string(), &st, &Lay::default()); c.rec.text(&g, i.x + x0, y - v * lh * 0.7 * dir, col.fade(1.0 - k)); } }
+                        c.rec.restore();
+                    }
+                    _ => { let mut inks = vec![col]; inks.extend(t.parts.iter().map(|p| p.col.map_or(col, |q| c.t.col(q)))); c.rec.text_inks(l, i.x, y, &inks);
+                        let mut from = 0; for p in &t.parts { if p.strike { for m in l.marks(from, p.end as usize) { let h = (t.size * 0.075).max(1.0); c.rec.fill(rect(i.x + m.x, (y + m.cy() + t.size * 0.03 - h / 2.0).round(), m.w, h), h / 2.0, p.col.map_or(col, |q| c.t.col(q))); } } from = p.end as usize; } }
+                }
+            }
+            Kind::Symbol { name, size, col } => { let r = i.mid(*size, *size); match col { Fill::One(q) => { let to = c.t.col(*q); let q = glide(&mut self.fg, to, c.live); c.rec.symbol(name, r, q) } f => { let f = c.t.fill(f); c.rec.symbol(name, r, f) } } }
+            Kind::Image { src, .. } if src.starts_with("live:") => { let rad = self.m.rad; c.rec.fill4(i, rad, black(1.0)); if let Some(l) = gfx::assets::live(&src[5..]) { let k = (i.w / l.w.max(1.0)).min(i.h / l.h.max(1.0)); let o = i.mid(l.w * k, l.h * k); c.rec.save(); c.rec.clip_round(i, rad); for (img, s, d) in &l.layers { c.rec.image4(img, Some(*s), rect(o.x + d.x * k, o.y + d.y * k, d.w * k, d.h * k), [0.0; 4], None); } c.rec.restore(); } }
+            Kind::Image { src, fit, tint } => match gfx::assets::fetch(src, i.w.max(i.h) * c.rec.zoomed()) {
+                Ok(img) => { let (w, h) = img.size(); let rad = self.m.rad; let tint = tint.map(|t| c.t.col(t)); match fit {
+                    Fit::Stretch => c.rec.image4(&img, None, i, rad, tint), Fit::Contain => { let k = (i.w / w).min(i.h / h); c.rec.image4(&img, None, i.mid(w * k, h * k), rad, tint) }
+                    Fit::Cover => { let k = (i.w / w).max(i.h / h).max(1e-6); let (sw, sh) = (i.w / k, i.h / k); c.rec.image4(&img, Some(rect((w - sw) / 2.0, (h - sh) / 2.0, sw, sh)), i, rad, tint) } } }
+                Err(wait) => { c.waits |= wait; let col = c.t.tone(Tone::Field); c.rec.fill4(i, self.m.rad, col); if !wait { let q = i.w.min(i.h) * 0.4; let t3 = c.t.tone(Tone::Text3); c.rec.symbol("image", i.mid(q, q), t3); } }
+            },
+            Kind::Toggle { .. } => {
+                let k = v.clamp(0.0, 1.0); let g = c.t.tone(if c.t.dark { Tone::Press } else { Tone::Press }); let h = i.h.min(26.0); let r = i.mid(if h > 25.0 { 46.0 } else { h * 1.73 }, h); let p = self.press.val().max(0.0); let g0 = self.gel.0.x; let m = r.h / 26.0; let fast = (self.val.v[0].abs() * 1.1).min(7.0); let kw = (if m > 0.99 { 27.0 } else { 23.0 } + 5.0 * p + g0[0].abs() * 0.5 + fast) * m; let x = (curve::lerp(2.0 * m, r.w - 2.0 * m - kw, v) + g0[0] * 0.8).clamp(0.5, (r.w - 0.5 - kw).max(0.5)); let q = sysanim::gel([g0[0] * 0.7, g0[1]], r.w, r.h); let r = rect(r.x + q[0], r.y + q[1], q[2], q[3]); let e = r.h / 2.0;
+                c.rec.fill(r, e, g.mix(accent, k)); if m > 0.99 && k > 0.02 { c.rec.fill(r, e, Paint::down(white(0.16 * k), white(0.0))); }
+                let kh = (22.0 - fast * 0.35 - g0[0].abs() * 0.12 + 1.2 * p) * m; let n = rect(r.x + x, r.cy() - kh / 2.0, kw, kh); c.rec.shadow(n, kh / 2.0, 2.5, 1.0, black(0.28), false); c.rec.fill(n, kh / 2.0, white(1.0));
+            }
+            Kind::Check { round, .. } => {
+                let k = v.clamp(0.0, 1.0); let old = crate::node::old(); let z = if old { 20.0 } else { 16.0 }; let e = z / 16.0; let r = i.mid(z, z).zoom(1.0 - 0.16 * self.press.val()); let l = self.gel.lean(); let r = r.shift(l[0] * 0.5, l[1] * 0.5); let q = if *round { z / 2.0 } else if old { 6.5 } else { 4.5 }; let l = c.t.tone(Tone::Text3); c.rec.ring(r, q, if old { 1.5 } else { 1.25 }, l.fade(1.0 - k));
+                if k > 0.01 { c.rec.fill(r.zoom(0.6 + 0.4 * v), q, accent.fade(k)); let mut m = Path::new(); m.go(r.x + 4.4 * e, r.y + 8.3 * e).line(r.x + 7.1 * e, r.y + 10.9 * e).line(r.x + 11.6 * e, r.y + 5.5 * e); let ink = accent.ink(); c.rec.path(&m.stroke(1.7 * e, k), &Xf::ONE, ink); }
+            }
+            Kind::Slider { fat, up, symbol, marks, .. } => {
+                let p = self.press.val(); let e = self.gel.0.x; let fast = self.val.v[0].abs();
+                if *fat {
+                    let i = { let q = sysanim::gel(e, i.w, i.h); rect(i.x + q[0], i.y + q[1], q[2], q[3]) }; let r = if *up { rect(i.x + 1.5 * p, i.y - 2.0 * p, i.w - 3.0 * p, i.h + 4.0 * p) } else { rect(i.x - 2.0 * p, i.y + 1.0 * p, i.w + 4.0 * p, i.h - 2.0 * p) }; let q = r.w.min(r.h) * if *up { 0.38 } else { 0.5 }; let g = c.t.tone(Tone::Press);
+                    c.rec.fill(r, q, g); c.rec.save(); c.rec.clip_round(r, [q; 4]);
+                    let f = if *up { let h = r.h * v; rect(r.x, r.bottom() - h, r.w, h) } else { let w = r.h * 0.0 + r.w * v; rect(r.x, r.y, w, r.h) }; c.rec.fill(f, 0.0, white(if c.t.dark { 0.96 } else { 1.0 })); c.rec.restore(); c.rec.ring(r, q, 1.0, white(0.10));
+                    if !symbol.is_empty() { let s = if *up { r.w * 0.40 } else { r.h * 0.52 }; let m = if *up { rect(r.cx() - s / 2.0, r.bottom() - s - r.w * 0.26, s, s) } else { rect(r.x + r.h * 0.3, r.cy() - s / 2.0, s, s) }; let over = if *up { v * r.h > s * 0.5 + r.w * 0.26 } else { v * r.w > s * 0.5 + r.h * 0.3 }; let col = if over { gfx::hex(0x55535f) } else { c.t.tone(Tone::Text) }; c.rec.symbol(symbol, m, col); }
+                } else {
+                    let old = crate::node::old(); let th = if old { 5.0 + 1.2 * p } else { 4.0 + p } - (e[0].abs() * 0.08).min(1.6); let r = rect(i.x + 10.0 + e[0].min(0.0), i.cy() - th / 2.0 + e[1] * 0.4, (i.w - 20.0 + e[0].abs()).max(1.0), th); let g = c.t.tone(Tone::Press); c.rec.fill(r, 2.0, g);
+                    if *marks > 1 { for m in 0..*marks { let x = r.x + r.w * m as f32 / (*marks - 1) as f32; let l = c.t.tone(Tone::Text3); c.rec.fill(rect(x - 1.0, r.cy() + 7.0, 2.0, 2.0), 1.0, l); } }
+                    c.rec.fill(rect(r.x, r.y, r.w * v, th), th / 2.0, accent); let s = if old { 19.0 + 5.0 * p } else { 16.0 + 2.5 * p }; let l = (fast * i.w * 0.012).min(12.0) + e[0].abs() * 0.4; let (nw, nh) = if old { (s + 4.0 + l, s - 1.0 - l * 0.3) } else { (s + 1.0 + l, s + 1.0 - l * 0.3) }; let n = rect(r.x + r.w * v - nw / 2.0, r.cy() - nh / 2.0, nw, nh); c.rec.shadow(n, nh / 2.0, 2.5, 1.0, black(0.30), false); c.rec.fill(n, nh / 2.0, white(1.0)); c.rec.ring(n, nh / 2.0, 1.0, black(0.05));
+                }
+            }
+            Kind::Segment { items, .. } => {
+                let old = crate::node::old(); let (q, edge) = if old { (if i.h <= 34.0 { 10.5 } else { i.h * 0.34 }, 3.0) } else { (if i.h <= 34.0 { 7.0 } else { i.h * 0.28 }, 2.0) }; let g = c.t.tone(Tone::Field); c.rec.fill(i, q, g); let cells = crate::node::cells(items, i.w - 6.0); let [at, w] = { let k = v.clamp(0.0, cells.len().saturating_sub(1) as f32); let a = cells.get(k as usize).copied().unwrap_or_default(); let b = cells.get(k as usize + 1).copied().unwrap_or(a); let f = k.fract(); [a[0] + (b[0] - a[0]) * f + (v - k) * a[1], a[1] + (b[1] - a[1]) * f] }; let p = self.press.val(); let e = self.gel.0.x; let l = (self.val.v[0].abs() * w * 0.022).min(w * 0.3);
+                let n = rect(i.x + 3.0 + at - l / 2.0, i.y + edge + l * 0.07, w + l, i.h - 2.0 * edge - l * 0.14).zoom(1.0 + if old { 0.045 } else { 0.02 } * p); let n = { let q = sysanim::gel([e[0], e[1] * 0.6], n.w, n.h); rect(n.x + q[0], n.y + q[1], q[2], q[3]) }; let r = if old { q - 2.5 } else { q - 2.0 }; if old { c.rec.shadow(n, r, 2.5, 1.0, black(0.18), false); } else { c.rec.shadow(n, r, 2.0, 0.5, black(0.16), false); } let col = if c.t.dark { white(if old { 0.2 } else { 0.17 }) } else { white(1.0) }; c.rec.fill(n, r, col); if old && c.t.dark { c.rec.ring(n, r, 1.0, white(0.09)); }
+                for (j, s) in items.iter().enumerate() { let near = (1.0 - (v - j as f32).abs()).clamp(0.0, 1.0); let col = c.t.tone(Tone::Text2).mix(c.t.tone(Tone::Text), near); let r = rect(i.x + 3.0 + cells[j][0], i.y, cells[j][1], i.h); let w = r.w; if let Some(s) = s.strip_prefix("symbol:") { let z = if old { 17.0 } else { 16.0 }; c.rec.symbol(s, r.mid(z, z), col); } else { let lay = Lay { width: w - 6.0, align: Align::Center, lines: 1 }; let mut t = text(s, &Style::new(if old { 13.0 } else { 12.5 }, 500), &lay); for k in if old { [12.2, 11.4, 10.6] } else { [12.0, 11.3, 10.6] } { if !t.cut { break; } t = text(s, &Style::new(k, 500), &lay); } c.rec.text(&t, r.x + 3.0, r.cy() - t.h / 2.0, col); } }
+            }
+            Kind::Field { hint, secret, bare, center, size, weight, .. } => {
+                let (secret, bare, center, st, hint) = (*secret, *bare, *center, { let mut s = field_style(*size, *weight); if *secret && matches!(&self.ex, Ex::Edit(e) if !e.s.is_empty()) { s.size *= 1.25; s.track = 0.10; } s }, hint.clone()); let on = c.focus == self.id; let rad = self.m.rad;
+                if !bare { let old = crate::node::old(); let (z, e, w) = if old { (10.0, 3.0, 1.5) } else { (7.0, 2.5, 1.0) }; let q = if rad == [0.0; 4] { [z; 4] } else { rad }; let g = c.t.tone(Tone::Field); c.rec.fill4(i, q, g); let to = if on { accent.fade(0.9) } else { accent.fade(0.0) }; let l = glide(&mut self.fg, to, c.live); if l.a() > 0.01 { c.rec.ring4(i.inset(-e), q.map(|q| q + e), e, l.fade(0.34)); c.rec.ring4(i, q, w, l); } else { let l = c.t.tone(Tone::Line); c.rec.ring4(i, q, 1.0, l); } }
+                let r = if bare { i } else { i.inset2(if crate::node::old() { 11.0 } else { 9.0 }, 0.0) }; let Ex::Edit(e) = &mut self.ex else { return }; let shown = if secret { "•".repeat(e.s.chars().count()) } else { e.s.clone() }; let tcol = c.t.tone(Tone::Text);
+                let map = |at: usize, s: &str| if secret { s[..at].chars().count() * "•".len() } else { at }; let l = rich(&shown, &st, &Lay::default(), &[]); let (cx, _, _) = l.caret(map(e.at, &e.s)); let lh = l.line_height(); let y = r.cy() - lh / 2.0;
+                let mut off = if center { ((r.w - l.w) / 2.0).max(0.0) } else { 0.0 }; if off == 0.0 { let s = &mut e.scroll; let mut g = s.to[0]; if cx - g > r.w - 4.0 { g = cx - r.w + 4.0; } if cx - g < 0.0 { g = cx; } g = g.min((l.w + 4.0 - r.w).max(0.0)).max(0.0); if c.live { s.go([g, 0.0]) } else { s.jump([g, 0.0]) } off = -s.x[0]; }
+                c.rec.save(); c.rec.clip(rect(r.x - 2.0, i.y, r.w + 4.0, i.h)); if shown.is_empty() { let h = text(&hint, &st, &Lay { width: r.w, align: if center { Align::Center } else { Align::Start }, lines: 1 }); let t3 = c.t.tone(Tone::Text3); c.rec.text(&h, r.x, y, t3); }
+                if on && e.has_sel() { let (a, z) = e.sel(); for m in l.marks(map(a, &e.s), map(z, &e.s)) { c.rec.fill(m.shift(r.x + off, y).inset2(0.0, 1.0), 4.0, accent.fade(0.32)); } }
+                c.rec.text(&l, r.x + off, y, tcol);
+                if on && !e.has_sel() { let to = [r.x + off + cx, y, lh]; if c.live && e.caret.x != [0.0; 3] { e.caret.go(to) } else { e.caret.jump(to) } let a = c.lit; let k = e.caret.x; c.rec.fill(rect(k[0] - 1.0, k[1] + lh * 0.12, 2.0, lh * 0.76), 1.0, accent.fade(a)); } else { e.caret.jump([0.0; 3]); }
+                c.rec.restore();
+            }
+            Kind::Editor { numbers, size, mono, marks, grow, hint, ink, .. } => {
+                let own = ink.map(|k| c.t.col(k)); let accent = own.unwrap_or(accent);
+                let marks = marks.clone(); let grow = *grow; let (side, top) = editor_edge(grow); let (low, air) = if grow > 0 { (0.0, 0.0) } else { (40.0, 8.0) };
+                if !hint.is_empty() && matches!(&self.ex, Ex::Edit(e) if e.s.is_empty()) { let h = text(hint, &editor_style(*size, *mono, true), &Lay { width: i.w, lines: 1, ..Default::default() }); let t3 = c.t.tone(Tone::Text3); c.rec.text(&h, i.x + side, i.y + top, t3); }
+                let (numbers, mono) = (*numbers, *mono); let on = c.focus == self.id; let size = *size; let inks = c.t.code(); let tone = c.t; let Ex::Edit(e) = &mut self.ex else { return }; let gut = if numbers { 44.0 } else { 0.0 }; let r = rect(i.x + gut + side, i.y, i.w - gut - 2.0 * side, i.h);
+                let (cx, cy, lh) = e.place(e.at); let mut g = e.scroll.to; let most = if e.height <= r.h + 1.0 { 0.0 } else { e.height + low - r.h }; if e.blink < 0.05 || !c.live { if cy + lh + air - g[1] > r.h { g[1] = cy + lh + air - r.h; } if cy - air < g[1] { g[1] = cy - air; } if mono { if cx - g[0] > r.w - 30.0 { g[0] = cx - r.w + 30.0; } if cx - 10.0 < g[0] { g[0] = cx - 10.0; } } else { g[0] = 0.0; } } g[1] = g[1].clamp(0.0, most); g[0] = g[0].max(0.0); e.scroll.go(g); let s = e.scroll.x;
+                c.rec.save(); c.rec.clip(if grow > 0 { rect(i.x - 2.0, i.y - 1.0, i.w + 4.0, i.h + 2.0) } else { i }); let (a, z) = e.sel(); let first = e.lines.partition_point(|l| l.y + l.t.h < s[1]); let here = e.line_of(e.at);
+                for (n, l) in e.lines.iter().enumerate().skip(first) { let y = r.y + top + l.y - s[1]; if y > i.bottom() { break; }
+                    if numbers { if n == here && on { c.rec.fill(rect(i.x, y, i.w, l.t.h), 0.0, tone.tone(Tone::Hover).fade(0.7)); } let t = text(&(n + 1).to_string(), &Style { mono: true, lead: 1.55, ..Style::new(size - 1.5, 400) }, &Lay { width: gut - 12.0, align: Align::End, lines: 1 }); let q = tone.tone(if n == here && on { Tone::Text2 } else { Tone::Text3 }); c.rec.text(&t, i.x, y + (l.t.line_height() - t.h) / 2.0, q); }
+                    let bad = marks.iter().find(|m| m.0 as usize == n + 1); if bad.is_some() { c.rec.fill(rect(i.x, y, i.w, l.t.h), 0.0, tone.tone(Tone::Red).fade(0.13)); c.rec.fill(rect(i.x, y, 3.0, l.t.h), 0.0, tone.tone(Tone::Red)); }
+                    c.rec.save(); c.rec.clip(rect(r.x - 4.0, i.y, r.w + 14.0, i.h));
+                    if a != z && a <= l.start + l.len && z >= l.start { let (p, q) = (a.max(l.start) - l.start, (z - l.start).min(l.len + 1)); let sel = accent.fade(if on { 0.3 } else { 0.16 }); for m in l.t.marks(p, q) { c.rec.fill(m.shift(r.x - s[0], y), 3.0, sel); } if l.len == 0 && z > l.start { c.rec.fill(rect(r.x - s[0], y, 6.0, lh), 2.0, sel); } }
+                    if e.lang.is_empty() { c.rec.text(&l.t, r.x - s[0], y, own.unwrap_or(tone.tone(Tone::Text))); } else { c.rec.text_inks(&l.t, r.x - s[0], y, &inks); } c.rec.restore();
+                    if let Some((_, what)) = bad { let room = (i.right() - 14.0 - (r.x + l.t.w - s[0] + 24.0)).max(i.w * 0.3).min(i.w - 40.0); let t = text(what, &Style::new(12.0, 500), &Lay { width: room - 20.0, lines: 1, ..Default::default() }); let b = rect(i.right() - 14.0 - t.w - 20.0, y + 2.0, t.w + 20.0, lh - 4.0); c.rec.fill(b, b.h / 2.0, tone.tone(Tone::Red)); c.rec.text(&t, b.x + 10.0, b.y + (b.h - t.h) / 2.0, gfx::white(1.0)); }
+                }
+                if on && !e.has_sel() { let to = [r.x + cx, cy, lh]; if c.live && e.caret.x != [0.0; 3] { e.caret.go(to) } else { e.caret.jump(to) } let a = c.lit; let k = e.caret.x; c.rec.fill(rect(k[0] - 1.0 - s[0], r.y + top + k[1] - s[1] + lh * 0.1, 2.0, lh * 0.8), 1.0, accent.fade(a)); }
+                // what can come next: below the word, or above it where there is no room
+                if on { let (px, py, _) = e.hint.as_ref().map_or((0.0, 0.0, 0.0), |h| e.place(h.from)); if let Some(h) = &mut e.hint {
+                    let n = h.list.len().min(crate::edit::HINTS); let about = &h.list[h.sel].about; let foot = if about.is_empty() && h.list[h.sel].form == h.list[h.sel].name { 0.0 } else { 48.0 }; let (w, hh) = (430.0f32.min(i.w - 20.0), n as f32 * crate::edit::HINT_H + 10.0 + foot); let y0 = r.y + 6.0 + py - s[1];
+                    let b = rect((r.x + px - s[0] - 30.0).clamp(i.x + 6.0, (i.right() - w - 6.0).max(i.x + 6.0)), if y0 + lh + 4.0 + hh > i.bottom() && y0 - hh - 4.0 > i.y { y0 - hh - 4.0 } else { y0 + lh + 4.0 }, w, hh); h.r = b;
+                    c.rec.shadow(b, 11.0, 26.0, 8.0, gfx::black(0.4), true); c.rec.fill(b, 11.0, if tone.dark { gfx::hex(0x2a2830) } else { gfx::hex(0xffffff) }); c.rec.ring(b, 11.0, 1.0, tone.tone(Tone::Line));
+                    for (k, x) in h.list.iter().enumerate().skip(h.top).take(n) { let q = rect(b.x + 5.0, b.y + 5.0 + (k - h.top) as f32 * crate::edit::HINT_H, b.w - 10.0, crate::edit::HINT_H); let me = k == h.sel; if me { c.rec.fill(q, 7.0, accent); }
+                        let ink = if me { tone.tone(Tone::OnAccent) } else { tone.tone(Tone::Text) }; let t = text(&x.name, &Style { mono: true, ..Style::new(13.0, 500) }, &Lay { width: q.w * 0.55, lines: 1, ..Default::default() }); c.rec.text(&t, q.x + 25.0, q.y + (q.h - t.h) / 2.0, ink);
+                        let (l, col) = if x.about.is_empty() && !x.form.ends_with('.') { ("n", Tone::Blue) } else if x.name.starts_with('.') { ("m", Tone::Purple) } else if x.form.contains('(') { ("f", Tone::Orange) } else { ("k", Tone::Pink) }; let g = text(l, &Style { mono: true, ..Style::new(11.0, 700) }, &Lay::default()); let d = rect(q.x + 5.0, q.y + (q.h - 15.0) / 2.0, 15.0, 15.0); c.rec.fill(d, 4.0, if me { ink.fade(0.22) } else { tone.tone(col).fade(0.2) }); c.rec.text(&g, d.x + (d.w - g.w) / 2.0, d.y + (d.h - g.h) / 2.0, if me { ink } else { tone.tone(col) }); }
+                    if foot > 0.0 { let x = &h.list[h.sel]; let fy = b.bottom() - foot; c.rec.fill(rect(b.x, fy, b.w, 1.0), 0.0, tone.tone(Tone::Line)); let t = text(&x.form, &Style { mono: true, ..Style::new(11.5, 500) }, &Lay { width: b.w - 24.0, lines: 1, ..Default::default() }); c.rec.text(&t, b.x + 12.0, fy + 6.0, tone.tone(Tone::Text)); let t = text(about, &Style::new(12.0, 400), &Lay { width: b.w - 24.0, lines: 1, ..Default::default() }); c.rec.text(&t, b.x + 12.0, fy + 25.0, tone.tone(Tone::Text2)); }
+                } }
+                if most > 0.0 { let l = (r.h * r.h / (r.h + most)).max(28.0); let q = tone.tone(Tone::Text).with_a(0.22); c.rec.fill(rect(i.right() - 8.0, i.y + 3.0 + s[1] / most * (r.h - l - 6.0), 5.0, l), 2.5, q); }
+                c.rec.restore();
+            }
+            Kind::Progress { v: on, ring, col } => {
+                let f = c.t.fill(col); let g = c.t.tone(Tone::Press);
+                if *ring { let s = i.w.min(i.h); let w = (s * 0.115).max(2.4); let r = s / 2.0 - w / 2.0; let (cx, cy) = (i.cx(), i.cy()); let top = -std::f32::consts::FRAC_PI_2; if on.is_some() { c.rec.stroke(&Path::circle(cx, cy, r), w, g); if v > 0.002 { let mut p = Path::new(); p.arc(cx, cy, r, top, top + std::f32::consts::TAU * v.min(1.0)); c.rec.stroke(&p, w, f); } } else { let t = c.now; let len = 1.2 + 1.9 * curve::pulse(t, 1.5); let a = t * 5.4 + curve::pulse(t, 1.5) * 1.4; let mut p = Path::new(); p.arc(cx, cy, r, a, a + len); c.rec.stroke(&p, w, f); } }
+                else { let h = i.h.min(if crate::node::old() { 8.0 } else { 5.0 }); let r = rect(i.x, i.cy() - h / 2.0, i.w, h); c.rec.fill(r, h / 2.0, g); if on.is_some() { if v > 0.001 { c.rec.fill(rect(r.x, r.y, (r.w * v).max(h), h), h / 2.0, f); } } else { let t = (c.now / 1.25).fract(); let k = curve::both(t); let (a, z) = ((k * 1.5 - 0.5).max(0.0), (k * 1.5).min(1.0)); c.rec.fill(rect(r.x + r.w * a, r.y, r.w * (z - a), h), h / 2.0, f); } }
+            }
+            Kind::Canvas { ops, size } => { let (kx, ky) = (i.w / size[0].max(0.01), i.h / size[1].max(0.01)); let k = kx.min(ky); c.rec.save(); c.rec.shift(i.x + (i.w - size[0] * k) / 2.0, i.y + (i.h - size[1] * k) / 2.0); if (k - 1.0).abs() > 0.001 { c.rec.zoom(k, 0.0, 0.0); } for o in ops { draw_op(o, c); } c.rec.restore(); }
+            Kind::Drift { items, size, rows } => { let n = *rows as usize; let step = size * 1.21; let edge = (i.w * 0.16).max(1.0);
+                for y in 0..n { let row: Vec<&String> = items.iter().skip(y).step_by(n).collect(); if row.is_empty() { continue; } let wide = row.len() as f32 * step; let way = (22.0 + y as f32 * 5.0) * size / 78.0; let at = (c.now * way * if y % 2 == 1 { -1.0 } else { 1.0 } + y as f32 * step * 0.6).rem_euclid(wide);
+                    let mut x = i.x - at; let mut k = 0; while x < i.right() { if x + size > i.x { let mid = x + size / 2.0; let a = ((mid - i.x).min(i.right() - mid) / edge).clamp(0.0, 1.0); let q = rect(x, i.y + y as f32 * size * 1.19, *size, *size); c.rec.with(|r| { r.fade(a * a * (3.0 - 2.0 * a)); match gfx::assets::fetch(row[k % row.len()], *size * r.zoomed()) { Ok(p) => r.image(&p, None, q, 0.0, None), Err(w) => c.waits |= w } }); } x += step; k += 1; } } }
+            Kind::Waves { v, col } => { let n = v.len().max(1); let step = i.w / n as f32; let w = (step * 0.56).max(2.0); let f = c.t.fill(col); for (j, q) in v.iter().enumerate() { let h = (i.h * q.clamp(0.0, 1.0)).max(w); c.rec.fill(rect(i.x + step * j as f32 + (step - w) / 2.0, i.cy() - h / 2.0, w, h), w / 2.0, f.clone()); } }
+            Kind::Term { rows, cur, size, .. } => {
+                let st = Style { mono: true, lead: 1.35, ..Style::new(*size, 400) }; let cell = text("0", &st, &Lay::default()); let (w, h) = (cell.w, cell.h); let on = c.focus == self.id; let fg = c.t.tone(Tone::Text); let q = |v: u32| gfx::hex(v & 0xffffff);
+                for (y, r) in rows.iter().enumerate() {
+                    let yy = i.y + y as f32 * h; let mut at = 0usize; let ch: Vec<(usize, char)> = r.s.char_indices().collect();
+                    for (end, f, g, fl) in &r.runs {
+                        let end = (*end as usize).min(ch.len()); if end <= at { continue; } if *g != 0 { c.rec.fill(rect(i.x + at as f32 * w, yy, (end - at) as f32 * w + 0.4, h), 0.0, q(*g)); }
+                        let s = &r.s[ch[at].0..ch.get(end).map_or(r.s.len(), |c| c.0)]; if !s.trim().is_empty() { let t = text(s.trim_end(), &Style { weight: if fl & 1 != 0 { 700 } else { 400 }, italic: fl & 2 != 0, ..st }, &Lay::default()); let col = if *f == 0 { fg } else { q(*f) }; c.rec.text(&t, i.x + at as f32 * w, yy, col); if fl & 4 != 0 { c.rec.fill(rect(i.x + at as f32 * w, yy + h * 0.86, (end - at) as f32 * w, 1.0), 0.0, col); } } at = end;
+                    }
+                }
+                if let Some([x, y]) = cur { let r = rect(i.x + *x as f32 * w, i.y + *y as f32 * h + h * 0.08, w, h * 0.84); if on { c.rec.fill(r, 2.5, accent.fade(0.35 + 0.5 * c.lit)); } else { c.rec.ring(r, 2.5, 1.0, accent); } }
+            }
+        }
+    }
+}
+
+fn draw_op(o: &Draw, c: &mut Cx) {
+    let p = |a: &[f32; 4]| rect(a[0], a[1], a[2], a[3]); let line = |v: &Vec<[f32; 2]>| { let mut l = Path::new(); for (i, q) in v.iter().enumerate() { if i == 0 { l.go(q[0], q[1]); } else { l.line(q[0], q[1]); } } l };
+    match o {
+        Draw::Rect(r, q, f) => { let f = c.t.fill(f); c.rec.fill(p(r), *q, f) } Draw::Ring(r, q, w, f) => { let f = c.t.fill(f); c.rec.ring(p(r), *q, *w, f) }
+        Draw::Line(v, w, f) => { let f = c.t.fill(f); c.rec.stroke(&line(v), *w, f) } Draw::Shape(v, f) => { let f = c.t.fill(f); let mut l = line(v); l.close(); c.rec.path(&l, &Xf::ONE, f) }
+        Draw::Arc(a, t, w, f) => { let f = c.t.fill(f); let mut l = Path::new(); l.arc(a[0], a[1], a[2], t[0], t[1]); if *w > 0.0 { c.rec.stroke(&l, *w, f) } else { l.line(a[0], a[1]).close(); c.rec.path(&l, &Xf::ONE, f) } }
+        Draw::Svg(d, [s, x, y], f) => { let f = c.t.fill(f); c.rec.path(&Path::svg(d), &Xf::new(*s, *x, *y), f) } Draw::Pen(d, [s, x, y], w, upto, f) => { let f = c.t.fill(f); c.rec.path(&Path::svg(d).stroke(*w, *upto), &Xf::new(*s, *x, *y), f) }
+        Draw::Text(s, at, size, weight, al, col) => { let t = text(s, &Style::new(*size, *weight), &Lay::default()); let col = c.t.col(*col); c.rec.text(&t, at[0] - match al { Side::Center => t.w / 2.0, Side::End => t.w, _ => 0.0 }, at[1] - t.h / 2.0, col) }
+        Draw::Symbol(n, r, f) => { let f = c.t.fill(f); c.rec.symbol(n, p(r), f) } Draw::Pic(n, r, q) => match gfx::assets::fetch(n, r[2].max(r[3]) * c.rec.zoomed()) { Ok(i) => c.rec.image(&i, None, p(r), *q, None), Err(w) => c.waits |= w },
+        Draw::Shadow(r, q, b, dy, col) => { let col = c.t.col(*col); c.rec.shadow(p(r), *q, *b, *dy, col, false) }
+    }
+}
+#[allow(unused)]
+const _: Color = CLEAR;

@@ -1,0 +1,5 @@
+{
+  "id": "code", "name": "Astra Code",
+  "version": "27.0.1", "author": "astraOS", "about": "Develop, test and publish apps for astraOS.", "icon": "code", "front": true, "category": "develop",
+  "words": ["programming", "xcode", "vscode", "lyra", "programmare", "sviluppo", "ide", "apkg"], "opens": ["lyra"], "allow": ["files", "programs", "network", "system"]
+}

@@ -1,0 +1,5 @@
+{
+  "id": "activity", "name": "Activity", "names": { "it": "Attività", "es": "Actividad", "fr": "Activité", "de": "Aktivität", "pt": "Atividade" },
+  "version": "27.0", "author": "astraOS", "about": "Monitor processor, memory, disk and network usage.", "icon": "activity", "category": "system",
+  "words": ["processes", "memory", "cpu", "slow", "task manager", "processi", "memoria", "lento", "kill"], "allow": ["programs"]
+}

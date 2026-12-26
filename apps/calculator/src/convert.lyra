@@ -1,0 +1,56 @@
+// From one unit into another. Each has its worth in the first of its kind.
+let units = [
+    Length: [m: ["Metres", 1], km: ["Kilometres", 1000], cm: ["Centimetres", 0.01], mm: ["Millimetres", 0.001], "in": ["Inches", 0.0254], ft: ["Feet", 0.3048], yd: ["Yards", 0.9144], mi: ["Miles", 1609.344], nmi: ["Nautical miles", 1852], ly: ["Light years", 9.4607e15]],
+    Weight: [kg: ["Kilograms", 1], g: ["Grams", 0.001], mg: ["Milligrams", 1e-6], t: ["Tonnes", 1000], lb: ["Pounds", 0.45359237], oz: ["Ounces", 0.028349523], st: ["Stones", 6.35029318]],
+    Temperature: ["°C": ["Celsius", 1], "°F": ["Fahrenheit", 1], K: ["Kelvin", 1]],
+    Volume: [l: ["Litres", 1], ml: ["Millilitres", 0.001], "m³": ["Cubic metres", 1000], gal: ["Gallons (US)", 3.785411784], pt: ["Pints (US)", 0.473176473], cup: ["Cups", 0.2365882365], tbsp: ["Tablespoons", 0.0147867648], tsp: ["Teaspoons", 0.00492892159]],
+    Area: ["m²": ["Square metres", 1], "km²": ["Square kilometres", 1e6], ha: ["Hectares", 10000], acre: ["Acres", 4046.8564224], "ft²": ["Square feet", 0.09290304]],
+    Speed: ["km/h": ["Kilometres per hour", 1], "m/s": ["Metres per second", 3.6], mph: ["Miles per hour", 1.609344], kn: ["Knots", 1.852]],
+    Time: [s: ["Seconds", 1], min: ["Minutes", 60], h: ["Hours", 3600], d: ["Days", 86400], wk: ["Weeks", 604800], y: ["Years", 31557600]],
+    Data: [MB: ["Megabytes", 1], kB: ["Kilobytes", 0.001], GB: ["Gigabytes", 1000], TB: ["Terabytes", 1e6], MiB: ["Mebibytes", 1.048576], GiB: ["Gibibytes", 1073.741824], Mbit: ["Megabits", 0.125]],
+    Energy: [kJ: ["Kilojoules", 1], kcal: ["Kilocalories", 4.184], kWh: ["Kilowatt hours", 3600], J: ["Joules", 0.001]],
+    Currency: [:]
+]
+save sort = "Length"
+save from = "m"
+save to = "km"
+save amount = "1"
+save rates = [day: "", all: [:]]
+let monies = [EUR: "Euro", USD: "US Dollar", GBP: "British Pound", CHF: "Swiss Franc", JPY: "Japanese Yen", CNY: "Chinese Yuan", CAD: "Canadian Dollar", AUD: "Australian Dollar", BRL: "Brazilian Real", INR: "Indian Rupee", MXN: "Mexican Peso", SEK: "Swedish Krona", NOK: "Norwegian Krone", DKK: "Danish Krone", PLN: "Polish Zloty", CZK: "Czech Koruna", HUF: "Hungarian Forint", RON: "Romanian Leu", TRY: "Turkish Lira", KRW: "South Korean Won"]
+state asking = false
+
+func getRates() {
+    let d = date(now()); let day = "\(d.year)-\(d.month)-\(d.day)"
+    if rates.day == day or asking { return }
+    asking = true
+    let r = try http.json("https://api.frankfurter.dev/v1/latest?base=EUR")
+    if r != none and r.rates != none { let a = r.rates; a["EUR"] = 1; rates = [day: day, all: a] }
+    asking = false
+}
+func names() { if sort == "Currency" { return monies }; let o = [:]; for k, v in units[sort] { o[k] = v[0] }; return o }
+func turned(x, a, b) {
+    if x == none { return none }
+    if sort == "Temperature" { let c = a == "°F" ? (x - 32) / 1.8 : a == "K" ? x - 273.15 : x; return b == "°F" ? c * 1.8 + 32 : b == "K" ? c + 273.15 : c }
+    if sort == "Currency" { let p = rates.all[a]; let q = rates.all[b]; return p == none or q == none ? none : x / p * q }
+    return x * units[sort][a][1] / units[sort][b][1]
+}
+func choose(k) { sort = k; let n = names().keys(); from = n[0]; to = n[1]; if k == "Currency" { spawn { getRates() } } }
+
+component convert() {
+    let x = reckon(amount.replace(",", ".").replace("*", "×").replace("/", "÷").replace("-", "−").trim());     // (a sum will do as well)
+    let y = turned(x, from, to)
+    column(gap: 12, align: .fill) {
+        grid(columns: 3, gap: 6) { for k in units.keys() { text(k.t(), 12.5).center().weight(500).color(sort == k ? .text : .text2).lines(1).padding(4, 8).round(7).background(sort == k ? .press : .card).hover().fillWidth().onTap { choose(k) } } }
+        card(padding: 14) {
+            row { picker(names(), $from); gap() }
+            field($amount, bare: true, size: 34, weight: 300).focus()
+        }.gap(6)
+        row { gap(); iconButton("arrows-down-up", tip: "Swap units") { let f = from; from = to; to = f }.size(34).background(.card).round(17); gap() }
+        card(padding: 14) {
+            row { picker(names(), $to); gap() }
+            text(y == none ? "—" : write_(y), 34).weight(300).digits().roll().lines(1).color(.accent)
+        }.gap(6)
+        gap()
+        if sort == "Currency" { row { gap(); small(asking ? t("Updating exchange rates…") : rates.day.empty ? t("Exchange rates are not available. Check your connection.") : t("Rates of the European Central Bank")); gap() } }
+    }.fill()
+}

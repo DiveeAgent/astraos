@@ -1,0 +1,29 @@
+{
+  "id": "camera",
+  "name": "Camera",
+  "names": {
+    "it": "Fotocamera",
+    "es": "Cámara",
+    "fr": "Caméra",
+    "de": "Kamera",
+    "pt": "Câmara"
+  },
+  "version": "27.0",
+  "author": "astraOS",
+  "about": "Take photos and record videos.",
+  "icon": "camera",
+  "category": "create",
+  "words": [
+    "webcam",
+    "selfie",
+    "photo",
+    "foto",
+    "scatta"
+  ],
+  "allow": [
+    "files",
+    "programs",
+    "camera",
+    "microphone"
+  ]
+}

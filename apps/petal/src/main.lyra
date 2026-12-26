@@ -1,0 +1,9 @@
+// PetalDrop is a sign in the bar. This only shows the files to choose from:
+// it is started with "to:ID" and the name of the one who gets them, and is gone when that is done.
+app "PetalDrop"
+
+on open(l) {
+    let to = l[0].slice(3); let name = l[1] ?? ""
+    let got = files.pick(many: true, title: name == "" ? "Send" : t("Send to {}", name))
+    if got != none and not got.empty { try { board.ask("near", [do: "send", with: [to: to, files: got, text: ""]]) } catch e { alert(t("Could not be delivered to {}", name), str(e).t()) } }
+}

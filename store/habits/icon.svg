@@ -1,0 +1,22 @@
+<svg width="344" height="344" viewBox="0 0 344 344" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="343.04" height="343.04" rx="120" fill="#22A853"/>
+<circle cx="97.0" cy="97.0" r="30" fill="white" fill-opacity="1"/>
+<path d="M85.0 98.0 L94.0 107.0 L110.0 88.0" stroke="#22A853" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="171.5" cy="97.0" r="30" fill="white" fill-opacity="0.42"/>
+<circle cx="246.0" cy="97.0" r="30" fill="white" fill-opacity="1"/>
+<path d="M234.0 98.0 L243.0 107.0 L259.0 88.0" stroke="#22A853" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="97.0" cy="171.5" r="30" fill="white" fill-opacity="1"/>
+<path d="M85.0 172.5 L94.0 181.5 L110.0 162.5" stroke="#22A853" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="171.5" cy="171.5" r="30" fill="white" fill-opacity="1"/>
+<path d="M159.5 172.5 L168.5 181.5 L184.5 162.5" stroke="#22A853" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="246.0" cy="171.5" r="30" fill="white" fill-opacity="0.42"/>
+<circle cx="97.0" cy="246.0" r="30" fill="white" fill-opacity="0.42"/>
+<circle cx="171.5" cy="246.0" r="30" fill="white" fill-opacity="1"/>
+<path d="M159.5 247.0 L168.5 256.0 L184.5 237.0" stroke="#22A853" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="246.0" cy="246.0" r="30" fill="white" fill-opacity="1"/>
+<path d="M234.0 247.0 L243.0 256.0 L259.0 237.0" stroke="#22A853" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+
+<defs>
+<linearGradient id="w" x1="0" y1="60" x2="0" y2="290" gradientUnits="userSpaceOnUse"><stop stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0.72"/></linearGradient>
+</defs>
+</svg>

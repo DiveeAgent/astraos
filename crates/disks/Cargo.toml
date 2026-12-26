@@ -1,0 +1,9 @@
+[package]
+name = "disks"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "What is on a disk: its parts and their file systems. Reads and writes the tables itself."
+
+[dependencies]

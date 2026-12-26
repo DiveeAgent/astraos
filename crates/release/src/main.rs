@@ -1,0 +1,43 @@
+//! astra-release: makes a version of astraOS known.
+//!
+//!   astra-release key                     a new key (once in the life of the system)
+//!   astra-release make --version 27.0 --bundle FILE [--iso FILE] [--notes TEXT or FILE]
+//!                      [--channel stable] [--variant NAME] [--build ID] --out FOLDER
+//!
+//! The key is in keys/astraos-ota.key (or in ASTRA_OTA_KEY) and never leaves
+//! this computer (tools/sign.sh), or is a secret of the workflow that builds
+//! versions: computers take only what was signed with it.
+use ed25519_dalek::{Signer, SigningKey};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+const KEY: &str = "keys/astraos-ota.key"; const PUB: &str = "assets/release/astraos.pub";
+fn die(s: impl std::fmt::Display) -> ! { eprintln!("astra-release: {s}"); std::process::exit(1) }
+fn hex(b: &[u8]) -> String { b.iter().map(|b| format!("{b:02x}")).collect() }
+fn unhex(s: &str) -> Option<Vec<u8>> { let s = s.trim(); if s.len() % 2 != 0 || !s.is_ascii() { return None; } (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok()).collect() }
+fn key() -> SigningKey { let t = std::env::var("ASTRA_OTA_KEY").ok().or_else(|| std::fs::read_to_string(KEY).ok()).unwrap_or_else(|| die(format!("there is no key: {KEY}"))); SigningKey::from_bytes(&unhex(&t).and_then(|b| b.try_into().ok()).unwrap_or_else(|| die("this is not a key"))) }
+fn sum(p: &Path) -> (u64, String) { use sha2::Digest; let mut f = std::fs::File::open(p).unwrap_or_else(|e| die(format!("{}: {e}", p.display()))); let mut d = sha2::Sha256::new(); let n = std::io::copy(&mut f, &mut d).unwrap_or_else(|e| die(e)); (n, hex(&d.finalize())) }
+fn today() -> String { let d = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64 / 86400 + 719_468; let e = d.div_euclid(146_097); let o = d.rem_euclid(146_097); let y = (o - o / 1460 + o / 36524 - o / 146_096) / 365; let n = o - (365 * y + y / 4 - y / 100); let m = (5 * n + 2) / 153; let (day, mon) = (n - (153 * m + 2) / 5 + 1, if m < 10 { m + 3 } else { m - 9 }); format!("{}-{mon:02}-{day:02}", y + e * 400 + (mon <= 2) as i64) }
+
+fn main() {
+    let a: Vec<String> = std::env::args().skip(1).collect(); let get = |k: &str| a.iter().position(|x| x == k).and_then(|i| a.get(i + 1)).cloned(); let must = |k: &str| get(k).unwrap_or_else(|| die(format!("{k} is missing")));
+    match a.first().map(|s| s.as_str()) {
+        Some("key") => {
+            if Path::new(KEY).exists() || Path::new(PUB).exists() { die("there is a key already: computers trust only that one"); } let mut b = [0u8; 32]; getrandom::fill(&mut b).unwrap(); let k = SigningKey::from_bytes(&b);
+            use std::os::unix::fs::OpenOptionsExt; let _ = std::fs::create_dir_all("keys"); std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(KEY).and_then(|mut f| writeln!(f, "{}", hex(&b))).unwrap_or_else(|e| die(e));
+            let _ = std::fs::create_dir_all("assets/release"); std::fs::write(PUB, format!("# The key that versions of astraOS are signed with\n{}\n", hex(k.verifying_key().as_bytes()))).unwrap_or_else(|e| die(e)); println!("{KEY} (keep a copy in a safe place: without it no computer can be updated any more)\n{PUB}");
+        }
+        Some("make") => {
+            let k = key(); let pubs = std::fs::read_to_string(PUB).unwrap_or_default(); if std::env::var("ASTRA_OTA_KEY").is_err() && !pubs.contains(&hex(k.verifying_key().as_bytes())) { die(format!("this key does not belong to {PUB}: computers would refuse the version")); }
+            let out = PathBuf::from(must("--out")); std::fs::create_dir_all(&out).unwrap_or_else(|e| die(e)); let v = must("--version"); let ch = get("--channel").unwrap_or("stable".into()); let var = get("--variant").unwrap_or_default(); let line = if var.is_empty() { ch.clone() } else { format!("{ch}-{var}") };
+            let put = |from: String, name: String| -> (String, u64, String) { let to = out.join(&name); let id = |p: &Path| { use std::os::unix::fs::MetadataExt; std::fs::metadata(p).ok().map(|m| (m.dev(), m.ino())) }; if id(Path::new(&from)) != id(&to) { let _ = std::fs::remove_file(&to); std::fs::copy(&from, &to).unwrap_or_else(|e| die(format!("{from}: {e}"))); } let (n, s) = sum(&to); if n < 1 << 20 { die(format!("{name} has only {n} bytes")); } (name, n, s) };
+            let b = put(must("--bundle"), format!("astraOS-{v}.tnuup")); let mut m = format!("Version: {v}\nCodename: {}\nReleased: {}\nChannel: {ch}\nBuild: {}\n", get("--codename").unwrap_or_default(), today(), get("--build").unwrap_or_default()); if !var.is_empty() { m += &format!("Variant: {var}\n"); } m += &format!("Bundle: {}\nSize: {}\nSHA256: {}\n", b.0, b.1, b.2);
+            if let Some(i) = get("--iso") { let i = put(i, format!("astraOS-{v}.iso")); m += &format!("ISO: {}\nISO-Size: {}\nISO-SHA256: {}\n", i.0, i.1, i.2); } m += &format!("Notes: {}\n", notes(&get("--notes").unwrap_or(format!("astraOS {v}"))));
+            std::fs::write(out.join(format!("{line}.manifest")), &m).unwrap_or_else(|e| die(e)); std::fs::write(out.join(format!("{line}.manifest.sig")), format!("{}\n", hex(&k.sign(m.as_bytes()).to_bytes()))).unwrap_or_else(|e| die(e)); print!("{m}");
+        }
+        _ => die("key or make"),
+    }
+}
+/// What is new, from a text or from a file with it: the manifest has one line
+/// for it, so the ends of lines are written \n.
+fn notes(n: &str) -> String { let t = if std::path::Path::new(n).is_file() { std::fs::read_to_string(n).unwrap_or_else(|e| die(&format!("{n}: {e}"))) } else { if n.contains('/') && !n.contains(' ') { die(&format!("{n}: there is no such file")); } n.to_string() }; t.trim().lines().map(|l| l.split_whitespace().collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join("\\n") }

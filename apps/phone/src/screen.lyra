@@ -1,0 +1,56 @@
+// The phone's screen in a window: it is seen, touched and written on from here.
+
+state film = none           // [x, w, h, touch] while it is on
+state asking = false
+state wrong = ""
+state refit = false
+state trim = false           // it became smaller than wanted: no empty edges beside the picture
+var eye = none
+var from = none             // where a finger went down, and when
+var turn = none             // what the wheel did since the last stroke
+var line = []               // what goes to the phone, one after the other
+var going = false
+
+func shown() { return film != none or asking }
+func see() { if not ("screen" in (phone()?.can ?? [])) { alert("The phone does not show its screen", "Turn on “The screen of the phone” in MyAstra on your phone."); return }; open("glass"); if not shown() { begin() } }
+func begin() {
+    asking = true; wrong = ""; spawn {
+        try { let r = tell("screen", [most: 1600, fps: 60]); if not asking { return }; film = [x: r.x, w: r.w, h: r.h, touch: r.touch == true]; refit = true
+            eye = media.engine(picture: "live:phone", with: ["live"]) { e in if e.event == "gone" { eye = none } }; eye.do("loadfile", r.path, "replace")
+        } catch e { if asking { wrong = str(e).t() } }; asking = false
+    }
+}
+func end() { asking = false; if film != none { film = none; spawn { try tell("screen", [on: false]) } }; if eye != none { eye.close(); eye = none } }
+/// Something new about the screen: it was turned, or the phone has ended it.
+func turned(s) { if film == none or s == none or s.x != film.x { return }; if s.on != true { end(); wrong = "The phone does not show its screen any more"; return }; if s.w != film.w or s.h != film.h { film = [x: film.x, w: s.w, h: s.h, touch: film.touch]; refit = true } }
+
+/// To the phone, in the order it was done here; letters that wait go together.
+func send(what, with) {
+    if what == "type" and not line.empty and line.last.what == "type" { line.last.with.text = line.last.with.text + with.text } else { line.add([what: what, with: with]) }
+    if going { return }; going = true; spawn { while not line.empty { let l = line.removeAt(0); try tell("say", [do: l.what, with: l.with]) }; going = false }
+}
+func finger(d, w, h) {
+    if d.start { from = [x: d.x, y: d.y, at: now()]; return }; if not d.end or from == none { return }; let f = from; from = none; let ms = (now() - f.at) * 1000
+    if abs(d.x - f.x) + abs(d.y - f.y) < 7 { send("touch", [k: ms > 450 ? "hold" : "tap", x: f.x / w, y: f.y / h]) } else { send("touch", [k: "swipe", x: f.x / w, y: f.y / h, x2: d.x / w, y2: d.y / h, ms: max(60, min(1500, ms)).round()]) }
+}
+func wheel(d, w, h) {
+    if turn != none { turn.dx = turn.dx + d.dx; turn.dy = turn.dy + d.dy; return }; turn = [x: d.x, y: d.y, dx: d.dx, dy: d.dy]
+    spawn { sleep(0.09); let t = turn; turn = none; send("touch", [k: "swipe", x: t.x / w, y: t.y / h, x2: max(0.02, min(0.98, (t.x - t.dx * 1.4) / w)), y2: max(0.04, min(0.96, (t.y - t.dy * 1.4) / h)), ms: 110]) }
+}
+func typed(k) { match k { "enter" { send("key", [k: "enter"]) } "backspace" { send("key", [k: "del"]) } "escape" { send("key", [k: "back"]) } "space" { send("type", [text: " "]) } else { if k.count == 1 { send("type", [text: k]) } } } }
+func size(f) { let k = min(780 / max(f.w, f.h), 1); return [w: (f.w * k).round() + 24, h: (f.h * k).round() + 108] }
+
+window glass "Screen of the phone", width: 384, height: 888, minWidth: 260, minHeight: 320, remember: false, onClose: { end(); win.close() } {
+    if refit and film != none { spawn { refit = false; let s = size(film); win.resize(s.w, s.h); sleep(0.25); trim = true } }
+    if trim and film != none { let k = min((win.width - 24) / film.w, (win.height - 108) / film.h); let w = max(260, (film.w * k).round() + 24); let h = (film.h * k).round() + 108; let off = abs(w - win.width) + abs(h - win.height) > 3; spawn { trim = false; if off { win.resize(w, h) } } }
+    let iw = win.width - 24; let ih = win.height - 108; let can = film?.touch == true
+    column(gap: 0, align: .center) {
+        row { gap(); text(phone()?.name ?? t("Phone"), 13).weight(600).lines(1); gap() }.height(52).padding(90, 0)
+        if film != none { let k = min(iw / film.w, ih / film.h); let w = film.w * k; let h = film.h * k
+            stack { image("live:phone").frame(w, h).round(12).onDrag { d in if can { finger(d, w, h) } }.onAlt { if can { send("key", [k: "back"]) } }.onWheel { d in if can { wheel(d, w, h) } }.onKey("any") { k in if can { typed(k) } }.onKey("cmd+v") { let s = try clip.get() ?? ""; if can and s != "" { send("type", [text: s]) } } }.fill()
+        } else if asking { column(gap: 16, align: .center) { gap(); ring(none, 34); heading("Allow on the Phone"); small("Allow screen sharing on your phone. Confirmation is required every time.").center().frame(240); gap() }.fill() }
+        else { nothing("device-mobile-slash", "Screen Not Available", wrong == "" ? "The screen of the phone is off here." : wrong) { button("Show Screen", style: .main) { begin() } }.fill() }
+        if can { row(gap: 10) { iconButton("caret-left", tip: "Back") { send("key", [k: "back"]) }; iconButton("circle", tip: "Home") { send("key", [k: "home"]) }; iconButton("square", tip: "Open apps") { send("key", [k: "recents"]) }; gap(14); iconButton("bell", tip: "Notifications") { send("key", [k: "notes"]) }; iconButton("lock", tip: "Lock the phone") { send("key", [k: "lock"]) } }.height(60) }
+        else { small(film == none ? "" : "To use it from here, the phone needs the full MyAstra (astraos.it/phone), with “Use it from the computer” allowed.").center().lines(2).padding(16, 0).height(60) }
+    }.fill()
+}

@@ -1,0 +1,125 @@
+//! The computer: network, sound, light, battery. What is asked of it takes a
+//! while and is done on other threads; what is known of it is here at once.
+use serde_json::{json, Value};
+use std::process::Command;
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+#[derive(Clone, PartialEq, Debug, Default, serde::Serialize)]
+pub struct Net { pub name: String, pub signal: u8, pub locked: bool, pub saved: bool, pub on: bool }
+#[derive(Clone, PartialEq, Debug, Default, serde::Serialize)]
+pub struct Dev { pub name: String, pub mac: String, pub kind: String, pub paired: bool, pub on: bool, pub battery: Option<u8> }
+#[derive(Clone, PartialEq, Debug, Default, serde::Serialize)]
+pub struct Sys {
+    pub wifi: bool, pub wifi_there: bool, pub net: String, pub signal: u8, pub nets: Vec<Net>, pub joining: String, pub cable: bool,
+    pub bt: bool, pub bt_there: bool, pub devs: Vec<Dev>, pub volume: f32, pub mute: bool, pub mic: f32, pub outs: Vec<(String, String, bool)>, pub ins: Vec<(String, String, bool)>, pub light: f32, pub light_there: bool,
+    pub battery: Option<f32>, pub charging: bool, pub left: String, pub saver: bool, pub name: String, pub user: String, pub full_name: String, pub version: String, pub cpu: String, pub gpu: String, pub ram: f32, pub disk: [f64; 2], pub awake: bool, /// what the maker calls the computer; whether there is a network at all
+    pub model: String, pub online: bool,
+}
+pub type Reply = (u64, u32, Result<Value, String>);
+pub struct Host { pub sys: Sys, shared: Arc<Mutex<Sys>>, jobs: Sender<Box<dyn FnOnce() + Send>>, back: Receiver<Reply>, pub tx: Sender<Reply>, pub demo: bool, poke: Sender<()>, /// a program shows something: the screen stays on
+    pub busy: bool }
+
+/// Is something under way that an app has asked the administrator for? Then the computer does not go to sleep by itself.
+pub fn working() -> bool { WORK.load(std::sync::atomic::Ordering::Relaxed) > 0 && NOW.lock().unwrap()["held"] != true }
+pub static WORK: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+/// Output of a program; empty if it is not there.
+pub fn run(p: &str, a: &[&str]) -> String { Command::new(p).args(a).env("LC_ALL", "C").stderr(std::process::Stdio::null()).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default() }
+pub fn ok(p: &str, a: &[&str]) -> bool { Command::new(p).args(a).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success()) }
+/// While trying things out: what the server would say (ASTRA_DEMO_DEVICE: "lost", or why it refuses).
+pub fn demo_device() -> Result<Value, String> { let k = std::env::var("ASTRA_DEMO_DEVICE").unwrap_or_default(); let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()); match k.as_str() { "" | "dev" => Ok(json!({ "state": "active", "until": t + 30 * 86400, "id": "3f9a0c5d71e24b86", "checked": t, "may": k == "dev", "developer": k == "dev" })), "lost" => Err("The server is not responding".into()), _ => Ok(json!({ "state": "refused", "why": k, "until": t + 30 * 86400, "ban": "5a1c09e2b7d4f630", "id": "3f9a0c5d71e24b86", "checked": t, "may": false, "developer": false })) } }
+/// The helper that may do what only an administrator may.
+/// While trying things out: an update that comes in (ASTRA_DEMO_UPDATE: how far it is, "held" or "ready").
+pub fn demo_update(d: &str) -> Option<Value> { let k = std::env::var("ASTRA_DEMO_UPDATE").ok()?; Some(match d { "update.look" => json!({ "version": "27.3", "size": "1690000000", "notes": "Updates can be paused.\\nThe screen goes dark when you want it to." }), "update.state" => json!({ "on": k != "" && k != "ready", "held": k == "held", "ready": k == "ready", "step": "bring", "part": k.parse().unwrap_or(0.4), "got": 676000000, "size": 1690000000, "left": 200, "version": "27.3" }), _ => return None }) }
+/// A pretended reader, to look at the pages (tools: ASTRA_DEMO_FINGER = none, old, yes, no).
+pub fn demo_finger(d: &str) -> Option<Value> {
+    static HAS: Mutex<Vec<&str>> = Mutex::new(vec![]); let k = std::env::var("ASTRA_DEMO_FINGER").ok()?; Some(match d {
+        "finger.state" => json!({ "reader": match k.as_str() { "none" => Value::Null, "old" => json!({ "name": "ELAN ELAN:ARM-M4", "id": "04f3:0c90", "works": false }), _ => json!({ "name": "Elan MOC Sensors", "id": "04f3:0c7e", "works": true }) }, "fingers": *HAS.lock().unwrap() }),
+        "finger.add" => { for i in 0..=8 { *NOW.lock().unwrap() = json!({ "finger": "right-index-finger", "at": i, "of": 8, "again": if i == 3 { "Lift the finger and try again".into() } else { Value::Null } }); std::thread::sleep(Duration::from_millis(500)); } HAS.lock().unwrap().push("right-index-finger"); Value::Null }
+        "finger.remove" => { HAS.lock().unwrap().clear(); Value::Null } _ => return None })
+}
+/// The last thing astrad said while it is at a long work.
+pub static NOW: Mutex<Value> = Mutex::new(Value::Null);
+pub fn root(what: &str, with: Value) -> Result<Value, String> { root_with(what, with, &mut |_| {}) }
+/// The same for what takes a while: `now` hears how far it is.
+pub fn root_with(what: &str, with: Value, now: &mut dyn FnMut(Value)) -> Result<Value, String> {
+    use std::io::{BufRead, Write}; let mut s = std::os::unix::net::UnixStream::connect("/run/astrad.sock").map_err(|_| "no astrad".to_string())?; let _ = s.set_read_timeout(Some(Duration::from_secs(1800)));
+    writeln!(s, "{}", json!({ "do": what, "with": with })).map_err(|e| e.to_string())?;
+    for l in std::io::BufReader::new(s).lines() { let l = l.map_err(|e| e.to_string())?; let v: Value = serde_json::from_str(&l).map_err(|e| e.to_string())?; if let Some(n) = v.get("now") { now(n.clone()); continue; } return if v["ok"] == true { Ok(v["with"].clone()) } else { Err(v["with"].as_str().unwrap_or("error").into()) }; } Err("no answer".into())
+}
+
+impl Host {
+    pub fn new(demo: bool) -> Host {
+        let (jobs, take) = channel::<Box<dyn FnOnce() + Send>>(); let take = Arc::new(Mutex::new(take)); let (tx, back) = channel(); let (poke, poked) = channel();
+        for _ in 0..4 { let t = take.clone(); std::thread::spawn(move || loop { let j = t.lock().unwrap().recv(); match j { Ok(j) => j(), Err(_) => break } }); }
+        let sys = if demo { demo_sys() } else { first() }; let shared = Arc::new(Mutex::new(sys.clone()));
+        if !demo { let s = shared.clone(); std::thread::spawn(move || { let mut n = 0u32; loop { let mut v = s.lock().unwrap().clone(); look(&mut v, n % 4 == 0); { let mut g = s.lock().unwrap(); v.joining = g.joining.clone(); *g = v; } n += 1; let _ = poked.recv_timeout(Duration::from_millis(2500)); while poked.try_recv().is_ok() {} } }); }
+        Host { sys, shared, jobs, back, tx, demo, poke, busy: false }
+    }
+    /// Look now, not only in a while.
+    pub fn look(&self) { let _ = self.poke.send(()); }
+    /// Has anything changed since? And the answers that have come.
+    pub fn poll(&mut self) -> (bool, Vec<Reply>) { let v: Vec<Reply> = self.back.try_iter().collect(); if self.demo { return (false, v); } let g = self.shared.lock().unwrap(); let ch = *g != self.sys; if ch { self.sys = g.clone(); } (ch, v) }
+    pub fn job(&self, f: impl FnOnce() + Send + 'static) { let _ = self.jobs.send(Box::new(f)); }
+    /// Change what is shown at once, then do it.
+    pub fn change(&mut self, now: impl Fn(&mut Sys), then: impl FnOnce() + Send + 'static) { now(&mut self.sys); now(&mut self.shared.lock().unwrap()); if !self.demo { let p = self.poke.clone(); self.job(move || { then(); let _ = p.send(()); }); } }
+    pub fn volume(&mut self, v: f32) { self.change(|s| { s.volume = v; s.mute = false; }, move || { ok("wpctl", &["set-mute", "@DEFAULT_AUDIO_SINK@", "0"]); ok("wpctl", &["set-volume", "@DEFAULT_AUDIO_SINK@", &format!("{v:.2}")]); }); }
+    pub fn mic(&mut self, v: f32) { self.change(|s| s.mic = v, move || { ok("wpctl", &["set-volume", "@DEFAULT_AUDIO_SOURCE@", &format!("{v:.2}")]); }); }
+    pub fn mute(&mut self) { let m = !self.sys.mute; self.change(|s| s.mute = m, move || { ok("wpctl", &["set-mute", "@DEFAULT_AUDIO_SINK@", if m { "1" } else { "0" }]); }); }
+    pub fn light(&mut self, v: f32) { self.change(|s| s.light = v, move || { let _ = root("light", json!(v)); }); }
+    pub fn wifi(&mut self, on: bool) { self.change(|s| { s.wifi = on; if !on { s.net.clear(); s.nets.clear(); } }, move || { ok("nmcli", &["radio", "wifi", if on { "on" } else { "off" }]); }); }
+    pub fn bluetooth(&mut self, on: bool) { self.change(|s| s.bt = on, move || { let _ = crate::bt::plain(if on { "power on" } else { "power off" }); }); }
+    pub fn saver(&mut self, on: bool) { self.change(|s| s.saver = on, move || { let _ = root("saver", json!(on)); }); }
+    pub fn join(&mut self, net: String, pass: Option<String>, to: (u64, u32)) {
+        self.sys.joining = net.clone(); self.shared.lock().unwrap().joining = net.clone(); let (tx, sh, p, demo) = (self.tx.clone(), self.shared.clone(), self.poke.clone(), self.demo);
+        self.job(move || {
+            let r = if demo { std::thread::sleep(Duration::from_millis(1400)); if pass.as_deref() == Some("no") { Err("password".into()) } else { let mut g = sh.lock().unwrap(); for n in &mut g.nets { n.on = n.name == net; } g.net = net.clone(); Ok(json!(true)) } } else {
+                let mut a = vec!["--wait", "30", "dev", "wifi", "connect", &net]; if let Some(p) = &pass { a.extend(["password", p]); } let o = Command::new("nmcli").args(&a).env("LC_ALL", "C").output(); match o { Ok(o) if o.status.success() => Ok(json!(true)), Ok(o) => Err(String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or("").into()), Err(e) => Err(e.to_string()) } };
+            sh.lock().unwrap().joining.clear(); let _ = p.send(()); let _ = tx.send((to.0, to.1, r));
+        });
+    }
+    pub fn sync_demo(&mut self) { if self.demo { self.sys = self.shared.lock().unwrap().clone(); } }
+}
+
+fn read(p: &str) -> String { std::fs::read_to_string(p).unwrap_or_default().trim().to_string() }
+fn first() -> Sys {
+    let mut s = Sys { volume: 0.5, light: 0.8, ..Default::default() }; s.name = read("/etc/hostname"); s.user = std::env::var("USER").unwrap_or_default();
+    s.full_name = read("/etc/passwd").lines().find(|l| l.starts_with(&format!("{}:", s.user))).and_then(|l| l.split(':').nth(4)).map(|g| g.split(',').next().unwrap_or("").to_string()).filter(|n| !n.is_empty()).unwrap_or(s.user.clone());
+    s.model = { let rd = |f: &str| read(&format!("/sys/class/dmi/id/{f}")).trim().to_string(); let (a, b) = (rd("sys_vendor"), rd("product_name")); let a = a.trim_end_matches('.').trim_end_matches(" Inc").trim_end_matches(" COMPUTER").trim_end_matches(',').to_string(); if b.is_empty() || b.contains("System Product Name") || b.contains("To Be Filled") { String::new() } else if b.to_lowercase().starts_with(&a.to_lowercase()) { b } else { format!("{a} {b}").trim().into() } };
+    s.version = read("/etc/os-release").lines().find_map(|l| l.strip_prefix("VERSION_ID=")).unwrap_or("").trim_matches('"').to_string(); let c = read("/proc/cpuinfo"); s.cpu = c.lines().find(|l| l.starts_with("model name")).and_then(|l| l.split(':').nth(1)).unwrap_or("").trim().replace("(R)", "").replace("(TM)", "").split(" @").next().unwrap_or("").to_string();
+    s.ram = read("/proc/meminfo").lines().next().and_then(|l| l.split_whitespace().nth(1)).and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0) / 1048576.0; look(&mut s, true); s
+}
+/// Look at everything that can change by itself.
+/// Is someone looking at the networks? 1: at the list, 2: in the setup, where one is needed.
+pub static SEEK: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+fn look(s: &mut Sys, slow: bool) {
+    let num = |p: String| read(&p).parse::<f64>().ok();
+    let (mut bat, mut chg) = (None, false);
+    for e in std::fs::read_dir("/sys/class/power_supply").into_iter().flatten().flatten() { let p = e.path().display().to_string(); match read(&format!("{p}/type")).as_str() { "Battery" => { if let Some(c) = num(format!("{p}/capacity")) { bat = Some(c as f32 / 100.0); let st = read(&format!("{p}/status")); chg |= st == "Charging" || st == "Full"; let (e, w) = (num(format!("{p}/energy_now")).or(num(format!("{p}/charge_now"))), num(format!("{p}/power_now")).or(num(format!("{p}/current_now")))); if let (Some(e), Some(w), Some(f)) = (e, w, num(format!("{p}/energy_full")).or(num(format!("{p}/charge_full")))) { let h = if st == "Charging" { (f - e) / w.max(1.0) } else { e / w.max(1.0) }; s.left = if w > 1000.0 && h < 48.0 { format!("{}:{:02}", h as u32, (h.fract() * 60.0) as u32) } else { String::new() }; } } } "Mains" => chg |= read(&format!("{p}/online")) == "1", _ => {} } }
+    s.battery = bat; s.charging = chg;
+    let v = run("wpctl", &["get-volume", "@DEFAULT_AUDIO_SINK@"]); if let Some(q) = v.split_whitespace().nth(1).and_then(|q| q.parse().ok()) { s.volume = q; s.mute = v.contains("MUTED"); }
+    s.light_there = false; for e in std::fs::read_dir("/sys/class/backlight").into_iter().flatten().flatten() { let p = e.path().display().to_string(); if let (Some(a), Some(m)) = (num(format!("{p}/brightness")), num(format!("{p}/max_brightness"))) { s.light = (a / m.max(1.0)) as f32; s.light_there = true; } }
+    s.cable = false; for e in std::fs::read_dir("/sys/class/net").into_iter().flatten().flatten() { let n = e.file_name().to_string_lossy().into_owned(); if n.starts_with("wl") { s.wifi_there = true; } else if n.starts_with('e') && read(&format!("/sys/class/net/{n}/operstate")) == "up" { s.cable = true; } }
+    s.online = s.cable || !s.net.is_empty(); if !slow { return; }
+    if s.wifi_there { s.wifi = run("nmcli", &["-t", "radio", "wifi"]).trim() == "enabled"; let k = SEEK.load(std::sync::atomic::Ordering::Relaxed); if k == 2 && !s.wifi { ok("nmcli", &["radio", "wifi", "on"]); }
+        { static LAST: Mutex<Option<std::time::Instant>> = Mutex::new(None); let mut l = LAST.lock().unwrap(); if s.wifi && s.joining.is_empty() && l.is_none_or(|l| l.elapsed().as_secs() >= if s.nets.is_empty() || k > 0 { 9 } else { 120 }) { ok("nmcli", &["dev", "wifi", "rescan"]); *l = Some(std::time::Instant::now()); } } let saved = run("nmcli", &["-t", "-f", "NAME", "con", "show"]); let l = run("nmcli", &["-t", "-f", "IN-USE,SIGNAL,SECURITY,SSID", "dev", "wifi", "list", "--rescan", "no"]);
+        let mut v: Vec<Net> = vec![]; for l in l.lines() { let p: Vec<&str> = l.splitn(4, ':').collect(); if p.len() < 4 || p[3].is_empty() { continue; } let n = Net { name: p[3].replace("\\:", ":"), signal: p[1].parse().unwrap_or(0), locked: !p[2].is_empty() && p[2] != "--", saved: saved.lines().any(|s| s == p[3]), on: p[0] == "*" }; match v.iter_mut().find(|o| o.name == n.name) { Some(o) => { o.on |= n.on; o.signal = o.signal.max(n.signal); } None => v.push(n) } } v.sort_by_key(|n| (!n.on, !n.saved, 100 - n.signal.min(100))); s.net = v.iter().find(|n| n.on).map_or(String::new(), |n| n.name.clone()); s.signal = v.iter().find(|n| n.on).map_or(0, |n| n.signal); s.nets = v; }
+    (s.bt_there, s.bt, s.devs) = crate::bt::look();
+    unsafe { let mut f: libc::statvfs = std::mem::zeroed(); if libc::statvfs(c"/".as_ptr(), &mut f) == 0 { let k = f.f_frsize as f64; s.disk = [(f.f_blocks as f64 - f.f_bavail as f64) * k, f.f_blocks as f64 * k]; } }
+}
+fn demo_sys() -> Sys {
+    let n = |name: &str, signal, locked, on| Net { name: name.into(), signal, locked, saved: on, on };
+    Sys { wifi: true, wifi_there: true, net: "Aurora".into(), signal: 82, nets: vec![n("Aurora", 82, true, true), n("Astra Guests", 70, false, false), n("Central Café", 55, false, false), n("FASTWEB-7F21", 40, true, false), n("TIM-19283746", 28, true, false)], bt: true, bt_there: true,
+        devs: vec![Dev { name: "Aurora Buds".into(), kind: "headphones".into(), paired: true, on: true, battery: Some(86), mac: "1".into() }, Dev { name: "Tastiera".into(), kind: "keyboard".into(), paired: true, mac: "2".into(), ..Default::default() }],
+        volume: 0.62, light: 0.74, light_there: true, mic: 0.7, battery: Some(0.82), left: "5:10".into(), name: "astra".into(), model: "A laptop".into(), online: true, user: "sole".into(), full_name: "Sole".into(), version: "27.0".into(), cpu: "11th Gen Intel Core i7-11370H".into(), gpu: "Intel Iris Xe".into(), ram: 16.0, disk: [126e9, 512e9], outs: vec![("1".into(), "Altoparlanti".into(), true), ("2".into(), "Aurora Buds".into(), false)], ..Default::default() }
+}
+/// Where the things in the Trash are.
+pub fn bin() -> std::path::PathBuf { crate::conf::home().join(".local/share/Trash/files") }
+/// Into the bin, the way of the desktop standard: it can come back.
+pub fn trash(f: &str) -> bool {
+    let p = std::path::Path::new(f); let Some(n) = p.file_name().map(|n| n.to_string_lossy().into_owned()) else { return false }; if !p.exists() { return false; } let d = crate::conf::home().join(".local/share/Trash"); if p.starts_with(&d) { return false; } let _ = std::fs::create_dir_all(d.join("files")); let _ = std::fs::create_dir_all(d.join("info"));
+    let mut m = n.clone(); let mut k = 2; while d.join("files").join(&m).exists() { m = match n.rsplit_once('.') { Some((a, b)) if !a.is_empty() => format!("{a} {k}.{b}"), _ => format!("{n} {k}") }; k += 1; }
+    let tm = crate::lang::time(); let enc: String = f.bytes().map(|b| if b.is_ascii_alphanumeric() || b"/-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect(); let info = d.join("info").join(format!("{m}.trashinfo"));
+    if std::fs::write(&info, format!("[Trash Info]\nPath={enc}\nDeletionDate={:04}-{:02}-{:02}T{:02}:{:02}:{:02}\n", tm.y, tm.mon + 1, tm.day, tm.h, tm.m, tm.s)).is_err() { return false; } let to = d.join("files").join(m); let ok = std::fs::rename(p, &to).is_ok() || ok("mv", &[f, &to.display().to_string()]); if !ok { let _ = std::fs::remove_file(info); } ok
+}

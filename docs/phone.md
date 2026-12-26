@@ -1,0 +1,88 @@
+# The phone and the computer
+
+MyAstra (`phone/`) on the phone and `astra-link` (`crates/link/src/phone.rs`) on
+the computer. Both are signed in with the same astraID; nothing else is needed.
+
+## The line
+
+Both are on `/api/live`, the line of a person's own devices. What they say is
+closed with a key that the server does not have:
+
+    K  = HKDF-SHA256(the account's key, "astra phone")
+    {"to": ID, "t": "phone", "v": box}      box = nonce(12) + AES-256-GCM(K, JSON)
+    label = "phone " + ID of the sender + " " + ID of the receiver
+
+Each JSON has `at` (milliseconds) and `n` (random). What is older than five
+minutes, or has an `n` that was there already, is not believed: a server cannot
+say "answer the call" a second time.
+
+## From the phone
+
+| `do` | |
+|---|---|
+| `hi` | `{name, model, battery, charging, net, can: [...], silent}`: when a computer appears, and when something changes. `can`: notes, calls, photos, screen, touch, contacts |
+| `note` | a notification: `{key, pkg, app, title, text, sub, time, silent, clear, call, acts: [{title, reply}], pic}` |
+| `notes` | `{all: [...]}`: all that are there now |
+| `unnote` | `{key}`: it is gone |
+| `icon` | `{pkg, png, full}`: the app's own icon, base64; `full`: it reaches to the edges and has no shape yet |
+| `call` | `{state: ring, active or idle, out, number, name, face, since}` |
+| `photos` | `{re, list: [{id, name, time, size, kind, album}], more}` |
+| `calls` | `{re, list: [{number, name, at, secs, how}]}`: who called and who was called, the newest first; `how`: in, out, missed, no (declined) |
+| `stream` | `{re, x, what, size, addrs, port, …}`: bytes are ready, see below |
+| `no` | `{re, why}`: it cannot be done; `why` is for people |
+
+## From the computer
+
+`look` (says `hi` and `notes`), `icons {pkgs}`, `dismiss {key}`, `act {key, i, text}`,
+`answer`, `decline`, `hangup`, `mute {on}`, `dial {number}`, `calls {most}`, `ring` and `quiet` (where is
+my phone?), `photos {since, after}`, `photo {id, small}`, `screen {most, fps}`,
+`touch {k, x, y, x2, y2, ms}` (`tap`, `hold`, `swipe`), `key {k}` (`back`, `home`, `recents`, `notes`, `lock`),
+`type {text}`, `clip {text}`, `far {x}`, `got {x, n}`, `stop {x}`.
+What wants an answer has a number `re`, which the answer carries.
+
+## Streams
+
+Photos, and the picture of the screen. Named `x` (8 bytes, hex), with a key of
+its own: `HKDF(K, "stream " + x)`.
+
+    frame = f (u32) + i (u64) + AES-256-GCM(key, nonce = f + i, label "stream", bytes)
+
+Numbers are big endian. `f` says what it is: 0 the thing itself, 1 how the film
+is made (SPS and PPS), 2 a picture of the film, 3 one that needs no other,
+4 the size `{w, h, turn}`, 9 the end. `i` counts up over all of them.
+
+**Directly.** The phone listens on `port`; the computer connects to all of `addrs`
+at once and sends `x` (8 bytes) and HMAC-SHA256(key, "here") (32 bytes) on each.
+The phone takes one of these lines and closes the others, so the computer goes on
+with the one on which it hears something. Then frames come, each after its length
+(u32). A photo that was cut is asked for again, three times at once and then the
+next times that photos are fetched; the others do not wait for it.
+
+**Over the server**, if that does not work within 1.5 seconds: the computer says `far`,
+and frames come as bytes on the line: 16 bytes with the ID, `x`, then the
+frame. Pieces have at most 256 KiB, and there are never more than 1 MiB (of the
+screen: 1 MiB, older pictures are left out) that were not confirmed with `got`.
+
+## PetalDrop
+
+As in [petal.md](petal.md), on both lines: `/api/petal` for everybody around,
+`/api/live` for one's own devices (there the key is the one the device gave
+when it signed in).
+
+## Two of them
+
+Google Play Protect blocks an app that comes from a browser, a chat or a file
+manager if its manifest has a notification listener, an accessibility service,
+READ_SMS or RECEIVE_SMS, whatever it does with them
+(https://developers.google.com/android/play-protect/warning-dev-guidance). So
+there are two builds of the same app, with the same name and key:
+
+- **web** (`MyAstra-V.apk`, `android` on the server): from the site. Without the
+  notifications of the phone, and without mouse and keys on its screen. It says `can`
+  without `notes` and `touch`, so the computer does not offer them.
+- **full** (`MyAstra-full-V.apk`, `android-full`): with both. It is installed with
+  `adb` from a computer; put over the other one, it keeps what is there.
+
+The web one never loads the full one by itself: that would be going around the
+protection of somebody's phone. `tools/phone.py` does not sign a web build that
+has one of the four.

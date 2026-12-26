@@ -1,0 +1,24 @@
+grave ` AÀ EÈ IÌ OÒ UÙ aà eè iì oò uù NǸ nǹ ЕЀ ИЍ еѐ иѝ WẀ wẁ YỲ yỳ
+acute ´ AÁ EÉ IÍ OÓ UÚ YÝ aá eé ií oó uú yý CĆ cć LĹ lĺ NŃ nń RŔ rŕ SŚ sś ZŹ zź GǴ gǵ ÆǼ æǽ ØǾ øǿ ¨΅ ΑΆ ΕΈ ΗΉ ΙΊ ΟΌ ΥΎ ΩΏ αά εέ ηή ιί οό υύ ωώ ϒϓ ГЃ КЌ гѓ кќ KḰ kḱ MḾ mḿ PṔ pṕ WẂ wẃ
+circumflex ^ AÂ EÊ IÎ OÔ UÛ aâ eê iî oô uû CĈ cĉ GĜ gĝ HĤ hĥ JĴ jĵ SŜ sŝ WŴ wŵ YŶ yŷ ZẐ zẑ
+tilde ~ AÃ NÑ OÕ aã nñ oõ IĨ iĩ UŨ uũ VṼ vṽ EẼ eẽ YỸ yỹ
+diaeresis ¨ AÄ EË IÏ OÖ UÜ aä eë iï oö uü yÿ YŸ ΙΪ ΥΫ ιϊ υϋ ϒϔ ЕЁ ІЇ её ії АӒ аӓ ӘӚ әӛ ЖӜ жӝ ЗӞ зӟ ИӤ иӥ ОӦ оӧ ӨӪ өӫ ЭӬ эӭ УӰ уӱ ЧӴ чӵ ЫӸ ыӹ HḦ hḧ WẄ wẅ XẌ xẍ tẗ
+abovering ° AÅ aå UŮ uů wẘ yẙ
+cedilla ¸ CÇ cç GĢ gģ KĶ kķ LĻ lļ NŅ nņ RŖ rŗ SŞ sş TŢ tţ EȨ eȩ DḐ dḑ HḨ hḩ
+macron ¯ AĀ aā EĒ eē IĪ iī OŌ oō UŪ uū ÆǢ æǣ YȲ yȳ ИӢ иӣ УӮ уӯ GḠ gḡ
+breve ˘ AĂ aă EĔ eĕ GĞ gğ IĬ iĭ OŎ oŏ UŬ uŭ УЎ ИЙ ий уў ЖӁ жӂ АӐ аӑ ЕӖ еӗ
+ogonek ˛ AĄ aą EĘ eę IĮ iį UŲ uų OǪ oǫ
+abovedot ˙ CĊ cċ EĖ eė GĠ gġ Iİ ZŻ zż AȦ aȧ OȮ oȯ BḂ bḃ DḊ dḋ FḞ fḟ HḢ hḣ MṀ mṁ NṄ nṅ PṖ pṗ RṘ rṙ SṠ sṡ TṪ tṫ WẆ wẇ XẊ xẋ YẎ yẏ ſẛ
+caron ˇ CČ cč DĎ dď EĚ eě LĽ lľ NŇ nň RŘ rř SŠ sš TŤ tť ZŽ zž AǍ aǎ IǏ iǐ OǑ oǒ UǓ uǔ GǦ gǧ KǨ kǩ ƷǮ ʒǯ jǰ HȞ hȟ
+doubleacute ˝ OŐ oő UŰ uű УӲ уӳ
+horn · OƠ oơ UƯ uư
+belowcomma · SȘ sș TȚ tț
+belowring · AḀ aḁ
+belowdot · BḄ bḅ DḌ dḍ HḤ hḥ KḲ kḳ LḶ lḷ MṂ mṃ NṆ nṇ RṚ rṛ SṢ sṣ TṬ tṭ VṾ vṿ WẈ wẉ ZẒ zẓ AẠ aạ EẸ eẹ IỊ iị OỌ oọ UỤ uụ YỴ yỵ
+belowmacron · BḆ bḇ DḎ dḏ KḴ kḵ LḺ lḻ NṈ nṉ RṞ rṟ TṮ tṯ ZẔ zẕ hẖ
+belowcircumflex · DḒ dḓ EḘ eḙ LḼ lḽ NṊ nṋ TṰ tṱ UṶ uṷ
+belowtilde · EḚ eḛ IḬ iḭ UṴ uṵ
+belowbreve · HḪ hḫ
+belowdiaeresis · UṲ uṳ
+hook · AẢ aả EẺ eẻ IỈ iỉ OỎ oỏ UỦ uủ YỶ yỷ
+stroke / oø OØ dđ DĐ hħ HĦ lł LŁ tŧ TŦ bƀ

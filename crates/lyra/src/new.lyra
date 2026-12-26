@@ -1,0 +1,12 @@
+app "NAME"
+
+save count = 0
+
+window "NAME", width: 420, height: 320 {
+    column(gap: 18, align: .center, spread: .center) {
+        symbol("hand-waving.fill", 64).color(.accent)
+        title("Hello!")
+        text("You have said hello \(count) times.").color(.text2)
+        button("Say hello", style: .main) { count += 1 }
+    }.fill()
+}

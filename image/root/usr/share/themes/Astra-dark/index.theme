@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=X-GNOME-Metatheme
+Name=Astra-dark
+Comment=The look of astraOS for programs made with GTK
+Encoding=UTF-8
+
+[X-GNOME-Metatheme]
+GtkTheme=Astra-dark
+IconTheme=Adwaita

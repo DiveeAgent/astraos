@@ -1,0 +1,18 @@
+target/
+dl/
+toolchain/sysroot/
+*.key
+build/
+.DS_Store
+toolchain/link/
+__pycache__/
+*.jks
+*.keystore
+phone/app/src/main/assets/
+phone/app/src/main/res/font/
+phone/.gradle/
+/data/
+# the server is a repository of its own (private): astraID, the Market and the site
+/server/
+# a checkout of FreeTNU, or a link to one (docs/building.md)
+/freetnu

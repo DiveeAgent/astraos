@@ -1,0 +1,43 @@
+// Fingerprints: the reader, the fingers it knows, and a new one.
+state prints = none; state adding = none
+let FINGERS = [
+    [id: "right-index-finger", name: "Right index finger"], [id: "right-thumb", name: "Right thumb"], [id: "right-middle-finger", name: "Right middle finger"], [id: "right-ring-finger", name: "Right ring finger"], [id: "right-little-finger", name: "Right little finger"],
+    [id: "left-thumb", name: "Left thumb"], [id: "left-index-finger", name: "Left index finger"], [id: "left-middle-finger", name: "Left middle finger"], [id: "left-ring-finger", name: "Left ring finger"], [id: "left-little-finger", name: "Left little finger"],
+]
+func fingerName(k) { return (FINGERS.find({ it.id == k }))?.name ?? k }
+func printsLook() { let p = try board.root("finger.state", none) ?? [reader: none, fingers: []]; prints = p?.fingers != none ? p : [reader: none, fingers: []] }
+component fingers() { if prints == none { spawn { printsLook() } }; leaf("Fingerprint", "account") {
+    intro("Use your fingerprint to unlock this computer. Fingerprint data is stored only on this computer.")
+    if prints == none { row { gap(); ring(none, 26); gap() }.padding(20) }
+    else if prints.reader == none { group { setting("No reader was found", symbol: "magnifying-glass.bold", color: hue.grey, sub: "This computer has no fingerprint reader, or none that can be seen.") { button("Check Again") { prints = none } } } }
+    else if not prints.reader.works { group { setting("This reader is not supported yet", sub: t("No driver is available for “{}” ({}) yet.", prints.reader.name, prints.reader.id), symbol: "warning.fill", color: hue.orange) { button("Copy Number") { clip.set(prints.reader.id) } } } }
+    else {
+        group { setting("Unlock with fingerprint", symbol: "lock-simple-open.fill", color: hue.green, sub: "After five failed attempts, the password is required") { toggle(conf.finger ?? true) { v in put("finger", v) } } }
+        if not prints.fingers.empty { group("Fingerprints") { for f in prints.fingers { setting(fingerName(f), symbol: "fingerprint.bold", color: hue.rose) { button("Remove…", style: .red) { if admin("finger.remove", [finger: f], "To remove a fingerprint.") != none { printsLook() } } }.id(f) } } }
+        row { gap(); if prints.fingers.count < 10 { button(prints.fingers.empty ? "Add Fingerprint…" : "Add Fingerprint…", symbol: "plus.bold", style: .main) { adding = [finger: (FINGERS.find({ not (it.id in prints.fingers) })).id, step: "which", at: 0, of: 0, said: ""] } } }
+    }
+} }
+/// The reader wants to see the finger a few times.
+func fingerBegin() { let a = adding; let w = word("To add a fingerprint."); asks = none; if w == none { return }
+    a.word = w; a.n = (now() * 1000).floor(); a.step = "touch"; a.at = 0; a.of = 0; a.said = ""
+    spawn { while adding != none and a.step == "touch" { let p = try board.ask("now") ?? none; if p?.finger != none { if p.at > a.at { a.said = "" }; a.at = p.at; a.of = p.of; if p.again != none { a.said = p.again } }; sleep(0.15) } }
+    try { board.root("finger.add", [word: w, finger: a.finger, n: a.n]); a.at = a.of; a.step = "done"; a.word = none } catch e { a.word = none; if e.lower().has("wrong") { a.step = "which"; a.said = "Incorrect password" } else if not e.has("stopped") { a.step = "which"; a.said = e } }
+    printsLook()
+}
+func fingerEnd() { let a = adding; adding = none; if a?.step == "touch" { try { board.root("finger.stop", [n: a.n]) } } }
+component fingerSheet() { let a = adding; sheet(close: { fingerEnd() }, width: 360) {
+    let part = a.step == "done" ? 1 : a.of > 0 ? a.at / a.of : a.at > 0 ? 1 - 1 / (1 + a.at * 0.25) : 0
+    row { gap(); stack { ring(part, 118).color(a.step == "done" ? .green : .accent); symbol(a.step == "done" ? "check.bold" : "fingerprint.fill", 62).color(a.step == "done" ? .green : a.step == "touch" ? .accent : .text2).id(a.step == "done") }.size(124, 124); gap() }.padding(6)
+    if a.step == "which" {
+        text("Which finger?", 17).weight(600).center().fillWidth(); row { gap(); picker(FINGERS.filter({ not (it.id in prints.fingers) }), a.finger) { v in a.finger = v }; gap() }
+        if a.said != "" { text(a.said, 13).color(.red).center().fillWidth() }
+        row { gap(); button("Cancel") { fingerEnd() }; button("Continue", style: .main) { fingerBegin() } }
+    } else if a.step == "touch" {
+        text(a.at == 0 ? "Place your finger on the reader" : "Lift your finger and place it again", 17).weight(600).center().fillWidth()
+        text(a.said != "" ? a.said : "Shift your finger slightly each time to capture the edges.", 13).color(a.said != "" ? .orange : .text2).center().fillWidth()
+        row { gap(); button("Cancel") { fingerEnd() } }
+    } else {
+        text("Fingerprint added", 17).weight(600).center().fillWidth(); text("You can now use it to unlock the screen.", 13).color(.text2).center().fillWidth()
+        row { gap(); button("Done", style: .main) { fingerEnd() } }
+    }
+} }

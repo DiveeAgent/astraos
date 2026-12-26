@@ -1,0 +1,5 @@
+{
+  "id": "stickies", "name": "Stickies", "names": { "it": "Foglietti", "es": "Notas adhesivas", "fr": "Pense-bêtes", "de": "Notizzettel", "pt": "Lembretes adesivos" },
+  "version": "27.5", "author": "astraOS", "about": "Notes that stay on your desktop.", "icon": "stickies", "category": "work",
+  "words": ["post-it", "sticky", "note", "memo", "foglietto", "appunti", "zettel"], "allow": []
+}

@@ -1,0 +1,31 @@
+/// Who keeps the mail of whom. [name, endings, reads, sends, a word on the password]
+let KNOWN = [
+    ["Gmail", ["gmail.com", "googlemail.com"], "imap.gmail.com", 993, "smtp.gmail.com", 465, "https://myaccount.google.com/apppasswords"],
+    ["iCloud", ["icloud.com", "me.com", "mac.com"], "imap.mail.me.com", 993, "smtp.mail.me.com", 587, "https://account.apple.com"],
+    ["Yahoo", ["yahoo.com", "yahoo.it", "yahoo.fr", "yahoo.de", "yahoo.es", "ymail.com"], "imap.mail.yahoo.com", 993, "smtp.mail.yahoo.com", 465, "https://login.yahoo.com/account/security"],
+    ["Libero", ["libero.it", "inwind.it", "iol.it", "blu.it", "giallo.it"], "imapmail.libero.it", 993, "smtp.libero.it", 465, ""],
+    ["Virgilio", ["virgilio.it"], "in.virgilio.it", 993, "out.virgilio.it", 465, ""],
+    ["TIM", ["tim.it", "alice.it", "tin.it"], "imap.tim.it", 993, "smtp.tim.it", 465, ""],
+    ["Tiscali", ["tiscali.it"], "imap.tiscali.it", 993, "smtp.tiscali.it", 465, ""],
+    ["Fastmail", ["fastmail.com", "fastmail.fm"], "imap.fastmail.com", 993, "smtp.fastmail.com", 465, "https://app.fastmail.com/settings/security"],
+    ["GMX", ["gmx.net", "gmx.de", "gmx.com", "gmx.at", "gmx.ch"], "imap.gmx.com", 993, "mail.gmx.com", 465, ""],
+    ["Orange", ["orange.fr", "wanadoo.fr"], "imap.orange.fr", 993, "smtp.orange.fr", 465, ""],
+    ["Aruba", ["aruba.it", "pec.it"], "imaps.aruba.it", 993, "smtps.aruba.it", 465, ""],
+    ["Zoho", ["zoho.com", "zohomail.eu"], "imap.zoho.com", 993, "smtp.zoho.com", 465, ""]]
+/// These let in only programs they know by name: not yet this one.
+let CLOSED = ["outlook.com", "outlook.it", "hotmail.com", "hotmail.it", "live.com", "live.it", "msn.com"]
+let INKS = [#0a84ff, #ff375f, #30d158, #ff9f0a, #bf5af2, #64d2ff]
+
+func between(s, a, b) { let i = s.index(a); if i == none { return "" }; return s.slice(i + a.count).before(b).trim() }
+/// The servers of an address: those we know, those its keeper tells, or a good guess.
+func servers(mail) {
+    let d = mail.afterLast("@").lower(); let k = KNOWN.find({ k in (d in k[1]) }); let made = { a, p, b, q in [reads: [host: a, port: p, lock: p == 993 ? "tls" : "start", user: mail], sends: [host: b, port: q, lock: q == 465 ? "tls" : "start", user: mail], known: true] }
+    if k != none { return made(k[2], k[3], k[4], k[5]) }
+    for u in ["https://autoconfig.{}/mail/config-v1.1.xml", "https://autoconfig.thunderbird.net/v1.1/{}"] { try { let x = http.get(u.replace("{}", d.url()), wait: 6); if x.has("<incomingServer type=\"imap\"") {
+        let side_ = { s in let p = between(s, "<port>", "</port>").number() ?? 0; let n = between(s, "<username>", "</username>"); [host: between(s, "<hostname>", "</hostname>").replace("%EMAILDOMAIN%", d), port: p, lock: s.has("<socketType>SSL</socketType>") ? "tls" : "start", user: n.replace("%EMAILADDRESS%", mail).replace("%EMAILLOCALPART%", mail.before("@")).replace("%EMAILDOMAIN%", d)] }
+        return [reads: side_(between(x, "<incomingServer type=\"imap\"", "</incomingServer>")), sends: side_(between(x, "<outgoingServer", "</outgoingServer>")), known: true] } } }
+    let g = made("imap." + d, 993, "smtp." + d, 465); g.known = false; return g
+}
+func why(e, mail) { let d = mail.afterLast("@").lower(); let k = KNOWN.find({ k in (d in k[1]) }); return e == "app-password" ? t("{} requires an app password.", k == none ? d : k[0]) : t(e) }
+/// The page where a password for an app is made.
+func wordPage(mail) { let d = mail.afterLast("@").lower(); let k = KNOWN.find({ k in (d in k[1]) }); return k == none ? "" : k[6] }

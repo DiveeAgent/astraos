@@ -1,0 +1,42 @@
+// One picture, large; and what can be done to it.
+state work = none        // what is being changed
+state about = none
+let LOOKS = [["", "None"], ["vivid", "Vivid"], ["warm", "Warm"], ["cool", "Cool"], ["soft", "Soft"], ["film", "Film"], ["drama", "Drama"], ["mono", "Mono"], ["noir", "Noir"], ["sepia", "Sepia"]]
+let DIALS = [["light", "Brightness", "sun"], ["contrast", "Contrast", "circle-half"], ["color", "Colour", "palette"], ["warm", "Warmth", "thermometer-simple"], ["fade", "Fade", "drop-half"], ["edge", "Edges", "circle-dashed"], ["sharp", "Sharpness", "triangle"]]
+let SHAPES = [[0, "Free"], [1, "Square"], [1.5, "3:2"], [1.3333, "4:3"], [1.7778, "16:9"], [0.75, "3:4"], [0.5625, "9:16"]]
+var turnNo = 0
+
+func edit(f) { let a = try pictures.about(f.path) ?? none; work = [f: f, w: a?.w ?? 4, h: a?.h ?? 3, turn: 0, flip: false, angle: 0, shape: 0, light: 0, contrast: 0, color: 0, warm: 0, fade: 0, edge: 0, sharp: 0, look: "", page: "light", pic: f.path, looks: [:]]; redo_(); for l in LOOKS { spawn { let to = "/tmp/astra-photos/look-" + l[0] + "-" + turnNo + ".jpg"; try { pictures.edit(f.path, to: to, look: l[0], most: 150); if work != none { work.looks[l[0]] = to } } catch e { } } } }
+func cropOf(w) { if w.shape == 0 { return none }; let a = w.turn % 2 == 1 ? w.h / w.w : w.w / w.h; return a > w.shape ? [(1 - w.shape / a) / 2, 0, w.shape / a, 1] : [0, (1 - a / w.shape) / 2, 1, a / w.shape] }
+func make(w, to, most) { return pictures.edit(w.f.path, to: to, turn: w.turn, flip: w.flip, angle: w.angle, crop: cropOf(w), light: w.light, contrast: w.contrast, color: w.color, warm: w.warm, fade: w.fade, edge: w.edge, sharp: w.sharp, look: w.look, most: most) }
+/// Shows the change on a smaller copy; while one is made, the next waits.
+func redo_() { let w = work; if w == none { return }; if w.busy == true { w.again = true; return }; w.busy = true; turnNo += 1; let to = "/tmp/astra-photos/now-" + turnNo % 6 + ".jpg"; try { make(w, to, 1100); w.pic = to + "?" + turnNo } catch e { alert("Something went wrong", e); work = none; return }; w.busy = false; if w.again == true { w.again = false; redo_() } }
+func keep(w, copy) { let p = w.f.path; var to = p; if copy or not (p.ext.lower() in ["jpg", "jpeg", "png", "webp", "bmp"]) { var i = 2; to = p.folder + "/" + p.stem + " " + t("edited") + ".jpg"; while files.exists(to) { to = p.folder + "/" + p.stem + " " + t("edited") + " " + i + ".jpg"; i += 1 } }; w.saving = true; try { make(w, to, 0); dates[to] = w.f.time; work = none; gather(); stamp += 1; let i = shown().findIndex { it.path == to }; if i >= 0 { seen = i } } catch e { w.saving = false; alert("The picture could not be saved", e) } }
+state stamp = 0
+
+component viewer(l) { let f = l[seen]; if work != none { editor_(work) } else {
+    column(gap: 0, align: .fill) {
+        row(gap: 6) { gap(76); iconButton("caret-left.bold", tip: "Back") { seen = -1; show = false; about = none }; column(gap: 0) { text(when(f.time, as: "d MMMM yyyy"), 13.5).weight(600); small(when(f.time, as: "EEEE, HH:mm")) }; gap(); small(t("{} of {}", seen + 1, l.count)); gap(8)
+            tools { iconButton(show ? "pause" : "play", tip: "Slideshow", on: show) { show = not show }; iconButton("info", tip: "About it", on: about != none) { about = about == none ? (pictures.about(f.path) ?? [w: 0, h: 0, camera: "", taken: ""]) : none }; iconButton(f.path in hearts ? "heart.fill" : "heart", tip: "Favourite") { heart(f) }; iconButton("trash", tip: "Move to Trash") { away([f.path]) } }; button("Edit", symbol: "sliders-horizontal") { edit(f) } }.height(52).padding(right: 14)
+        row(gap: 0, align: .fill) {
+            stack { image(f.path + (stamp > 0 ? "?" + stamp : "")).fill().padding(14, 2).id(f.path + stamp).enter(.zoom).exit(.fade)
+                stack { iconButton("caret-left.bold") { seen = max(0, seen - 1) } }.size(44, 44).round(22).glass(.thin).at(0, 0.5).offset(12, 0).opacity(seen > 0 ? 1 : 0); stack { iconButton("caret-right.bold") { seen = min(l.count - 1, seen + 1) } }.size(44, 44).round(22).glass(.thin).at(1, 0.5).offset(-12, 0).opacity(seen < l.count - 1 ? 1 : 0) }.fill()
+            if about != none { let a = about; column(gap: 14, align: .fill) { heading("About it"); for x in [["file-image", f.name, f.size.bytes()], ["frame-corners", a.w + " × " + a.h, (a.w * a.h / 1000000).text(1) + " MP"], ["camera", a.camera == "" ? t("Unknown camera") : a.camera, a.taken]] { row(gap: 11, align: .start) { symbol(x[0], 19).color(.text2); column(gap: 1) { label(x[1]).lines(2); small(x[2]) }.fillWidth() } }; if a.place != none { button("Show on Map", symbol: "map-pin") { board.ask("url", "https://www.openstreetmap.org/?mlat=\(a.place[0])&mlon=\(a.place[1])#map=15/\(a.place[0])/\(a.place[1])") } } }.padding(18).width(230).background(.card).enter(.right).exit(.right) }
+        }.fill()
+        scroll(across: true, to: "f" + seen) { row(gap: 5) { for i in max(0, seen - 14)..min(l.count, seen + 15) { let on = i == seen; photo(l[i].path).frame(on ? 62 : 42, on ? 54 : 46).round(7).clip().border(on ? .accent : .clear, on ? 2.5 : 0).id("f" + i).onTap { seen = i }.press(0.92) } }.padding(14, 0) }.height(70)
+    }.fill().key("left") { seen = max(0, seen - 1) }.key("right") { seen = min(l.count - 1, seen + 1) }.key("escape") { seen = -1; show = false }.key("space") { show = not show } } }
+component editor_(w) {
+    column(gap: 0, align: .fill) {
+        row(gap: 8) { gap(76); button("Cancel") { work = none }; gap(); segment([light: "Light", looks: "Looks", shape: "Shape"], $w.page).width(260); gap(); button("Reset", style: .plain) { for k in DIALS { w[k[0]] = 0 }; w.look = ""; w.turn = 0; w.flip = false; w.angle = 0; w.shape = 0; redo_() }; if w.saving == true { ring(none, 20) }; button("Save", style: .main) { keep(w, false) }.context { command("Save as a copy") { keep(w, true) } } }.height(52).padding(right: 14)
+        row(gap: 0, align: .fill) {
+            stack { image(w.pic).fill().padding(18) }.fill()
+            scroll { column(gap: 15, align: .fill) {
+                if w.page == "light" { for d in DIALS { column(gap: 5, align: .fill) { row(gap: 7) { symbol(d[2], 16).color(.text2); label(d[1]); gap(); text(((w[d[0]]) * 100).round(), 12).digits().color(w[d[0]] == 0 ? .text3 : .accent) }; slider(w[d[0]], from: d[0] in ["fade", "sharp", "edge"] ? 0 : -1, to: 1) { v in w[d[0]] = abs(v) < 0.03 ? 0 : v.round(to: 2); redo_() } }.onDouble { w[d[0]] = 0; redo_() } } }
+                else if w.page == "looks" { grid(columns: 2, gap: 10) { for l in LOOKS { let on = w.look == l[0]; column(gap: 5, align: .center) { photo(w.looks[l[0]] ?? w.f.path).height(70).fillWidth().round(7).clip().border(on ? .accent : .line, on ? 3 : 1); text(l[1], 12).weight(on ? 600 : 400).color(on ? .accent : .text) }.onTap { w.look = l[0]; redo_() }.press(0.95) } } }
+                else { row(gap: 8) { button("Turn", symbol: "arrow-clockwise") { w.turn = (w.turn + 1) % 4; redo_() }.fillWidth(); button("Mirror", symbol: "flip-horizontal") { w.flip = not w.flip; redo_() }.fillWidth() }
+                    column(gap: 5, align: .fill) { row { label("Straighten"); gap(); text(w.angle.text(1) + "°", 12).digits() }; slider(w.angle, from: -15, to: 15) { v in w.angle = abs(v) < 0.4 ? 0 : v.round(to: 1); redo_() } }
+                    label("Shape"); grid(columns: 2, gap: 8) { for s in SHAPES { button(s[1], style: w.shape == s[0] ? .tint : .soft) { w.shape = s[0]; redo_() }.fillWidth() } } }
+            }.padding(18) }.width(250).background(.card)
+        }.fill()
+    }.fill().key("escape") { work = none }
+}

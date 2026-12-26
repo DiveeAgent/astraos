@@ -1,0 +1,5 @@
+{
+  "id": "weather", "name": "Weather", "names": { "it": "Meteo", "es": "Tiempo", "fr": "Météo", "de": "Wetter", "pt": "Tempo" },
+  "version": "27.0", "author": "astraOS", "about": "Current conditions and forecast.", "icon": "weather", "front": true, "category": "utilities",
+  "words": ["forecast", "rain", "sun", "temperature", "previsioni", "pioggia", "sole", "temperatura"], "allow": ["network"]
+}

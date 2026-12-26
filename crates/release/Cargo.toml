@@ -1,0 +1,16 @@
+[package]
+name = "release"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Signs versions of astraOS"
+
+[dependencies]
+sha2 = "0.10"
+ed25519-dalek = "2"
+getrandom = "0.3"
+
+[[bin]]
+name = "astra-release"
+path = "src/main.rs"

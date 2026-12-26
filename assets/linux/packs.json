@@ -1,0 +1,18 @@
+[
+  { "id": "steam", "pack": "steam", "desktop": "steam", "instead": "com.valvesoftware.Steam", "name": "Steam", "by": "Valve", "cat": "games", "size": 958000000,
+    "icon": "https://dl.flathub.org/media/icons/128x128/com.valvesoftware.Steam.png",
+    "about": "Game store and library, with Proton for Windows games.",
+    "long": "Buy, download and play games. Windows games run through Proton, which is included. On first launch, Steam downloads its remaining components from Valve; its use is subject to the Steam Subscriber Agreement, which Steam shows you." },
+  { "id": "wine", "pack": "wine", "desktop": "", "instead": "org.winehq.Wine", "name": "Programs for Windows", "by": "Wine", "cat": "system", "size": 232000000,
+    "icon": "https://dl.flathub.org/media/icons/128x128/org.winehq.Wine.png",
+    "about": "Runs Windows programs. Double-click .exe and .msi files to open them.",
+    "long": "Wine runs many Windows programs without Windows. Double-click .exe and .msi files to open them. Not every program is supported; games usually run better through Steam." },
+  { "id": "nvidia", "pack": "nvidia-driver", "desktop": "", "card": "10de", "prog": "nvidia-smi", "setup": ["invidio", "setup", "--driver", "nvidia", "-y"], "restart": true, "name": "NVIDIA Graphics Driver", "by": "NVIDIA", "cat": "system", "size": 521000000,
+    "icon": "nvidia",
+    "about": "The official driver. Games and 3D run on the NVIDIA card.",
+    "long": "For GeForce GTX 16, RTX 20 and later. Required to use the full performance of the NVIDIA card. The driver is covered by the NVIDIA Software License; by installing it you agree to that licence. It takes effect after a restart." },
+  { "id": "web", "pack": "astra-web", "file": "/var/lib/astra/web/firefox/firefox", "desktop": "", "name": "Protected Music and Films", "by": "Mozilla", "cat": "system", "size": 278000000, "icon": "browser", "about": "Apple Music, Spotify and Netflix play in the Browser, on the newest engine.", "long": "Sites with protected media, such as Apple Music, Spotify, Netflix and Disney+, require Mozilla's own build of Firefox. The Browser uses it from its next launch and keeps it up to date. Bookmarks, passwords and tabs are kept. Firefox then downloads the Widevine module from Google, subject to Google's terms." },
+  { "id": "runtime", "pack": "glibc-runtime", "desktop": "", "hidden": true, "name": "Parts for programs of Linux", "size": 210000000, "about": "The libraries that most programs for Linux expect." },
+  { "id": "appimage", "pack": "appimage", "desktop": "", "hidden": true, "name": "Parts for programs of Linux", "size": 215000000, "about": "Opens .AppImage files." },
+  { "id": "engine", "pack": "firefox", "desktop": "", "hidden": true, "name": "Firefox", "about": "What draws the pages in our browser." }
+]

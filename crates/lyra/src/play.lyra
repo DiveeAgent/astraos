@@ -1,0 +1,25 @@
+// A player of music and videos.
+struct Player {
+    pos = 0, length = 0, paused = true, volume = 100, speed = 1, path = "", title = "", artist = "", album = "", w = 0, h = 0, busy = false, wrong = "", over = none, picture = "", engine = none, tracks = [], sub = 0, audio = 0, muted = false
+    func ready() {
+        if self.engine != none { return }
+        let me = self; self.engine = media.engine(picture: self.picture) { e in me.hear(e) }
+        for i, k in ["time-pos", "duration", "pause", "volume", "media-title", "metadata", "dwidth", "dheight", "track-list", "paused-for-cache", "speed", "sid", "aid", "mute", "eof-reached"] { self.engine.do("observe_property", i + 1, k) }
+    }
+    func hear(e) {
+        if e.event == "property-change" { let v = e.data
+            match e.name { "time-pos" { self.pos = v ?? 0 } "duration" { self.length = v ?? 0 } "pause" { self.paused = v ?? true } "volume" { self.volume = v ?? 100 } "speed" { self.speed = v ?? 1 } "dwidth" { self.w = v ?? 0 } "dheight" { self.h = v ?? 0 } "track-list" { self.tracks = v ?? [] } "sid" { self.sub = v ?? 0 } "aid" { self.audio = v ?? 0 } "mute" { self.muted = v ?? false }
+                "media-title" { self.title = v ?? "" } "paused-for-cache" { self.busy = v ?? false } "eof-reached" { if v == true and self.over != none { let f = self.over; f() } }
+                "metadata" { let m = v ?? [:]; let g = { k in for a, b in m { if a.lower() == k { return b } }; "" }; self.artist = g("artist"); self.album = g("album") } }
+        } else if e.event == "end-file" { if e.reason == "error" { self.wrong = "This item cannot be played" } } else if e.event == "gone" { self.engine = none; self.paused = true }
+    }
+    func load(p, start = 0) { self.ready(); self.path = p; self.wrong = ""; self.pos = start; self.length = 0; self.engine.do("set_property", "start", str(start)); self.engine.do("loadfile", p.starts("http") ? p : files.path(p), "replace"); self.engine.do("set_property", "pause", false) }
+    func set(k, v) { if self.engine != none { self.engine.do("set_property", k, v) } }
+    func toggle() { if self.engine == none { if not self.path.empty { self.load(self.path, self.pos) } } else { self.set("pause", not self.paused) } }
+    func pause() { self.set("pause", true) }
+    func seek(t) { self.pos = t; if self.engine != none { self.engine.do("seek", t, "absolute+exact") } }
+    func skip(d) { self.seek(max(0, min(self.length, self.pos + d))) }
+    func stop() { if self.engine != none { self.engine.do("stop") }; self.path = ""; self.pos = 0; self.length = 0; self.paused = true }
+    func close() { if self.engine != none { self.engine.close(); self.engine = none }; self.paused = true }
+}
+func clockText(s) { let s = max(0, floor(s)); let h = floor(s / 3600); return (h > 0 ? h + ":" + (floor(s / 60) % 60).pad(2) : str(floor(s / 60))) + ":" + (s % 60).pad(2) }

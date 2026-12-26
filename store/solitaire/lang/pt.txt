@@ -1,0 +1,11 @@
+Solitaire = Paciência
+{} moves = Jogadas: {}
+Finish = Completar
+Your best time! = O teu melhor tempo!
+You won! = Ganhaste!
+{} · {} moves = {} · Jogadas: {}
+{} games won of {} = Jogos ganhos: {} de {}
+Put away what fits = Arrumar o que encaixa
+Turn three cards = Virar três cartas
+Rose = Rosa
+Sun = Sol

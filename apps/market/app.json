@@ -1,0 +1,13 @@
+{
+  "id": "market",
+  "name": "Market",
+  "names": { "it": "Market", "es": "Market", "fr": "Market", "de": "Market", "pt": "Market" },
+  "version": "27.3",
+  "author": "astraOS",
+  "about": "Discover apps, reviewed before they are published.",
+  "icon": "market",
+  "category": "system",
+  "words": ["app", "store", "install", "download", "update", "linux", "flatpak", "steam", "applicazioni", "scaricare", "aggiornare", "giochi", "games"],
+  "opens": ["flatpakref"],
+  "allow": ["files", "programs", "network", "system"]
+}

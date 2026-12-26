@@ -1,0 +1,154 @@
+app "Files"
+
+// How one window looks at the disk.
+struct Place {
+    path = "", list = [], sel = [], back = [], ahead = [], find = "", found = none, rename = none, name = "", stamp = 0, look = none, id = 0
+    func home() { return self.path == files.path("~") }
+}
+
+save view = "icons"
+save sort = "name"
+save down = false
+save size = 64
+save hidden = false
+save favorites = ["", "Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos"]
+state held = [paths: [], cut: false]
+state disks = []
+state apps = []
+state space = [:]
+let trash = files.path("~/.local/share/Trash/files")
+
+func read(p, keep = false) {
+    if p.path == "apps:" { apps = (try board.ask("apps")) ?? []; p.list = []; return }
+    let l = try files.list(p.path, hidden: hidden)
+    p.list = l ?? []
+    p.stamp = (files.info(p.path) ?? [time: 0]).time
+    if not keep { p.sel = [] } else { p.sel = p.sel.filter { s in p.list.some { it.path == s } } }
+    space = files.space(p.path) ?? [:]
+}
+func go(p, path, remember = true) {
+    if path != "apps:" and not files.exists(path) { return alert("This folder is no longer there", path.name(), symbol: "folder-dashed") }
+    if remember and p.path != "" and p.path != path { p.back.add(p.path); p.ahead.clear() }
+    p.path = path; p.find = ""; p.found = none; p.rename = none; p.look = none
+    read(p)
+}
+func back(p) { if not p.back.empty { p.ahead.add(p.path); go(p, p.back.pop(), false) } }
+func goForth(p) { if not p.ahead.empty { p.back.add(p.path); go(p, p.ahead.pop(), false) } }
+func up(p) { if p.path != "/" and p.path != "apps:" { go(p, p.path.folder()) } }
+
+/// What the window shows: sorted, and only what is being looked for.
+func shown(p) {
+    var l = p.found ?? p.list
+    if p.found == none and not p.find.empty { l = l.filter { it.name.like(p.find) } }
+    if sort != "name" or down {
+        let dirs = l.filter { it.dir }; let rest = l.filter { not it.dir }
+        l = dirs.sorted(by: sort == "ext" ? "name" : sort, down: down != (sort in ["time", "size"])) + rest.sorted(by: sort, down: down != (sort in ["time", "size"]))
+    }
+    return l
+}
+func look(p) { p.found = none; if p.find.trim().count > 1 { let q = p.find; sleep(0.35); if p.find == q { p.found = files.find(q, in: p.path == "apps:" ? "~" : p.path) } } }
+
+func act(what) { try { what() } catch e { alert("Something went wrong", str(e), symbol: "warning-circle") } }
+func openAll(p) { for s in p.sel { let f = files.info(s); if f != none { if f.dir { if p.sel.count == 1 { go(p, s) } else { open("finder", Place(path: s)) } } else { files.open(s) } } } }
+func toTrash(p) {
+    let s = p.sel.copy(); if s.empty { return }
+    if p.path == trash { return erase(p) }
+    act { for f in s { files.trash(f) } }
+    read(p)
+}
+func erase(p) {
+    let n = p.sel.count
+    if confirm(n == 1 ? t("Permanently delete “{}”?", p.sel[0].name()) : t("Permanently delete {} items?", n), "This cannot be undone.", yes: "Delete", red: true) {
+        act { for f in p.sel { files.delete(f); try files.delete(trashInfo(f)) } }
+        read(p)
+    }
+}
+func trashInfo(f) { return f.folder().folder() + "/info/" + f.name() + ".trashinfo" }
+func putBack(p) {
+    act { for f in p.sel {
+        let i = files.read(trashInfo(f))
+        let to = (i.lines().find { it.starts("Path=") } ?? "").after("=").unurl()
+        if to.empty { throw "No location information" }
+        if not files.exists(to.folder()) { files.make(to.folder()) }
+        files.move(f, files.free(to)); try files.delete(trashInfo(f))
+    } }
+    read(p)
+}
+func emptyTrash() { board.ask("empty_trash"); sleep(0.5); refresh() }
+func newFolder(p) { act { let d = files.make(files.free(p.path + "/" + t("New Folder"))); read(p); p.sel = [d]; p.rename = d; p.name = d.name() } }
+func rename(p) { if p.sel.count == 1 { p.rename = p.sel[0]; p.name = p.sel[0].name() } }
+func renamed(p) {
+    let f = p.rename; p.rename = none; let n = p.name.trim()
+    if f == none or n.empty or n == f.name() { return }
+    if n.has("/") { return alert("Names cannot contain a slash", "", symbol: "warning-circle") }
+    act { let to = f.folder() + "/" + n; files.move(f, to); read(p); p.sel = [to] }
+}
+/// What is copied here can be pasted on the desktop too, and the other way.
+func hold(paths, cut) { if paths.empty { return }; held = [paths: paths, cut: cut]; clip.set(paths.join("\n")) }
+func paste(p, list = none, cut = none) {
+    if list == none { let s = try clip.get(); if s != none and s != held.paths.join("\n") { let f = s.lines(); held = [paths: f.some({ not it.starts("/") or not files.exists(it) }) ? [] : f, cut: false] } }
+    let l = list ?? held.paths; let c = cut ?? held.cut; if l.empty { return }
+    act { let new = []; for f in l { let to = p.path + "/" + f.name(); if c { if f.folder() != p.path { new.add(files.move(f, files.free(to))) } } else { new.add(files.copy(f, to)) } }; read(p); p.sel = new }
+    if c and list == none { held.paths = [] }
+}
+func duplicate(p) { act { let new = []; for f in p.sel { new.add(files.copy(f, f)) }; read(p); p.sel = new } }
+func pack(p) {
+    let l = p.sel.map { it.name() }; let n = l.count == 1 ? l[0].stem() : t("Archive")
+    let to = files.free(p.path + "/" + n + ".zip")
+    let r = process.run(["zip", "-r", "-q", to] + l, in: p.path)
+    if r.ok { read(p); p.sel = [to] } else { alert("Something went wrong", r.error, symbol: "warning-circle") }
+}
+func unpack(p) {
+    for f in p.sel {
+        let to = files.make(files.free(p.path + "/" + f.stem().replace(".tar", "")))
+        let e = f.ext()
+        let r = process.run(e in ["zip", "apkx"] ? ["unzip", "-q", f, "-d", to] : e in ["7z", "rar"] ? ["7z", "x", "-y", "-o" + to, f] : ["tar", "-xf", f, "-C", to])
+        if not r.ok { alert("Something went wrong", r.error, symbol: "warning-circle") }
+        read(p); p.sel = [to]
+    }
+}
+func refresh() { for p in places { read(p, true) } }
+state places = []
+func window_(path) { let p = Place(); go(p, path, false); places.add(p); open("finder", p); return p }
+
+/// The parts of other disks that hold files; those of the system stay out of
+/// sight, and so does the home folder when it has a disk of its own.
+func findDisks() {
+    let r = try board.root("disk.all", [:]) ?? none; if r == none { return }
+    let o = []
+    for d in r { for q in d.parts ?? [] {
+        let at = q.at ?? ""; let out = d.out == true
+        if (q.fs ?? "") != "" and not (q.fs in ["swap", "luks", "crypto_LUKS", "iso9660"]) and q.system != true and at != "/" and at != "/home" and not at.starts("/boot") and (q.fs != "vfat" and q.fs != "fat" or out) { o.add([dev: q.dev, name: (q.name ?? "") != "" ? q.name : d.model + " " + q.size.bytes(), at: q.at, usb: out]) }
+    } }
+    if o.json() != disks.json() { disks = o }
+}
+func openDisk(p, d) {
+    if d.at == none { try { board.root("disk.open", [part: d.dev]) } catch e { return alert("This disk cannot be opened", t(e), symbol: "hard-drives") }; findDisks(); let n = disks.find { it.dev == d.dev }; if n == none or n.at == none { return }; return go(p, n.at) }
+    go(p, d.at)
+}
+func eject(d) { try { board.root("disk.shut", [part: d.dev]); notify("The disk can be safely removed", d.name, symbol: "eject.fill") } catch e { alert("The disk is still being used", t(e), symbol: "eject") }; for p in places { if p.path.starts(d.at) { go(p, files.path("~")) } }; findDisks() }
+
+on start { spawn { findDisks() }; spawn { apps = (try board.ask("apps")) ?? [] } }
+on open(l) { for f in l { if f.starts("info:") or f.starts("look:") { let i = files.info(f.slice(5)); if i != none { open(f.starts("info:") ? "info" : "look", i) }; continue }; let i = files.info(f); if i != none { let p = window_(i.dir ? f : f.folder()); if not i.dir { p.sel = [f] } } } }
+on reopen { window_(files.path("~")) }
+every 2 { for p in places { let i = files.info(p.path); if p.found == none and i != none and i.time != p.stamp and p.rename == none { read(p, true) } } }
+every 6 { findDisks() }
+
+menu "File" {
+    command("New Window", symbol: "app-window", keys: "cmd+n") { window_(files.path("~")) }
+    command("New Folder", symbol: "folder-plus", keys: "cmd+shift+n") { newFolder(places.last) }
+    line()
+    command("Empty Trash…", symbol: "trash", red: true) { emptyTrash() }
+}
+menu "View" {
+    command("As Icons", symbol: "squares-four", keys: "cmd+1", on: view == "icons") { view = "icons" }
+    command("As List", symbol: "list-bullets", keys: "cmd+2", on: view == "list") { view = "list" }
+    command("As Columns", symbol: "columns", keys: "cmd+3", on: view == "columns") { view = "columns" }
+    line()
+    for k, n in [name: "By Name", time: "By Date", size: "By Size", ext: "By Kind"] { command(n, on: sort == k) { if sort == k { down = not down } else { sort = k; down = false } } }
+    line()
+    command("Show Hidden Files", on: hidden, keys: "cmd+shift+h") { hidden = not hidden; refresh() }
+}
+menu "Go" {
+    for n in ["", "Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos"] { command(n.empty ? "Home" : n) { let d = files.path("~") + (n.empty ? "" : "/" + n); if places.empty { window_(d) } else { go(places.last, d) } } }
+}

@@ -1,0 +1,78 @@
+app "Mines"
+
+let SIZES = [small: ["Small", 9, 9, 10], middle: ["Medium", 16, 16, 40], large: ["Large", 30, 16, 99]]
+let INK = [.clear, #3b8bff, #30b45a, #ff453a, #8b5cf6, #ff9f0a, #14b8c4, #ec4899, #8e8e93]
+save game = none              // [size, w, h, n, mines, near, open, flag, how, time]
+save best = [:]
+state size = "small"; state flags = false; state over = -1; state record = false
+var front = true
+
+on start { if game == none { begin("small") } else { size = game.size } }
+every 1 { if game != none and game.how == "on" and front { game.time += 1 } }
+
+func begin(s) { let z = SIZES[s]; size = s; let k = z[1] * z[2]; record = false; game = [size: s, w: z[1], h: z[2], n: z[3], mines: none, near: [], open: blank(k), flag: blank(k), how: "ready", time: 0] }
+func blank(k) { let l = []; for i in 0..k { l.add(false) }; return l }
+func around(i) { let w = game.w; let x = i % w; let y = floor(i / w); let l = []; for b in max(0, y - 1)..min(game.h, y + 2) { for a in max(0, x - 1)..min(w, x + 2) { if a != x or b != y { l.add(b * w + a) } } }; return l }
+/// The mines are laid at the first step, away from it.
+func lay(i) {
+    let free = around(i); let k = game.w * game.h; let l = []; for c in 0..k { if c != i and not (c in free) { l.add(c) } }
+    let m = blank(k); for c in l.shuffled().take(game.n) { m[c] = true }; game.mines = m; let near = []; for c in 0..k { near.add(m[c] ? 9 : around(c).tally({ m[it] })) }; game.near = near; game.how = "on"
+}
+func step(i) {
+    if i < 0 or game.how in ["won", "lost"] { return }; if game.open[i] { chord(i); return }; if game.flag[i] { return }
+    if game.mines == none { lay(i) }; show([i])
+}
+func show(l) {
+    let o = game.open.map({ it })
+    while not l.empty { let i = l.pop(); if o[i] or game.flag[i] { continue }; if game.mines[i] { lose(i); return }; o[i] = true; if game.near[i] == 0 { for c in around(i) { if not o[c] and not game.flag[c] { l.add(c) } } } }
+    game.open = o; if o.tally({ it }) == game.w * game.h - game.n { win_() }
+}
+/// A number whose flags are all set opens what is left around it.
+func chord(i) { let l = around(i); if game.near[i] > 0 and l.tally({ game.flag[it] }) == game.near[i] { let left = l.filter({ not game.open[it] and not game.flag[it] }); if not left.empty { show(left) } } }
+func mark(i) { if i < 0 or game.how in ["won", "lost"] or game.open[i] { return }; game.flag[i] = not game.flag[i] }
+func lose(i) { game.how = "lost"; game.hit = i; board.ask("sound", "error") }
+func win_() { game.how = "won"; game.flag = game.mines.map({ it }); let b = best.get(game.size, none); record = b == none or game.time < b; if record { best[game.size] = game.time }; board.ask("sound", "done") }
+func at(p, q) { let x = floor(p.x / q); let y = floor(p.y / q); return x < 0 or y < 0 or x >= game.w or y >= game.h ? -1 : y * game.w + x }
+
+component field_(q) {
+    let g = game; let lost = g.how == "lost"
+    canvas(g.w * q, g.h * q) {
+        for i in 0..(g.w * g.h) {
+            let x = i % g.w * q; let y = floor(i / g.w) * q; let c = [x + q / 2, y + q / 2]; let boom = g.mines != none and g.mines[i]
+            if g.open[i] { rect(x + 1, y + 1, q - 2, q - 2, .field.fade(0.45), round: q * 0.2); if g.near[i] > 0 { write(str(g.near[i]), c[0], c[1], q * 0.54, color: INK[g.near[i]], weight: 700, align: .center) } }
+            else {
+                rect(x + 1, y + 1, q - 2, q - 2, lost and i == g.hit ? #ff3b30 : i == over and g.how in ["on", "ready"] ? app.accent.fade(0.42) : (floor(i / g.w) + i % g.w) % 2 == 0 ? #7a6cff70 : #7a6cff58, round: q * 0.24)
+                if lost and boom and not g.flag[i] { drawSymbol("bomb.fill", x + q * 0.2, y + q * 0.2, q * 0.6, color: i == g.hit ? #ffffff : .text) }
+                else if g.flag[i] { drawSymbol(lost and not boom ? "x.bold" : "flag.fill", x + q * 0.22, y + q * 0.22, q * 0.56, color: g.how == "won" ? #30d158 : lost and not boom ? .text2 : #ff9f0a) }
+            }
+        }
+    }
+}
+component count_(sign, value, color) { row(gap: 7) { symbol(sign, 17).color(color); text(value, 16).weight(600).digits() }.padding(13, 7).round(8).background(.field) }
+
+window "Mines", width: 620, height: 700, minWidth: 420, minHeight: 440 {
+    front = win.active
+    if game != none {
+        let q = min(floor(min((win.height - 146) / game.h, (win.width - 44) / game.w)), 58)
+        column(gap: 0, align: .fill) {
+            header("") { tools { picker([small: "Small", middle: "Medium", large: "Large"], size) { k in begin(k) }; iconButton("arrow-counter-clockwise", tip: "New Game") { begin(size) } } }
+            row(gap: 10) {
+                gap(); count_("flag.fill", str(game.n - game.flag.tally({ it })), #ff9f0a); count_("timer.fill", clockText(game.time), .accent)
+                segment([step: "Dig", flag: "Flag"], flags ? "flag" : "step") { k in flags = k == "flag" }.width(150); gap()
+            }.padding(16, 4)
+            gap()
+            stack {
+                field_(q).onTap { p in let i = at(p, q); if flags and not game.open[i] { mark(i) } else { step(i) } }.press(1).onAlt { p in mark(at(p, q)) }.onMove { p in let i = at(p, q); if i != over { over = i } }.onHover { in_ in if not in_ { over = -1 } }
+                if game.how in ["won", "lost"] {
+                    column(gap: 8, align: .center) {
+                        symbol(game.how == "won" ? "trophy.fill" : "bomb.fill", 44).color(game.how == "won" ? #ffd60a : #ff453a); text(game.how == "won" ? (record ? "Your best time!" : "The field is clear!") : "That was a mine", 20).weight(600)
+                        small(game.how == "won" ? clockText(game.time) : best.get(game.size, none) == none ? "Try again: nobody saw it." : t("Best: {}", clockText(best[game.size]))); gap(4); button("New Game", style: .main) { begin(size) }.key("enter")
+                    }.padding(26, 20).round(14).glass(.panel).shadow(40, 14).enter(.pop)
+                }
+            }.align(.center).size(game.w * q, game.h * q)
+            gap()
+            small("A press digs, the other button or F sets a flag.").center().padding(0, 14)
+        }.focus().onKey("any") { k in if k == "f" { if over >= 0 { mark(over) } else { flags = not flags } } }
+    }
+}
+menu "Game" { command("New Game", symbol: "plus", keys: "cmd+n") { begin(size) }; line(); for k, z in SIZES { command(z[0], on: size == k) { begin(k) } } }

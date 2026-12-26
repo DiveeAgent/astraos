@@ -1,0 +1,1674 @@
+smile	😀	grinning face felice sorriso happy smile glücklich heureux feliz
+smile	😃	smiling face with open mouth
+smile	😄	smiling face with open mouth and eyes
+smile	😁	grinning face with smiling eyes
+smile	😆	smiling face with open mouth and tightly closed eyes
+smile	😅	smiling face with open mouth and cold sweat sudore
+smile	🤣	rolling on the floor laughing ridere rotolare lol rofl lachen rire
+smile	😂	face with tears of joy ridere risate lol lachen rire reír rir laughing haha
+smile	🙂	slightly smiling face sorriso smile lächeln sourire sonrisa
+smile	🙃	upside down face
+smile	🫠	melting face
+smile	😉	winking face occhiolino wink zwinkern clin guiño
+smile	😊	smiling face with eyes sorriso felice arrossire smile blush lieb
+smile	😇	smiling face with halo angelo angel engel
+smile	🥰	smiling face with eyes and three hearts amore cuori love liebe amour amor
+smile	😍	smiling face with heart shaped eyes innamorato amore love verliebt amoureux enamorado
+smile	🤩	grinning face with star eyes
+smile	😘	face throwing a kiss bacio kuss bisou beso beijo
+smile	😗	kissing face
+smile	☺️	white smiling face
+smile	😚	kissing face with closed eyes
+smile	😙	kissing face with smiling eyes
+smile	🥲	smiling face with tear
+smile	😋	face savouring delicious food
+smile	😛	face with stuck out tongue
+smile	😜	face with stuck out tongue and winking eye
+smile	🤪	grinning face with one large and small eye
+smile	😝	face with stuck out tongue and tightly closed eyes
+smile	🤑	money mouth face
+smile	🤗	hugging face abbraccio hug umarmung câlin abrazo
+smile	🤭	smiling face with eyes and hand covering mouth
+smile	🫢	face with open eyes and hand over mouth
+smile	🫣	face with peeking eye
+smile	🤫	face with finger covering closed lips silenzio shh quiet
+smile	🤔	thinking face pensare pensieroso think denken penser pensar
+smile	🫡	saluting face
+smile	🤐	zipper mouth face
+smile	🤨	face with one eyebrow raised
+smile	😐	neutral face neutro
+smile	😑	expressionless face
+smile	😶	face without mouth
+smile	🫥	dotted line face
+smile	😏	smirking face
+smile	😒	unamused face
+smile	🙄	face with rolling eyes occhi al cielo
+smile	😬	grimacing face
+smile	🤥	lying face
+smile	😌	relieved face
+smile	😔	pensive face
+smile	😪	sleepy face
+smile	🤤	drooling face
+smile	😴	sleeping face dormire sonno sleep schlafen dormir
+smile	😷	face with medical mask mascherina malato
+smile	🤒	face with thermometer malato febbre sick krank malade enfermo
+smile	🤕	face with head bandage
+smile	🤢	nauseated face
+smile	🤮	face with open mouth vomiting vomito
+smile	🤧	sneezing face
+smile	🥵	overheated face
+smile	🥶	freezing face
+smile	🥴	face with uneven eyes and wavy mouth
+smile	😵	dizzy face
+smile	🤯	shocked face with exploding head testa esplosa mind blown
+smile	🤠	face with cowboy hat
+smile	🥳	face with party horn and hat festa compleanno feier fête fiesta
+smile	🥸	disguised face
+smile	😎	smiling face with sunglasses figo occhiali cool
+smile	🤓	nerd face
+smile	🧐	face with monocle
+smile	😕	confused face
+smile	🫤	face with diagonal mouth
+smile	😟	worried face
+smile	🙁	slightly frowning face
+smile	☹️	white frowning face
+smile	😮	face with open mouth
+smile	😯	hushed face
+smile	😲	astonished face
+smile	😳	flushed face
+smile	🥺	face with pleading eyes supplica per favore please bitte
+smile	🥹	face holding back tears
+smile	😦	frowning face with open mouth
+smile	😧	anguished face
+smile	😨	fearful face
+smile	😰	face with open mouth and cold sweat
+smile	😥	disappointed but relieved face
+smile	😢	crying face triste lacrima cry sad traurig
+smile	😭	loudly crying face piangere triste cry weinen pleurer llorar chorar
+smile	😱	face screaming in fear paura urlo scared angst peur miedo medo
+smile	😖	confounded face
+smile	😣	persevering face
+smile	😞	disappointed face
+smile	😓	face with cold sweat
+smile	😩	weary face
+smile	😫	tired face
+smile	🥱	yawning face
+smile	😤	face with look of triumph
+smile	😡	pouting face arrabbiato rabbia angry wütend colère enfadado raiva
+smile	😠	angry face
+smile	🤬	serious face with symbols covering mouth
+smile	😈	smiling face with horns
+smile	👿	imp
+smile	💀	skull teschio morto
+smile	☠️	skull and crossbones
+smile	💩	pile of poo cacca poop
+smile	🤡	clown face
+smile	👹	japanese ogre
+smile	👺	japanese goblin
+smile	👻	ghost fantasma geist fantôme
+smile	👽	extraterrestrial alien
+smile	👾	alien monster
+smile	🤖	robot face
+smile	😺	smiling cat face with open mouth
+smile	😸	grinning cat face with smiling eyes
+smile	😹	cat face with tears of joy
+smile	😻	smiling cat face with heart shaped eyes
+smile	😼	cat face with wry smile
+smile	😽	kissing cat face with closed eyes
+smile	🙀	weary cat face
+smile	😿	crying cat face
+smile	😾	pouting cat face
+smile	🙈	see no evil monkey
+smile	🙉	hear no evil monkey
+smile	🙊	speak no evil monkey
+hand	👋	waving hand sign ciao saluto hello bye hallo salut hola oi wave
+hand	🤚	raised back of hand
+hand	🖐️	raised hand with fingers splayed
+hand	✋	raised hand
+hand	🖖	raised hand with part between middle and ring fingers
+hand	🫱	rightwards hand
+hand	🫲	leftwards hand
+hand	🫳	palm down hand
+hand	🫴	palm up hand
+hand	👌	ok hand sign perfetto
+hand	🤌	pinched fingers ma che vuoi italiano
+hand	🤏	pinching hand
+hand	✌️	victory hand pace vittoria peace
+hand	🤞	hand with index and middle fingers crossed dita incrociate fortuna luck
+hand	🫰	hand with index finger and thumb crossed
+hand	🤟	i love you hand sign
+hand	🤘	sign of the horns
+hand	🤙	call me hand
+hand	👈	white left pointing backhand index
+hand	👉	white right pointing backhand index
+hand	👆	white up pointing backhand index
+hand	👇	white down pointing backhand index
+hand	☝️	white up pointing index
+hand	🫵	index pointing at the viewer
+hand	👍	thumbs up sign ok bene pollice su like yes gut bien bom
+hand	👎	thumbs down sign male pollice giù no dislike
+hand	✊	raised fist
+hand	👊	fisted hand sign
+hand	🤛	left facing fist
+hand	🤜	right facing fist
+hand	👏	clapping hands sign applauso bravo clap
+hand	🙌	person raising both hands in celebration
+hand	🫶	heart hands cuore mani love
+hand	👐	open hands sign
+hand	🤲	palms up together
+hand	🤝	handshake accordo mano deal
+hand	🙏	person with folded hands grazie prego per favore thanks danke merci gracias obrigado pray
+hand	✍️	writing hand
+hand	💅	nail polish
+hand	🤳	selfie
+hand	💪	flexed biceps forza muscolo strong stark
+hand	🦾	mechanical arm
+hand	🦿	mechanical leg
+hand	🦵	leg
+hand	🦶	foot
+hand	👂	ear
+hand	🦻	ear with hearing aid
+hand	👃	nose
+hand	🧠	brain cervello
+hand	🫀	anatomical heart
+hand	🫁	lungs
+hand	🦷	tooth
+hand	🦴	bone
+hand	👀	eyes occhi guarda look
+hand	👁️	eye
+hand	👅	tongue
+hand	👄	mouth
+hand	🫦	biting lip
+hand	👶	baby bambino neonato
+hand	🧒	child
+hand	👦	boy
+hand	👧	girl
+hand	🧑	adult
+hand	👱	person with blond hair
+hand	👨	man uomo mann homme hombre homem
+hand	🧔	bearded person
+hand	👩	woman donna frau femme mujer mulher
+hand	🧓	older adult
+hand	👴	older man
+hand	👵	older woman
+hand	🙍	person frowning
+hand	🙎	person with pouting face
+hand	🙅	face with no good gesture
+hand	🙆	face with ok gesture
+hand	💁	information desk person
+hand	🙋	happy person raising one hand
+hand	🧏	deaf person
+hand	🙇	person bowing deeply
+hand	🤦	face palm facepalm
+hand	🤷	shrug boh non so
+hand	👮	police officer
+hand	🕵️	sleuth or spy
+hand	💂	guardsman
+hand	🥷	ninja
+hand	👷	construction worker
+hand	🫅	person with crown
+hand	🤴	prince
+hand	👸	princess
+hand	👳	man with turban
+hand	👲	man with gua pi mao
+hand	🧕	person with headscarf
+hand	🤵	man in tuxedo
+hand	👰	bride with veil
+hand	🤰	pregnant woman
+hand	🫄	pregnant person
+hand	🤱	breast feeding
+hand	👼	baby angel
+hand	🎅	father christmas
+hand	🤶	mother christmas
+hand	🦸	superhero
+hand	🦹	supervillain
+hand	🧙	mage
+hand	🧚	fairy
+hand	🧛	vampire
+hand	🧜	merperson
+hand	🧝	elf
+hand	🧞	genie
+hand	🧟	zombie
+hand	🧌	troll
+hand	💆	face massage
+hand	💇	haircut
+hand	🚶	pedestrian
+hand	🧍	standing person
+hand	🧎	kneeling person
+hand	🏃	runner
+hand	💃	dancer
+hand	🕺	man dancing
+hand	👯	woman with bunny ears
+hand	🧖	person in steamy room
+hand	🧗	person climbing
+hand	🤺	fencer
+hand	🏇	horse racing
+hand	⛷️	skier
+hand	🏂	snowboarder
+hand	🏌️	golfer
+hand	🏄	surfer
+hand	🚣	rowboat
+hand	🏊	swimmer
+hand	⛹️	person with ball
+hand	🏋️	weight lifter
+hand	🚴	bicyclist
+hand	🚵	mountain bicyclist
+hand	🤸	person doing cartwheel
+hand	🤼	wrestlers
+hand	🤽	water polo
+hand	🤾	handball
+hand	🤹	juggling
+hand	🧘	person in lotus position
+hand	🛀	bath
+hand	🛌	sleeping accommodation
+hand	👭	two women holding hands
+hand	👫	man and woman holding hands
+hand	👬	two men holding hands
+hand	💏	kiss
+hand	💑	couple with heart
+hand	👪	family famiglia familie famille familia
+hand	🗣️	speaking head in silhouette
+hand	👤	bust in silhouette
+hand	👥	busts in silhouette
+hand	🫂	people hugging
+hand	👣	footprints
+paw	🐵	monkey face
+paw	🐒	monkey
+paw	🦍	gorilla
+paw	🦧	orangutan
+paw	🐶	dog face cane hund chien perro cachorro
+paw	🐕	dog
+paw	🦮	guide dog
+paw	🐩	poodle
+paw	🐺	wolf face
+paw	🦊	fox face volpe fuchs renard zorro
+paw	🦝	raccoon
+paw	🐱	cat face gatto katze chat gato
+paw	🐈	cat
+paw	🦁	lion face leone löwe león
+paw	🐯	tiger face
+paw	🐅	tiger
+paw	🐆	leopard
+paw	🐴	horse face cavallo pferd cheval caballo
+paw	🐎	horse
+paw	🦄	unicorn face unicorno
+paw	🦓	zebra face
+paw	🦌	deer
+paw	🦬	bison
+paw	🐮	cow face
+paw	🐂	ox
+paw	🐃	water buffalo
+paw	🐄	cow
+paw	🐷	pig face maiale schwein cochon cerdo
+paw	🐖	pig
+paw	🐗	boar
+paw	🐽	pig nose
+paw	🐏	ram
+paw	🐑	sheep
+paw	🐐	goat
+paw	🐪	dromedary camel
+paw	🐫	bactrian camel
+paw	🦙	llama
+paw	🦒	giraffe face
+paw	🐘	elephant
+paw	🦣	mammoth
+paw	🦏	rhinoceros
+paw	🦛	hippopotamus
+paw	🐭	mouse face topo maus souris ratón
+paw	🐁	mouse
+paw	🐀	rat
+paw	🐹	hamster face
+paw	🐰	rabbit face
+paw	🐇	rabbit
+paw	🐿️	chipmunk
+paw	🦫	beaver
+paw	🦔	hedgehog
+paw	🦇	bat
+paw	🐻	bear face orso bär ours oso urso
+paw	🐨	koala
+paw	🐼	panda face
+paw	🦥	sloth
+paw	🦦	otter
+paw	🦨	skunk
+paw	🦘	kangaroo
+paw	🦡	badger
+paw	🐾	paw prints
+paw	🦃	turkey
+paw	🐔	chicken
+paw	🐓	rooster
+paw	🐣	hatching chick
+paw	🐤	baby chick
+paw	🐥	front facing baby chick
+paw	🐦	bird
+paw	🐧	penguin
+paw	🕊️	dove of peace
+paw	🦅	eagle
+paw	🦆	duck
+paw	🦢	swan
+paw	🦉	owl
+paw	🦤	dodo
+paw	🪶	feather
+paw	🦩	flamingo
+paw	🦚	peacock
+paw	🦜	parrot
+paw	🐸	frog face rana frosch grenouille
+paw	🐊	crocodile
+paw	🐢	turtle tartaruga
+paw	🦎	lizard
+paw	🐍	snake serpente
+paw	🐲	dragon face
+paw	🐉	dragon
+paw	🦕	sauropod
+paw	🦖	t rex
+paw	🐳	spouting whale
+paw	🐋	whale
+paw	🐬	dolphin delfino
+paw	🦭	seal
+paw	🐟	fish pesce fisch poisson pez peixe
+paw	🐠	tropical fish
+paw	🐡	blowfish
+paw	🦈	shark
+paw	🐙	octopus
+paw	🐚	spiral shell
+paw	🪸	coral
+paw	🐌	snail
+paw	🦋	butterfly farfalla schmetterling papillon mariposa
+paw	🐛	bug
+paw	🐜	ant
+paw	🐝	honeybee ape biene abeille abeja
+paw	🪲	beetle
+paw	🐞	lady beetle
+paw	🦗	cricket
+paw	🪳	cockroach
+paw	🕷️	spider
+paw	🕸️	spider web
+paw	🦂	scorpion
+paw	🦟	mosquito
+paw	🪰	fly
+paw	🪱	worm
+paw	🦠	microbe
+paw	💐	bouquet
+paw	🌸	cherry blossom fiore ciliegio blume fleur flor
+paw	💮	white flower
+paw	🪷	lotus
+paw	🏵️	rosette
+paw	🌹	rose rosa fiore
+paw	🥀	wilted flower
+paw	🌺	hibiscus
+paw	🌻	sunflower girasole
+paw	🌼	blossom
+paw	🌷	tulip
+paw	🌱	seedling
+paw	🪴	potted plant
+paw	🌲	evergreen tree albero baum arbre árbol
+paw	🌳	deciduous tree
+paw	🌴	palm tree
+paw	🌵	cactus
+paw	🌾	ear of rice
+paw	🌿	herb
+paw	☘️	shamrock
+paw	🍀	four leaf clover quadrifoglio fortuna luck
+paw	🍁	maple leaf
+paw	🍂	fallen leaf
+paw	🍃	leaf fluttering in wind
+paw	🪹	empty nest
+paw	🪺	nest with eggs
+paw	🍄	mushroom
+paw	🌍	earth globe europe africa mondo terra welt monde mundo
+paw	🌎	earth globe americas
+paw	🌏	earth globe asia australia
+paw	🌑	new moon symbol
+paw	🌒	waxing crescent moon symbol
+paw	🌓	first quarter moon symbol
+paw	🌔	waxing gibbous moon symbol
+paw	🌕	full moon symbol
+paw	🌖	waning gibbous moon symbol
+paw	🌗	last quarter moon symbol
+paw	🌘	waning crescent moon symbol
+paw	🌙	crescent moon luna notte mond lune
+paw	🌚	new moon with face
+paw	🌛	first quarter moon with face
+paw	🌜	last quarter moon with face
+paw	🌡️	thermometer
+paw	☀️	black sun with rays sole sonne soleil sol
+paw	🌝	full moon with face
+paw	🌞	sun with face
+paw	🪐	ringed planet
+paw	⭐	white medium star stella stern étoile estrella estrela
+paw	🌟	glowing star
+paw	🌠	shooting star
+paw	🌌	milky way
+paw	☁️	cloud
+paw	⛅	sun behind cloud
+paw	⛈️	thunder cloud and rain
+paw	🌤️	white sun with small cloud
+paw	🌥️	white sun behind cloud
+paw	🌦️	white sun behind cloud with rain
+paw	🌧️	cloud with rain
+paw	🌨️	cloud with snow
+paw	🌩️	cloud with lightning
+paw	🌪️	cloud with tornado
+paw	🌫️	fog
+paw	🌬️	wind blowing face
+paw	🌀	cyclone
+paw	🌈	rainbow arcobaleno regenbogen
+paw	☂️	umbrella
+paw	☔	umbrella with rain drops pioggia ombrello regen pluie lluvia
+paw	⚡	high voltage sign fulmine blitz
+paw	❄️	snowflake neve freddo schnee neige nieve
+paw	☃️	snowman
+paw	⛄	snowman without snow
+paw	☄️	comet
+paw	🔥	fire fuoco feuer feu fuego fogo hot
+paw	💧	droplet
+paw	🌊	water wave onda mare welle
+food	🍇	grapes
+food	🍈	melon
+food	🍉	watermelon anguria
+food	🍊	tangerine
+food	🍋	lemon limone
+food	🍌	banana
+food	🍍	pineapple
+food	🥭	mango
+food	🍎	red apple mela apfel pomme manzana
+food	🍏	green apple
+food	🍐	pear
+food	🍑	peach
+food	🍒	cherries
+food	🍓	strawberry fragola
+food	🫐	blueberries
+food	🥝	kiwifruit
+food	🍅	tomato pomodoro
+food	🫒	olive
+food	🥥	coconut
+food	🥑	avocado
+food	🍆	aubergine
+food	🥔	potato
+food	🥕	carrot
+food	🌽	ear of maize
+food	🌶️	hot pepper
+food	🫑	bell pepper
+food	🥒	cucumber
+food	🥬	leafy green
+food	🥦	broccoli
+food	🧄	garlic
+food	🧅	onion
+food	🥜	peanuts
+food	🫘	beans
+food	🌰	chestnut
+food	🍞	bread pane brot pain pan
+food	🥐	croissant
+food	🥖	baguette bread
+food	🫓	flatbread
+food	🥨	pretzel
+food	🥯	bagel
+food	🥞	pancakes
+food	🧇	waffle
+food	🧀	cheese wedge formaggio käse fromage queso
+food	🍖	meat on bone
+food	🍗	poultry leg
+food	🥩	cut of meat
+food	🥓	bacon
+food	🍔	hamburger panino burger
+food	🍟	french fries
+food	🍕	slice of pizza
+food	🌭	hot dog
+food	🥪	sandwich
+food	🌮	taco
+food	🌯	burrito
+food	🫔	tamale
+food	🥙	stuffed flatbread
+food	🧆	falafel
+food	🥚	egg
+food	🍳	cooking
+food	🥘	shallow pan of food
+food	🍲	pot of food
+food	🫕	fondue
+food	🥣	bowl with spoon
+food	🥗	green salad
+food	🍿	popcorn
+food	🧈	butter
+food	🧂	salt shaker
+food	🥫	canned food
+food	🍱	bento box
+food	🍘	rice cracker
+food	🍙	rice ball
+food	🍚	cooked rice
+food	🍛	curry and rice
+food	🍜	steaming bowl
+food	🍝	spaghetti pasta
+food	🍠	roasted sweet potato
+food	🍢	oden
+food	🍣	sushi
+food	🍤	fried shrimp
+food	🍥	fish cake with swirl design
+food	🥮	moon cake
+food	🍡	dango
+food	🥟	dumpling
+food	🥠	fortune cookie
+food	🥡	takeout box
+food	🦀	crab
+food	🦞	lobster
+food	🦐	shrimp
+food	🦑	squid
+food	🦪	oyster
+food	🍦	soft ice cream gelato eis glace helado
+food	🍧	shaved ice
+food	🍨	ice cream
+food	🍩	doughnut
+food	🍪	cookie biscotto
+food	🎂	birthday cake torta compleanno geburtstag anniversaire cumpleaños
+food	🍰	shortcake torta dolce kuchen gâteau
+food	🧁	cupcake
+food	🥧	pie
+food	🍫	chocolate bar cioccolato
+food	🍬	candy
+food	🍭	lollipop
+food	🍮	custard
+food	🍯	honey pot
+food	🍼	baby bottle
+food	🥛	glass of milk
+food	☕	hot beverage caffè kaffee café coffee
+food	🫖	teapot
+food	🍵	teacup without handle
+food	🍶	sake bottle and cup
+food	🍾	bottle with popping cork spumante champagne
+food	🍷	wine glass vino wein vin
+food	🍸	cocktail glass
+food	🍹	tropical drink
+food	🍺	beer mug birra bier bière cerveza
+food	🍻	clinking beer mugs
+food	🥂	clinking glasses brindisi cin cheers prost santé
+food	🥃	tumbler glass
+food	🫗	pouring liquid
+food	🥤	cup with straw
+food	🧋	bubble tea
+food	🧃	beverage box
+food	🧉	mate drink
+food	🧊	ice cube
+food	🥢	chopsticks
+food	🍽️	fork and knife with plate
+food	🍴	fork and knife
+food	🥄	spoon
+food	🔪	hocho
+food	🫙	jar
+food	🏺	amphora
+ball	⚽	soccer ball calcio pallone fußball football fútbol futebol
+ball	🏀	basketball and hoop basket pallacanestro
+ball	🏈	american football
+ball	⚾	baseball
+ball	🥎	softball
+ball	🎾	tennis racquet and ball
+ball	🏐	volleyball
+ball	🏉	rugby football
+ball	🥏	flying disc
+ball	🎱	billiards
+ball	🪀	yo
+ball	🏓	table tennis paddle and ball
+ball	🏸	badminton racquet and shuttlecock
+ball	🏒	ice hockey stick and puck
+ball	🏑	field hockey stick and ball
+ball	🥍	lacrosse stick and ball
+ball	🏏	cricket bat and ball
+ball	🪃	boomerang
+ball	🥅	goal net
+ball	⛳	flag in hole
+ball	🪁	kite
+ball	🏹	bow and arrow
+ball	🎣	fishing pole and fish
+ball	🤿	diving mask
+ball	🥊	boxing glove
+ball	🥋	martial arts uniform
+ball	🎽	running shirt with sash
+ball	🛹	skateboard
+ball	🛼	roller skate
+ball	🛷	sled
+ball	⛸️	ice skate
+ball	🥌	curling stone
+ball	🎿	ski and boot
+ball	🎯	direct hit
+ball	🔫	pistol
+ball	🎮	video game gioco videogioco spiel jeu juego
+ball	🕹️	joystick
+ball	🎰	slot machine
+ball	🎲	game die dado gioco
+ball	🧩	jigsaw puzzle piece
+ball	🧸	teddy bear
+ball	🪅	pinata
+ball	🪩	mirror ball
+ball	🪆	nesting dolls
+ball	♠️	black spade suit
+ball	♥️	black heart suit
+ball	♦️	black diamond suit
+ball	♣️	black club suit
+ball	♟️	black chess pawn
+ball	🃏	playing card black joker
+ball	🀄	mahjong tile red dragon
+ball	🎴	flower playing cards
+ball	🎭	performing arts
+ball	🖼️	frame with picture
+ball	🎨	artist palette arte pittura
+ball	🧵	spool of thread
+ball	🪡	sewing needle
+ball	🧶	ball of yarn
+ball	🪢	knot
+ball	🎃	jack o lantern halloween zucca
+ball	🎄	christmas tree natale weihnachten noël navidad natal
+ball	🎆	fireworks
+ball	🎇	firework sparkler
+ball	🧨	firecracker
+ball	✨	sparkles stelline brillare magic glitzer
+ball	🎈	balloon
+ball	🎉	party popper festa auguri congratulazioni
+ball	🎊	confetti ball
+ball	🎋	tanabata tree
+ball	🎍	pine decoration
+ball	🎎	japanese dolls
+ball	🎏	carp streamer
+ball	🎐	wind chime
+ball	🎑	moon viewing ceremony
+ball	🧧	red gift envelope
+ball	🎀	ribbon
+ball	🎁	wrapped present regalo geschenk cadeau presente
+ball	🎗️	reminder ribbon
+ball	🎟️	admission tickets
+ball	🎫	ticket
+ball	🎖️	military medal
+ball	🏆	trophy coppa trofeo vittoria win pokal
+ball	🏅	sports medal
+ball	🥇	first place medal oro primo
+ball	🥈	second place medal
+ball	🥉	third place medal
+ball	🎼	musical score
+ball	🎵	musical note musica nota musik musique
+ball	🎶	multiple musical notes musica note
+ball	🎙️	studio microphone
+ball	🎚️	level slider
+ball	🎛️	control knobs
+ball	🎤	microphone microfono
+ball	🎧	headphone cuffie
+ball	📻	radio
+ball	🎷	saxophone
+ball	🪗	accordion
+ball	🎸	guitar chitarra
+ball	🎹	musical keyboard pianoforte
+ball	🎺	trumpet
+ball	🎻	violin
+ball	🪕	banjo
+ball	🥁	drum with drumsticks
+ball	🪘	long drum
+ball	🎬	clapper board film cinema ciak
+car	🚗	automobile macchina auto voiture coche carro
+car	🚕	taxi
+car	🚙	recreational vehicle
+car	🚌	bus
+car	🚎	trolleybus
+car	🏎️	racing car
+car	🚓	police car
+car	🚑	ambulance
+car	🚒	fire engine
+car	🚐	minibus
+car	🛻	pickup truck
+car	🚚	delivery truck
+car	🚛	articulated lorry
+car	🚜	tractor
+car	🦯	probing cane
+car	🦽	manual wheelchair
+car	🦼	motorized wheelchair
+car	🛴	scooter
+car	🚲	bicycle bici bicicletta fahrrad vélo
+car	🛵	motor scooter
+car	🏍️	racing motorcycle
+car	🛺	auto rickshaw
+car	🚨	police cars revolving light
+car	🚔	oncoming police car
+car	🚍	oncoming bus
+car	🚘	oncoming automobile
+car	🚖	oncoming taxi
+car	🚡	aerial tramway
+car	🚠	mountain cableway
+car	🚟	suspension railway
+car	🚃	railway car
+car	🚋	tram car
+car	🚞	mountain railway
+car	🚝	monorail
+car	🚄	high speed train
+car	🚅	high speed train with bullet nose
+car	🚈	light rail
+car	🚂	steam locomotive
+car	🚆	train treno zug tren
+car	🚇	metro
+car	🚊	tram
+car	🚉	station
+car	✈️	airplane aereo viaggio flugzeug avion avión
+car	🛫	airplane departure
+car	🛬	airplane arriving
+car	🛩️	small airplane
+car	💺	seat
+car	🛰️	satellite
+car	🚀	rocket razzo rakete fusée
+car	🛸	flying saucer
+car	🚁	helicopter
+car	🛶	canoe
+car	⛵	sailboat
+car	🚤	speedboat
+car	🛥️	motor boat
+car	🛳️	passenger ship
+car	⛴️	ferry
+car	🚢	ship nave schiff
+car	⚓	anchor
+car	🛟	ring buoy
+car	🪝	hook
+car	⛽	fuel pump
+car	🚧	construction sign
+car	🚦	vertical traffic light
+car	🚥	horizontal traffic light
+car	🚏	bus stop
+car	🗺️	world map mappa
+car	🗿	moyai
+car	🗽	statue of liberty
+car	🗼	tokyo tower
+car	🏰	european castle
+car	🏯	japanese castle
+car	🏟️	stadium
+car	🎡	ferris wheel
+car	🎢	roller coaster
+car	🎠	carousel horse
+car	🛝	playground slide
+car	⛲	fountain
+car	⛱️	umbrella on ground
+car	🏖️	beach with umbrella spiaggia mare vacanza strand plage playa praia
+car	🏝️	desert island
+car	🏜️	desert
+car	🌋	volcano
+car	⛰️	mountain montagna berg montagne
+car	🏔️	snow capped mountain
+car	🗻	mount fuji
+car	🏕️	camping
+car	⛺	tent
+car	🛖	hut
+car	🏠	house building casa haus maison hogar
+car	🏡	house with garden
+car	🏘️	house buildings
+car	🏚️	derelict house building
+car	🏗️	building construction
+car	🏭	factory
+car	🏢	office building
+car	🏬	department store
+car	🏣	japanese post office
+car	🏤	european post office
+car	🏥	hospital ospedale
+car	🏦	bank
+car	🏨	hotel
+car	🏪	convenience store
+car	🏫	school scuola schule école escuela
+car	🏩	love hotel
+car	💒	wedding
+car	🏛️	classical building
+car	⛪	church
+car	🕌	mosque
+car	🕍	synagogue
+car	🛕	hindu temple
+car	🕋	kaaba
+car	⛩️	shinto shrine
+car	🛤️	railway track
+car	🛣️	motorway
+car	🗾	silhouette of japan
+car	🎑	moon viewing ceremony
+car	🏞️	national park
+car	🌅	sunrise
+car	🌄	sunrise over mountains
+car	🌇	sunset over buildings
+car	🌆	cityscape at dusk
+car	🏙️	cityscape
+car	🌃	night with stars
+car	🌉	bridge at night
+car	🌁	foggy
+bulb	⌚	watch
+bulb	📱	mobile phone telefono cellulare handy téléphone
+bulb	📲	mobile phone with rightwards arrow at left
+bulb	💻	personal computer portatile laptop
+bulb	⌨️	keyboard
+bulb	🖥️	desktop computer
+bulb	🖨️	printer
+bulb	🖱️	three button mouse
+bulb	🖲️	trackball
+bulb	💽	minidisc
+bulb	💾	floppy disk
+bulb	💿	optical disc
+bulb	📀	dvd
+bulb	🧮	abacus
+bulb	🎥	movie camera
+bulb	🎞️	film frames
+bulb	📽️	film projector
+bulb	📺	television
+bulb	📷	camera foto fotocamera kamera
+bulb	📸	camera with flash
+bulb	📹	video camera
+bulb	📼	videocassette
+bulb	🔍	left pointing magnifying glass
+bulb	🔎	right pointing magnifying glass
+bulb	🕯️	candle
+bulb	💡	electric light bulb idea lampadina
+bulb	🔦	electric torch
+bulb	🏮	izakaya lantern
+bulb	🪔	diya lamp
+bulb	📔	notebook with decorative cover
+bulb	📕	closed book
+bulb	📖	open book libro
+bulb	📗	green book
+bulb	📘	blue book
+bulb	📙	orange book
+bulb	📚	books libri studio bücher livres
+bulb	📓	notebook
+bulb	📒	ledger
+bulb	📃	page with curl
+bulb	📜	scroll
+bulb	📄	page facing up
+bulb	📰	newspaper
+bulb	🗞️	rolled up newspaper
+bulb	📑	bookmark tabs
+bulb	🔖	bookmark
+bulb	🏷️	label
+bulb	💰	money bag soldi denaro geld argent dinero
+bulb	🪙	coin
+bulb	💴	banknote with yen sign
+bulb	💵	banknote with dollar sign
+bulb	💶	banknote with euro sign soldi
+bulb	💷	banknote with pound sign
+bulb	💸	money with wings
+bulb	💳	credit card
+bulb	🧾	receipt
+bulb	💹	chart with upwards trend and yen sign
+bulb	✉️	envelope lettera posta mail
+bulb	📧	e mail symbol
+bulb	📨	incoming envelope
+bulb	📩	envelope with downwards arrow above
+bulb	📤	outbox tray
+bulb	📥	inbox tray
+bulb	📦	package pacco
+bulb	📫	closed mailbox with raised flag
+bulb	📪	closed mailbox with lowered flag
+bulb	📬	open mailbox with raised flag
+bulb	📭	open mailbox with lowered flag
+bulb	📮	postbox
+bulb	🗳️	ballot box with
+bulb	✏️	pencil matita scrivere
+bulb	✒️	black nib
+bulb	🖋️	lower left fountain pen
+bulb	🖊️	lower left ballpoint pen
+bulb	🖌️	lower left paintbrush
+bulb	🖍️	lower left crayon
+bulb	📝	memo appunti nota
+bulb	💼	briefcase
+bulb	📁	file folder
+bulb	📂	open file folder
+bulb	🗂️	card index dividers
+bulb	📅	calendar calendario data
+bulb	📆	tear off calendar
+bulb	🗒️	spiral note pad
+bulb	🗓️	spiral calendar pad
+bulb	📇	card index
+bulb	📈	chart with upwards trend
+bulb	📉	chart with downwards trend
+bulb	📊	bar chart
+bulb	📋	clipboard
+bulb	📌	pushpin puntina
+bulb	📍	round pushpin
+bulb	📎	paperclip graffetta
+bulb	🖇️	linked paperclips
+bulb	📏	straight ruler
+bulb	📐	triangular ruler
+bulb	✂️	black scissors forbici tagliare
+bulb	🗃️	card file box
+bulb	🗄️	file cabinet
+bulb	🗑️	wastebasket
+bulb	🔒	lock bloccato lucchetto
+bulb	🔓	open lock
+bulb	🔏	lock with ink pen
+bulb	🔐	closed lock with key
+bulb	🔑	key chiave
+bulb	🗝️	old key
+bulb	🔨	hammer martello
+bulb	🪓	axe
+bulb	⛏️	pick
+bulb	⚒️	hammer and pick
+bulb	🛠️	hammer and wrench
+bulb	🗡️	dagger knife
+bulb	⚔️	crossed swords
+bulb	🛡️	shield
+bulb	🪚	carpentry saw
+bulb	🔧	wrench
+bulb	🪛	screwdriver
+bulb	🔩	nut and bolt
+bulb	⚙️	gear ingranaggio impostazioni
+bulb	🗜️	compression
+bulb	⚖️	scales
+bulb	🔗	link symbol
+bulb	⛓️	chains
+bulb	🧰	toolbox
+bulb	🧲	magnet
+bulb	🪜	ladder
+bulb	⚗️	alembic
+bulb	🧪	test tube
+bulb	🧫	petri dish
+bulb	🧬	dna double helix
+bulb	🔬	microscope
+bulb	🔭	telescope
+bulb	📡	satellite antenna
+bulb	💉	syringe
+bulb	🩸	drop of blood
+bulb	💊	pill medicina pillola
+bulb	🩹	adhesive bandage
+bulb	🩼	crutch
+bulb	🩺	stethoscope
+bulb	🩻	x ray
+bulb	🚪	door
+bulb	🛗	elevator
+bulb	🪞	mirror
+bulb	🪟	window
+bulb	🛏️	bed
+bulb	🛋️	couch and lamp
+bulb	🪑	chair
+bulb	🚽	toilet
+bulb	🪠	plunger
+bulb	🚿	shower
+bulb	🛁	bathtub
+bulb	🪤	mouse trap
+bulb	🪒	razor
+bulb	🧴	lotion bottle
+bulb	🧷	safety pin
+bulb	🧹	broom
+bulb	🧺	basket
+bulb	🧻	roll of paper
+bulb	🪣	bucket
+bulb	🧼	bar of soap
+bulb	🫧	bubbles
+bulb	🪥	toothbrush
+bulb	🧽	sponge
+bulb	🧯	fire extinguisher
+bulb	🛒	shopping trolley
+bulb	🚬	smoking symbol
+bulb	⚰️	coffin
+bulb	🪦	headstone
+bulb	⚱️	funeral urn
+bulb	🧿	nazar amulet
+bulb	🪬	hamsa
+bulb	🪧	placard
+bulb	🪪	identification card
+bulb	👓	eyeglasses
+bulb	🕶️	dark sunglasses
+bulb	🥽	goggles
+bulb	🥼	lab coat
+bulb	🦺	safety vest
+bulb	👔	necktie
+bulb	👕	t shirt
+bulb	👖	jeans
+bulb	🧣	scarf
+bulb	🧤	gloves
+bulb	🧥	coat
+bulb	🧦	socks
+bulb	👗	dress
+bulb	👘	kimono
+bulb	🥻	sari
+bulb	🩱	one piece swimsuit
+bulb	🩲	briefs
+bulb	🩳	shorts
+bulb	👙	bikini
+bulb	👚	womans clothes
+bulb	👛	purse
+bulb	👜	handbag
+bulb	👝	pouch
+bulb	🛍️	shopping bags
+bulb	🎒	school satchel
+bulb	🩴	thong sandal
+bulb	👞	mans shoe
+bulb	👟	athletic shoe
+bulb	🥾	hiking boot
+bulb	🥿	flat shoe
+bulb	👠	high heeled shoe
+bulb	👡	womans sandal
+bulb	🩰	ballet shoes
+bulb	👢	womans boots
+bulb	👑	crown corona re
+bulb	👒	womans hat
+bulb	🎩	top hat
+bulb	🎓	graduation cap
+bulb	🧢	billed cap
+bulb	🪖	military helmet
+bulb	⛑️	helmet with white cross
+bulb	📿	prayer beads
+bulb	💄	lipstick
+bulb	💍	ring anello matrimonio
+bulb	💎	gem stone diamante
+bulb	🔇	speaker with cancellation stroke
+bulb	🔈	speaker
+bulb	🔉	speaker with one sound wave
+bulb	🔊	speaker with three sound waves
+bulb	📢	public address loudspeaker
+bulb	📣	cheering megaphone
+bulb	📯	postal horn
+bulb	🔔	bell campana notifica
+bulb	🔕	bell with cancellation stroke
+bulb	⏰	alarm clock sveglia orologio ora wecker
+bulb	⏱️	stopwatch
+bulb	⏲️	timer clock
+bulb	🕰️	mantelpiece clock
+bulb	⌛	hourglass tempo clessidra
+bulb	⏳	hourglass with flowing sand
+bulb	🔋	battery batteria
+bulb	🪫	low battery
+bulb	🔌	electric plug
+heart	❤️	heavy black heart cuore amore love herz liebe cœur amour corazón amor coração
+heart	🧡	orange heart
+heart	💛	yellow heart
+heart	💚	green heart
+heart	💙	blue heart
+heart	💜	purple heart
+heart	🖤	black heart
+heart	🤍	white heart
+heart	🤎	brown heart
+heart	💔	broken heart cuore spezzato
+heart	❣️	heavy heart exclamation mark ornament
+heart	💕	two hearts
+heart	💞	revolving hearts
+heart	💓	beating heart
+heart	💗	growing heart
+heart	💖	sparkling heart
+heart	💘	heart with arrow
+heart	💝	heart with ribbon
+heart	💟	heart decoration
+heart	💋	kiss mark
+heart	💌	love letter
+heart	💯	hundred points symbol cento perfetto
+heart	💢	anger symbol
+heart	💥	collision symbol esplosione boom
+heart	💫	dizzy symbol
+heart	💦	splashing sweat symbol
+heart	💨	dash symbol
+heart	🕳️	hole
+heart	💬	speech balloon
+heart	🗨️	left speech bubble
+heart	🗯️	right anger bubble
+heart	💭	thought balloon
+heart	💤	sleeping symbol sonno
+heart	☮️	peace symbol
+heart	✝️	latin cross
+heart	☪️	star and crescent
+heart	🕉️	om symbol
+heart	☸️	wheel of dharma
+heart	✡️	star of david
+heart	🔯	six pointed star with middle dot
+heart	🕎	menorah with nine branches
+heart	☯️	yin yang
+heart	☦️	orthodox cross
+heart	🛐	place of worship
+heart	⛎	ophiuchus
+heart	♈	aries
+heart	♉	taurus
+heart	♊	gemini
+heart	♋	cancer
+heart	♌	leo
+heart	♍	virgo
+heart	♎	libra
+heart	♏	scorpius
+heart	♐	sagittarius
+heart	♑	capricorn
+heart	♒	aquarius
+heart	♓	pisces
+heart	🆔	squared id
+heart	⚛️	atom symbol
+heart	☢️	radioactive sign
+heart	☣️	biohazard sign
+heart	📴	mobile phone off
+heart	📳	vibration mode
+heart	🈶	squared cjk unified ideograph 6709
+heart	🈚	squared cjk unified ideograph 7121
+heart	🈸	squared cjk unified ideograph 7533
+heart	🈺	squared cjk unified ideograph 55b6
+heart	🈷️	squared cjk unified ideograph 6708
+heart	✴️	eight pointed black star
+heart	🆚	squared vs
+heart	🉐	circled ideograph advantage
+heart	㊙️	circled ideograph secret
+heart	㊗️	circled ideograph congratulation
+heart	🈴	squared cjk unified ideograph 5408
+heart	🈵	squared cjk unified ideograph 6e80
+heart	🈹	squared cjk unified ideograph 5272
+heart	🈲	squared cjk unified ideograph 7981
+heart	🅰️	negative squared latin capital letter a
+heart	🅱️	negative squared latin capital letter b
+heart	🆎	negative squared ab
+heart	🆑	squared cl
+heart	🅾️	negative squared latin capital letter o
+heart	🆘	squared sos
+heart	❌	cross mark no errore sbagliato falsch
+heart	⭕	heavy large circle
+heart	🛑	octagonal sign
+heart	⛔	no entry divieto
+heart	📛	name badge
+heart	🚫	no entry sign
+heart	♨️	hot springs
+heart	🚷	no pedestrians
+heart	🚯	do not litter symbol
+heart	🚳	no bicycles
+heart	🚱	non potable water symbol
+heart	🔞	no one under eighteen symbol
+heart	📵	no mobile phones
+heart	🚭	no smoking symbol
+heart	❗	heavy exclamation mark symbol importante
+heart	❕	white exclamation mark ornament
+heart	❓	black question mark ornament domanda
+heart	❔	white question mark ornament
+heart	‼️	double exclamation mark
+heart	⁉️	exclamation question mark
+heart	🔅	low brightness symbol
+heart	🔆	high brightness symbol
+heart	〽️	part alternation mark
+heart	⚠️	warning sign attenzione pericolo achtung
+heart	🚸	children crossing
+heart	🔱	trident emblem
+heart	⚜️	fleur de lis
+heart	🔰	japanese symbol for beginner
+heart	♻️	black universal recycling symbol riciclo
+heart	✅	white heavy check mark fatto ok spunta done
+heart	🈯	squared cjk unified ideograph 6307
+heart	💹	chart with upwards trend and yen sign
+heart	❇️	sparkle
+heart	✳️	eight spoked asterisk
+heart	❎	negative squared cross mark
+heart	🌐	globe with meridians
+heart	💠	diamond shape with a dot inside
+heart	Ⓜ️	circled latin capital letter m
+heart	🏧	automated teller machine
+heart	🚾	water closet
+heart	♿	wheelchair symbol
+heart	🅿️	negative squared latin capital letter p
+heart	🛂	passport control
+heart	🛃	customs
+heart	🛄	baggage claim
+heart	🛅	left luggage
+heart	🚹	mens symbol
+heart	🚺	womens symbol
+heart	🚼	baby symbol
+heart	🚻	restroom
+heart	🚮	put litter in its place symbol
+heart	🎦	cinema
+heart	📶	antenna with bars
+heart	🈁	squared katakana koko
+heart	🔣	input symbol for symbols
+heart	ℹ️	information source
+heart	🔤	input symbol for latin letters
+heart	🔡	input symbol for latin small letters
+heart	🔠	input symbol for latin capital letters
+heart	🆖	squared ng
+heart	🆗	squared ok
+heart	🆙	squared up with exclamation mark
+heart	🆒	squared cool
+heart	🆕	squared new
+heart	🆓	squared free
+heart	0️⃣	digit zero
+heart	1️⃣	digit one
+heart	2️⃣	digit two
+heart	3️⃣	digit three
+heart	4️⃣	digit four
+heart	5️⃣	digit five
+heart	6️⃣	digit six
+heart	7️⃣	digit seven
+heart	8️⃣	digit eight
+heart	9️⃣	digit nine
+heart	🔟	keycap ten
+heart	🔢	input symbol for numbers
+heart	#️⃣	number sign
+heart	*️⃣	asterisk
+heart	⏏️	eject symbol
+heart	▶️	black right pointing triangle
+heart	⏸️	double vertical bar
+heart	⏯️	black right pointing triangle with double vertical bar
+heart	⏹️	black square for stop
+heart	⏺️	black circle for record
+heart	⏭️	black right pointing double triangle with vertical bar
+heart	⏮️	black left pointing double triangle with vertical bar
+heart	⏩	black right pointing double triangle
+heart	⏪	black left pointing double triangle
+heart	⏫	black up pointing double triangle
+heart	⏬	black down pointing double triangle
+heart	◀️	black left pointing triangle
+heart	🔼	up pointing small red triangle
+heart	🔽	down pointing small red triangle
+heart	➡️	black rightwards arrow freccia destra
+heart	⬅️	leftwards black arrow freccia sinistra
+heart	⬆️	upwards black arrow freccia su
+heart	⬇️	downwards black arrow freccia giù
+heart	↗️	north east arrow
+heart	↘️	south east arrow
+heart	↙️	south west arrow
+heart	↖️	north west arrow
+heart	↕️	up down arrow
+heart	↔️	left right arrow
+heart	↪️	rightwards arrow with hook
+heart	↩️	leftwards arrow with hook
+heart	⤴️	arrow pointing rightwards then curving upwards
+heart	⤵️	arrow pointing rightwards then curving downwards
+heart	🔀	twisted rightwards arrows
+heart	🔁	clockwise rightwards and leftwards open circle arrows
+heart	🔂	clockwise rightwards and leftwards open circle arrows with circled one overlay
+heart	🔄	anticlockwise downwards and upwards open circle arrows
+heart	🔃	clockwise downwards and upwards open circle arrows
+heart	➕	heavy plus sign
+heart	➖	heavy minus sign
+heart	➗	heavy division sign
+heart	✖️	heavy multiplication x
+heart	🟰	heavy equals sign
+heart	♾️	permanent paper sign
+heart	💲	heavy dollar sign
+heart	💱	currency exchange
+heart	™️	trade mark sign
+heart	©️	copyright sign
+heart	®️	registered sign
+heart	🔚	end with leftwards arrow above
+heart	🔙	back with leftwards arrow above
+heart	🔛	on with exclamation mark left right arrow above
+heart	🔝	top with upwards arrow above
+heart	🔜	soon with rightwards arrow above
+heart	✔️	heavy check mark
+heart	☑️	ballot box with check
+heart	🔘	radio button
+heart	🔴	large red circle rosso
+heart	🟠	large orange circle
+heart	🟡	large yellow circle giallo
+heart	🟢	large green circle verde
+heart	🔵	large blue circle blu
+heart	🟣	large purple circle
+heart	⚫	medium black circle nero
+heart	⚪	medium white circle bianco
+heart	🟤	large brown circle
+heart	🔺	up pointing red triangle
+heart	🔻	down pointing red triangle
+heart	🔸	small orange diamond
+heart	🔹	small blue diamond
+heart	🔶	large orange diamond
+heart	🔷	large blue diamond
+heart	🔳	white square button
+heart	🔲	black square button
+heart	▪️	black small square
+heart	▫️	white small square
+heart	◾	black medium small square
+heart	◽	white medium small square
+heart	◼️	black medium square
+heart	◻️	white medium square
+heart	🟥	large red square
+heart	🟧	large orange square
+heart	🟨	large yellow square
+heart	🟩	large green square
+heart	🟦	large blue square
+heart	🟪	large purple square
+heart	⬛	black large square
+heart	⬜	white large square
+heart	🟫	large brown square
+sign	→	rightwards arrow
+sign	←	leftwards arrow
+sign	↑	upwards arrow
+sign	↓	downwards arrow
+sign	↔	left right arrow
+sign	↕	up down arrow
+sign	⇒	rightwards double arrow
+sign	⇐	leftwards double arrow
+sign	⇔	left right double arrow
+sign	↗	north east arrow
+sign	↘	south east arrow
+sign	↙	south west arrow
+sign	↖	north west arrow
+sign	↩	leftwards arrow with hook
+sign	↪	rightwards arrow with hook
+sign	⌘	place of interest sign
+sign	⌥	option key
+sign	⇧	upwards white arrow
+sign	⌃	up arrowhead
+sign	⏎	return symbol
+sign	⌫	erase to the left
+sign	⎋	broken circle with northwest arrow
+sign	⇥	rightwards arrow to bar
+sign	•	bullet
+sign	·	middle dot
+sign	…	horizontal ellipsis
+sign	–	en dash
+sign	—	em dash
+sign	‑	non breaking hyphen
+sign	«	left pointing double angle quotation mark
+sign	»	right pointing double angle quotation mark
+sign	„	double low 9 quotation mark
+sign	“	left double quotation mark
+sign	”	right double quotation mark
+sign	‚	single low 9 quotation mark
+sign	‘	left single quotation mark
+sign	’	right single quotation mark
+sign	‹	single left pointing angle quotation mark
+sign	›	single right pointing angle quotation mark
+sign	¡	inverted exclamation mark
+sign	¿	inverted question mark
+sign	§	section sign
+sign	¶	pilcrow sign
+sign	†	dagger
+sign	‡	double dagger
+sign	©	copyright sign
+sign	®	registered sign
+sign	™	trade mark sign
+sign	°	degree sign
+sign	′	prime
+sign	″	double prime
+sign	№	numero sign
+sign	ª	feminine ordinal indicator
+sign	º	masculine ordinal indicator
+sign	¹	superscript one
+sign	²	superscript two
+sign	³	superscript three
+sign	⁴	superscript four
+sign	⁵	superscript five
+sign	⁶	superscript six
+sign	⁷	superscript seven
+sign	⁸	superscript eight
+sign	⁹	superscript nine
+sign	⁰	superscript zero
+sign	₀	subscript zero
+sign	₁	subscript one
+sign	₂	subscript two
+sign	₃	subscript three
+sign	½	vulgar fraction one half
+sign	⅓	vulgar fraction one third
+sign	⅔	vulgar fraction two thirds
+sign	¼	vulgar fraction one quarter
+sign	¾	vulgar fraction three quarters
+sign	⅛	vulgar fraction one eighth
+sign	±	plus minus sign
+sign	×	multiplication sign
+sign	÷	division sign
+sign	≠	not equal to
+sign	≈	almost equal to
+sign	≤	less than or equal to
+sign	≥	greater than or equal to
+sign	∞	infinity
+sign	√	square root
+sign	∑	n ary summation
+sign	∏	n ary product
+sign	∫	integral
+sign	∂	partial differential
+sign	∆	increment
+sign	π	greek small letter pi
+sign	Ω	greek capital letter omega
+sign	µ	micro sign
+sign	∅	empty set
+sign	∈	element of
+sign	∉	not an element of
+sign	⊂	subset of
+sign	⊃	superset of
+sign	∪	union
+sign	∩	intersection
+sign	∧	logical and
+sign	∨	logical or
+sign	¬	not sign
+sign	∀	for all
+sign	∃	there exists
+sign	€	euro sign
+sign	£	pound sign
+sign	¥	yen sign
+sign	¢	cent sign
+sign	₹	indian rupee sign
+sign	₽	ruble sign
+sign	₿	bitcoin sign
+sign	ƒ	latin small letter f with hook
+sign	¤	currency sign
+sign	α	greek small letter alpha
+sign	β	greek small letter beta
+sign	γ	greek small letter gamma
+sign	δ	greek small letter delta
+sign	ε	greek small letter epsilon
+sign	ζ	greek small letter zeta
+sign	η	greek small letter eta
+sign	θ	greek small letter theta
+sign	ι	greek small letter iota
+sign	κ	greek small letter kappa
+sign	λ	greek small letter lamda
+sign	μ	greek small letter mu
+sign	ν	greek small letter nu
+sign	ξ	greek small letter xi
+sign	ο	greek small letter omicron
+sign	ρ	greek small letter rho
+sign	σ	greek small letter sigma
+sign	τ	greek small letter tau
+sign	υ	greek small letter upsilon
+sign	φ	greek small letter phi
+sign	χ	greek small letter chi
+sign	ψ	greek small letter psi
+sign	ω	greek small letter omega
+sign	Γ	greek capital letter gamma
+sign	Δ	greek capital letter delta
+sign	Θ	greek capital letter theta
+sign	Λ	greek capital letter lamda
+sign	Ξ	greek capital letter xi
+sign	Π	greek capital letter pi
+sign	Σ	greek capital letter sigma
+sign	Φ	greek capital letter phi
+sign	Ψ	greek capital letter psi
+sign	✓	check mark
+sign	✗	ballot x
+sign	★	black star
+sign	☆	white star
+sign	♥	black heart suit
+sign	♡	white heart suit
+sign	♪	eighth note
+sign	♫	beamed eighth notes
+sign	☀	black sun with rays
+sign	☁	cloud
+sign	☂	umbrella
+sign	☎	black telephone
+sign	✉	envelope
+sign	✂	black scissors
+sign	✎	lower right pencil
+sign	■	black square
+sign	□	white square
+sign	▲	black up pointing triangle
+sign	△	white up pointing triangle
+sign	▼	black down pointing triangle
+sign	▽	white down pointing triangle
+sign	●	black circle
+sign	○	white circle
+sign	◆	black diamond
+sign	◇	white diamond
+flag	🇮🇹	flag bandiera italy
+flag	🇪🇺	flag bandiera european union
+flag	🇺🇸	flag bandiera united states
+flag	🇬🇧	flag bandiera united kingdom britain england
+flag	🇫🇷	flag bandiera france
+flag	🇩🇪	flag bandiera germany
+flag	🇪🇸	flag bandiera spain
+flag	🇵🇹	flag bandiera portugal
+flag	🇨🇭	flag bandiera switzerland
+flag	🇦🇹	flag bandiera austria
+flag	🇧🇪	flag bandiera belgium
+flag	🇳🇱	flag bandiera netherlands
+flag	🇱🇺	flag bandiera luxembourg
+flag	🇮🇪	flag bandiera ireland
+flag	🇩🇰	flag bandiera denmark
+flag	🇸🇪	flag bandiera sweden
+flag	🇳🇴	flag bandiera norway
+flag	🇫🇮	flag bandiera finland
+flag	🇮🇸	flag bandiera iceland
+flag	🇵🇱	flag bandiera poland
+flag	🇨🇿	flag bandiera czech republic
+flag	🇸🇰	flag bandiera slovakia
+flag	🇭🇺	flag bandiera hungary
+flag	🇸🇮	flag bandiera slovenia
+flag	🇭🇷	flag bandiera croatia
+flag	🇧🇦	flag bandiera bosnia & herzegovina
+flag	🇷🇸	flag bandiera serbia
+flag	🇲🇪	flag bandiera montenegro
+flag	🇲🇰	flag bandiera north macedonia
+flag	🇦🇱	flag bandiera albania
+flag	🇽🇰	flag bandiera kosovo
+flag	🇬🇷	flag bandiera greece
+flag	🇨🇾	flag bandiera cyprus
+flag	🇲🇹	flag bandiera malta
+flag	🇷🇴	flag bandiera romania
+flag	🇧🇬	flag bandiera bulgaria
+flag	🇲🇩	flag bandiera moldova
+flag	🇺🇦	flag bandiera ukraine
+flag	🇧🇾	flag bandiera belarus
+flag	🇷🇺	flag bandiera russia
+flag	🇱🇹	flag bandiera lithuania
+flag	🇱🇻	flag bandiera latvia
+flag	🇪🇪	flag bandiera estonia
+flag	🇹🇷	flag bandiera turkey
+flag	🇬🇪	flag bandiera georgia
+flag	🇦🇲	flag bandiera armenia
+flag	🇦🇿	flag bandiera azerbaijan
+flag	🇰🇿	flag bandiera kazakhstan
+flag	🇺🇿	flag bandiera uzbekistan
+flag	🇰🇬	flag bandiera kyrgyzstan
+flag	🇹🇯	flag bandiera tajikistan
+flag	🇹🇲	flag bandiera turkmenistan
+flag	🇲🇳	flag bandiera mongolia
+flag	🇨🇳	flag bandiera china
+flag	🇯🇵	flag bandiera japan
+flag	🇰🇷	flag bandiera korea (south)
+flag	🇰🇵	flag bandiera korea (north)
+flag	🇹🇼	flag bandiera taiwan
+flag	🇭🇰	flag bandiera hong kong
+flag	🇲🇴	flag bandiera macau
+flag	🇻🇳	flag bandiera vietnam
+flag	🇱🇦	flag bandiera laos
+flag	🇰🇭	flag bandiera cambodia
+flag	🇹🇭	flag bandiera thailand
+flag	🇲🇲	flag bandiera myanmar (burma)
+flag	🇲🇾	flag bandiera malaysia
+flag	🇸🇬	flag bandiera singapore
+flag	🇮🇩	flag bandiera indonesia
+flag	🇵🇭	flag bandiera philippines
+flag	🇧🇳	flag bandiera brunei
+flag	🇹🇱	flag bandiera east timor
+flag	🇮🇳	flag bandiera india
+flag	🇵🇰	flag bandiera pakistan
+flag	🇧🇩	flag bandiera bangladesh
+flag	🇱🇰	flag bandiera sri lanka
+flag	🇳🇵	flag bandiera nepal
+flag	🇧🇹	flag bandiera bhutan
+flag	🇲🇻	flag bandiera maldives
+flag	🇦🇫	flag bandiera afghanistan
+flag	🇮🇷	flag bandiera iran
+flag	🇮🇶	flag bandiera iraq
+flag	🇸🇾	flag bandiera syria
+flag	🇱🇧	flag bandiera lebanon
+flag	🇮🇱	flag bandiera israel
+flag	🇵🇸	flag bandiera palestine
+flag	🇯🇴	flag bandiera jordan
+flag	🇸🇦	flag bandiera saudi arabia
+flag	🇾🇪	flag bandiera yemen
+flag	🇴🇲	flag bandiera oman
+flag	🇦🇪	flag bandiera united arab emirates
+flag	🇶🇦	flag bandiera qatar
+flag	🇧🇭	flag bandiera bahrain
+flag	🇰🇼	flag bandiera kuwait
+flag	🇪🇬	flag bandiera egypt
+flag	🇱🇾	flag bandiera libya
+flag	🇹🇳	flag bandiera tunisia
+flag	🇩🇿	flag bandiera algeria
+flag	🇲🇦	flag bandiera morocco
+flag	🇲🇷	flag bandiera mauritania
+flag	🇲🇱	flag bandiera mali
+flag	🇳🇪	flag bandiera niger
+flag	🇹🇩	flag bandiera chad
+flag	🇸🇩	flag bandiera sudan
+flag	🇸🇸	flag bandiera south sudan
+flag	🇪🇷	flag bandiera eritrea
+flag	🇪🇹	flag bandiera ethiopia
+flag	🇩🇯	flag bandiera djibouti
+flag	🇸🇴	flag bandiera somalia
+flag	🇰🇪	flag bandiera kenya
+flag	🇺🇬	flag bandiera uganda
+flag	🇷🇼	flag bandiera rwanda
+flag	🇧🇮	flag bandiera burundi
+flag	🇹🇿	flag bandiera tanzania
+flag	🇲🇼	flag bandiera malawi
+flag	🇿🇲	flag bandiera zambia
+flag	🇿🇼	flag bandiera zimbabwe
+flag	🇲🇿	flag bandiera mozambique
+flag	🇲🇬	flag bandiera madagascar
+flag	🇲🇺	flag bandiera mauritius
+flag	🇸🇨	flag bandiera seychelles
+flag	🇰🇲	flag bandiera comoros
+flag	🇿🇦	flag bandiera south africa
+flag	🇳🇦	flag bandiera namibia
+flag	🇧🇼	flag bandiera botswana
+flag	🇱🇸	flag bandiera lesotho
+flag	🇸🇿	flag bandiera eswatini (swaziland)
+flag	🇦🇴	flag bandiera angola
+flag	🇨🇩	flag bandiera congo (dem. rep.)
+flag	🇨🇬	flag bandiera congo (rep.)
+flag	🇬🇦	flag bandiera gabon
+flag	🇬🇶	flag bandiera equatorial guinea
+flag	🇨🇲	flag bandiera cameroon
+flag	🇨🇫	flag bandiera central african rep.
+flag	🇳🇬	flag bandiera nigeria
+flag	🇧🇯	flag bandiera benin
+flag	🇹🇬	flag bandiera togo
+flag	🇬🇭	flag bandiera ghana
+flag	🇨🇮	flag bandiera côte d’ivoire
+flag	🇧🇫	flag bandiera burkina faso
+flag	🇱🇷	flag bandiera liberia
+flag	🇸🇱	flag bandiera sierra leone
+flag	🇬🇳	flag bandiera guinea
+flag	🇬🇼	flag bandiera guinea-bissau
+flag	🇬🇲	flag bandiera gambia
+flag	🇸🇳	flag bandiera senegal
+flag	🇨🇻	flag bandiera cape verde
+flag	🇸🇹	flag bandiera sao tome & principe
+flag	🇨🇦	flag bandiera canada
+flag	🇲🇽	flag bandiera mexico
+flag	🇬🇹	flag bandiera guatemala
+flag	🇧🇿	flag bandiera belize
+flag	🇸🇻	flag bandiera el salvador
+flag	🇭🇳	flag bandiera honduras
+flag	🇳🇮	flag bandiera nicaragua
+flag	🇨🇷	flag bandiera costa rica
+flag	🇵🇦	flag bandiera panama
+flag	🇨🇺	flag bandiera cuba
+flag	🇯🇲	flag bandiera jamaica
+flag	🇭🇹	flag bandiera haiti
+flag	🇩🇴	flag bandiera dominican republic
+flag	🇵🇷	flag bandiera puerto rico
+flag	🇧🇸	flag bandiera bahamas
+flag	🇧🇧	flag bandiera barbados
+flag	🇹🇹	flag bandiera trinidad & tobago
+flag	🇨🇴	flag bandiera colombia
+flag	🇻🇪	flag bandiera venezuela
+flag	🇬🇾	flag bandiera guyana
+flag	🇸🇷	flag bandiera suriname
+flag	🇪🇨	flag bandiera ecuador
+flag	🇵🇪	flag bandiera peru
+flag	🇧🇴	flag bandiera bolivia
+flag	🇧🇷	flag bandiera brazil
+flag	🇵🇾	flag bandiera paraguay
+flag	🇺🇾	flag bandiera uruguay
+flag	🇦🇷	flag bandiera argentina
+flag	🇨🇱	flag bandiera chile
+flag	🇦🇺	flag bandiera australia
+flag	🇳🇿	flag bandiera new zealand
+flag	🇫🇯	flag bandiera fiji
+flag	🇵🇬	flag bandiera papua new guinea
+flag	🇸🇧	flag bandiera solomon islands
+flag	🇻🇺	flag bandiera vanuatu
+flag	🇼🇸	flag bandiera samoa (western)
+flag	🇹🇴	flag bandiera tonga
+flag	🇹🇻	flag bandiera tuvalu
+flag	🇰🇮	flag bandiera kiribati
+flag	🇳🇷	flag bandiera nauru
+flag	🇵🇼	flag bandiera palau
+flag	🇫🇲	flag bandiera micronesia
+flag	🇲🇭	flag bandiera marshall islands
+flag	🇻🇦	flag bandiera vatican city
+flag	🇸🇲	flag bandiera san marino
+flag	🇲🇨	flag bandiera monaco
+flag	🇦🇩	flag bandiera andorra
+flag	🇱🇮	flag bandiera liechtenstein
+flag	🇬🇮	flag bandiera gibraltar
+flag	🇺🇳	flag bandiera united nations

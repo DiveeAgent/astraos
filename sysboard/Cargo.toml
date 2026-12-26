@@ -1,0 +1,23 @@
+[package]
+name = "sysboard"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The desktop of astraOS"
+
+[dependencies]
+home = { path = "../crates/home" }
+bus = { path = "../crates/bus" }
+gfx = { path = "../crates/gfx" }
+sysanim = { path = "../crates/sysanim" }
+ui = { path = "../crates/ui" }
+tongue = { path = "../crates/tongue" }
+wire = { path = "../crates/wire" }
+apkg = { path = "../crates/apkg" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+libc = "0.2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+x11rb = { version = "0.13", default-features = false, features = ["composite", "xfixes", "render"] }

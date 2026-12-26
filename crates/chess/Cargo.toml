@@ -1,0 +1,9 @@
+[package]
+name = "chess"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The rules of chess, and someone to play against."
+
+[dependencies]

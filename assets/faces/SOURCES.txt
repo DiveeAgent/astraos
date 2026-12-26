@@ -1,0 +1,14 @@
+Pictures one can choose for one's account. The photographs were given to the
+public domain (CC0 or Public Domain Mark) and found through Openverse; the
+others are drawn by crates/gfx/examples/faces.rs with Noto Color Emoji (OFL).
+
+tulip.jpg — Stratford Ontario ~ Canada ~ Rose Tulip ~ Botanical Garden — Onasill - Bill Badzo - 149 Million Views - Thank Y — pdm — https://www.flickr.com/photos/7156765@N05/51688179505
+daisy.jpg — Light of the Sunflower — Don Komarechka — cc0 — https://www.flickr.com/photos/35693660@N03/52308063140
+sunflower.jpg — Sunflowers at the Packer Farm Place, Hood River, Oregon — Bonnie Moreland (free images) — pdm — https://www.flickr.com/photos/66741228@N05/52300615479
+rose.jpg — Pink Rose — Mustang Joe — cc0 — https://www.flickr.com/photos/63234672@N04/54027095207
+lotus.jpg — Lotus Flower Wisley Gardens — JOHN K THORNE — cc0 — https://www.flickr.com/photos/89918055@N05/50173547163
+mountain.jpg — Buck Mountain Sunset — GrandTetonNPS — pdm — https://www.flickr.com/photos/144302732@N07/52113364895
+beach.jpg — Tropical beach sunset palm trees — None — cc0 — https://www.rawpixel.com/image/3305042/free-photo-image-palm-tree-sea-summer
+forest.jpg — Forest path — Ranta Janne — cc0 — https://www.flickr.com/photos/167351774@N07/51415863680
+aurora.jpg — Aurora borealis on skidoo safari — davenport.lynne — pdm — https://www.flickr.com/photos/134906059@N03/25943262931
+balloon.jpg — Inflating hot air balloons at sunrise, central Oregon. — Bonnie Moreland (free images) — pdm — https://www.flickr.com/photos/66741228@N05/51489651141

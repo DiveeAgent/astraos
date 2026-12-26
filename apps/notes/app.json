@@ -1,0 +1,5 @@
+{
+  "id": "notes", "name": "Notes", "names": { "it": "Note", "es": "Notas", "fr": "Notes", "de": "Notizen", "pt": "Notas" },
+  "version": "27.0", "author": "astraOS", "about": "Write and organise notes.", "icon": "notes", "category": "work",
+  "words": ["write", "memo", "idea", "scrivere", "appunti", "text"], "allow": []
+}

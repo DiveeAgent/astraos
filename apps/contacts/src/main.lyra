@@ -1,0 +1,64 @@
+app "Contacts"
+
+state all = []; state chosen = ""; state find = ""; state form = none; state group_ = "all"
+let COLORS = [#b0606c, #b58749, #5c9172, #577fb8, #84689f, #57919b, #a96f5b, #7c7f8d]
+let PLACE = "~/.local/share/astra/contacts.json"
+let PHONES = ["mobile", "home", "work"]; let MAILS = ["home", "work"]
+
+on start { load() }
+on active { load() }
+on news(what) { if what == "contacts" { load() } }
+on open(l) { for f in l { if f.ext.lower() == "vcf" { bring(f) } else if f == "new" { create() } } }
+// (cards from elsewhere may lack a line or two)
+func load() { try { all = files.read(PLACE).json().map({ c in let b = blank_(); for k, v in c { if v != none { b[k] = v } }; b }) } catch e { } }
+func save_() { files.write(PLACE, all.json()) }
+func full(c) { let n = (c.first + " " + c.last).trim(); return n != "" ? n : c.company != "" ? c.company : c.phones.count > 0 ? c.phones[0].v : c.mails.count > 0 ? c.mails[0].v : t("No name") }
+func key_(c) { return (c.last != "" ? c.last + " " + c.first : full(c)).lower() }
+func shown() { let q = find.trim(); return all.filter({ c in (group_ == "all" or c.star) and (q.empty or full(c).like(q) or c.company.like(q) or c.phones.some({ it.v.replace(" ", "").has(q.replace(" ", "")) }) or c.mails.some({ it.v.like(q) })) }).sortBy({ key_(it) }) }
+func blank_() { return [id: uuid(), first: "", last: "", company: "", phones: [], mails: [], birth: "", address: "", site: "", note: "", star: false, face: "", time: now()] }
+func create() { form = blank_(); form.phones.add([k: "mobile", v: ""]); form.mails.add([k: "home", v: ""]); form.fresh = true }
+func edit(c) { form = c.json().json(); if form.phones.empty { form.phones.add([k: "mobile", v: ""]) }; if form.mails.empty { form.mails.add([k: "home", v: ""]) }; form.fresh = false }
+func done() { let f = form; f.phones = f.phones.filter({ not it.v.trim().empty }); f.mails = f.mails.filter({ not it.v.trim().empty }); f.time = now(); f.remove("fresh"); let i = all.findIndex { it.id == f.id }; if i == none { all.add(f) } else { all[i] = f }; chosen = f.id; form = none; save_() }
+func away(c) { if confirm(t("Delete “{}”?", full(c)), "It will be removed from your contacts.", yes: "Delete", red: true) { all.remove(c); if chosen == c.id { chosen = "" }; save_() } }
+/// Cards as every phone and every computer writes them.
+func unfold(s) { return s.replace("\r", "").replace("\n ", "").replace("\n\t", "") }
+func plain_(s) { return s.replace("\\n", "\n").replace("\\,", ",").replace("\\;", ";").replace("\\\\", "\\") }
+func bring(f) {
+    let c = none; var n = 0
+    for l in unfold(files.read(f)).split("\n") { let i = l.index(":"); if i == none { continue }; let head = l.slice(0, i).upper(); let v = l.slice(i + 1).trim(); let k = head.split(";")[0].split(".").last; if head.has("QUOTED-PRINTABLE") { v = quoted(v) }; let kind_ = head.has("WORK") ? "work" : head.has("CELL") or head.has("MOBILE") ? "mobile" : "home"
+        if k == "BEGIN" and v.upper() == "VCARD" { c = blank_() } else if c == none { continue }
+        else if k == "END" { if full(c) != t("No name") { let same = all.find({ x in full(x) == full(c) and (x.phones.some({ p in c.phones.some({ it.v == p.v }) }) or x.mails.some({ p in c.mails.some({ it.v == p.v }) })) }); if same == none { all.add(c); n += 1 } }; c = none }
+        else if k == "N" { let p = v.split(";"); c.last = plain_(p[0] ?? ""); c.first = plain_([p[1] ?? "", p[2] ?? ""].filter({ it != "" }).join(" ")) } else if k == "FN" { if c.first == "" and c.last == "" { let w = plain_(v); c.first = w.has(" ") ? w.beforeLast(" ") : w; c.last = w.has(" ") ? w.afterLast(" ") : "" } }
+        else if k == "TEL" { c.phones.add([k: kind_, v: v.replace("tel:", "")]) } else if k == "EMAIL" { c.mails.add([k: kind_ == "mobile" ? "home" : kind_, v: v]) } else if k == "ORG" { c.company = plain_(v.split(";")[0]) } else if k == "BDAY" { let d = v.replace("-", ""); if d.count >= 8 { c.birth = d.slice(0, 4) + "-" + d.slice(4, 6) + "-" + d.slice(6, 8) } } else if k == "ADR" { c.address = v.split(";").map({ plain_(it) }).filter({ it.trim() != "" }).join(", ") } else if k == "URL" { c.site = v } else if k == "NOTE" { c.note = plain_(v) } }
+    save_(); notify("Contacts", t(n == 1 ? "One new contact" : "{} new contacts", n), symbol: "address-book.fill")
+}
+func quoted(s) { return s.replace("=\n", "").replace("%", "%25").replace("=", "%").unurl() }
+func safe(s) { return s.replace("\\", "\\\\").replace("\n", "\\n").replace(",", "\\,").replace(";", "\\;") }
+func card_(c) { let l = ["BEGIN:VCARD", "VERSION:3.0", "N:" + safe(c.last) + ";" + safe(c.first) + ";;;", "FN:" + safe(full(c))]; if c.company != "" { l.add("ORG:" + safe(c.company)) }; for p in c.phones { l.add("TEL;TYPE=" + [mobile: "CELL", home: "HOME", work: "WORK"][p.k] + ":" + p.v) }; for p in c.mails { l.add("EMAIL;TYPE=" + p.k.upper() + ":" + p.v) }; if c.birth != "" { l.add("BDAY:" + c.birth) }; if c.address != "" { l.add("ADR;TYPE=HOME:;;" + safe(c.address) + ";;;;") }; if c.site != "" { l.add("URL:" + c.site) }; if c.note != "" { l.add("NOTE:" + safe(c.note)) }; l.add("END:VCARD"); return l.join("\r\n") + "\r\n" }
+func export_(l) { let f = files.save((l.count == 1 ? full(l[0]) : t("Contacts")).replace("/", "-") + ".vcf", title: "Export"); if f != none { files.write(f, l.map({ card_(it) }).join("")) } }
+
+component face(c, w) { let n = full(c); if c.face != "" { photo(c.face).size(w, w).round(w / 2) } else { let l = (c.first.first ?? "") + (c.last.first ?? ""); let k = COLORS[n.count % 8]; stack { text(l == "" ? (n.first ?? "?") : l, w * 0.38).weight(600).color(#ffffff) }.size(w, w).round(w / 2).background(gradient(k.fade(0.85), k)) } }
+component line_(symbol_, name, v, act = none) { row(gap: 13) { symbol(symbol_, 19).color(.text2); column(gap: 0) { small(name); text(v, 14).lines(4) }.fillWidth(); if act != none { iconButton("copy", tip: "Copy") { clip.set(v) } } }.padding(14, 9).hover().round(8).onTap { if act != none { act() } }.press(0.99) }
+window "Contacts", width: 860, height: 600, minWidth: 620, minHeight: 420 { let l = shown(); let c = all.find({ it.id == chosen })
+    split {
+        column(gap: 0, align: .fill) {
+            row { gap(76); gap(); iconButton("plus", tip: "New Contact") { create() } }.height(52).padding(right: 10); column(gap: 8, align: .fill) { search($find); segment([all: "Everyone", star: "Favourites"], $group_) }.padding(12, 0).padding(bottom: 8)
+            if l.empty { nothing("address-book", all.empty ? "No contacts yet" : "No Results", "") } else { scroll { column(gap: 0, align: .fill) { var h = ""; for x in l { let k = (key_(x).first ?? "#").upper(); if k != h { h = k; section(k) }; let on = x.id == chosen; row(gap: 11) { face(x, 34); column(gap: 0) { text(full(x), 13.5).weight(600).lines(1).color(.text); if x.company != "" and full(x) != x.company { small(x.company).lines(1).color(.text2) } }.fillWidth(); if x.star { symbol("star.fill", 12).color(#ffd60a) } }.padding(9, 6).round(8).background(on ? .press : .clear).hover().id(x.id).onTap { chosen = x.id }.press(0.98).context { command("Edit…", symbol: "pencil-simple") { edit(x) }; command("Export…", symbol: "export") { export_([x]) }; line(); command("Delete", symbol: "trash", red: true) { away(x) } } } }.padding(8, 2) }.fill() }
+        }.width(260).glass("side")
+        if c == none { nothing(all.empty ? "app" : "users-three", all.empty ? "No Contacts" : "Select a contact", all.empty ? "Create a contact or import contact cards (.vcf)." : "") { if all.empty { row(gap: 8) { button("New Contact", style: .main, symbol: "plus") { create() }; button("Import…") { let f = files.pick(kinds: ["vcf"], many: true); for x in f ?? [] { bring(x) } } } } } }
+        else { scroll { column(gap: 6, align: .fill) {
+            row(gap: 6) { gap(); iconButton(c.star ? "star.fill" : "star", tip: "Favourite") { c.star = not c.star; save_() }; button("Edit", symbol: "pencil-simple") { edit(c) } }
+            column(gap: 8, align: .center) { face(c, 104).shadow(18, 7); title(full(c)).center(); if c.company != "" { small(c.company) } 
+                row(gap: 12) { for a in [["phone", "Call", c.phones, "call"], ["envelope-simple", "Mail", c.mails, "mail"]] { let off = a[2].empty; column(gap: 4, align: .center) { stack { symbol(a[0] + ".fill", 19).color(.onAccent) }.size(46, 46).round(23).background(.accent); small(a[1]) }.opacity(off ? 0.35 : 1).onTap { if not off { reach(a[3], a[2][0].v) } }.press(0.9) } }.padding(top: 6) }.fillWidth()
+            gap(8); group { for p in c.phones { line_("phone", [mobile: "Mobile", home: "Home", work: "Work"][p.k], p.v) { reach("call", p.v) } }; for p in c.mails { line_("envelope-simple", [home: "Home", work: "Work"][p.k], p.v) { reach("mail", p.v) } }; if c.birth != "" { let d = c.birth.split("-").map({ it.number() }); line_("cake", "Birthday", when(time(d[0], d[1], d[2], 12), as: "date")) }; if c.address != "" { line_("map-pin", "Address", c.address) { board.ask("url", "https://www.openstreetmap.org/search?query=" + c.address.url()) } }; if c.site != "" { line_("globe", "Website", c.site) { board.ask("url", c.site.starts("http") ? c.site : "https://" + c.site) } }; if c.note != "" { line_("note", "Note", c.note) } }
+        }.padding(24, 14) }.fill().id(c.id).enter(.fade) }
+    }
+    if form != none { let f = form; sheet(close: { form = none }, width: 440) { heading(f.fresh ? "New Contact" : "Edit"); scroll { column(gap: 11, align: .fill) {
+        row(gap: 14) { face(f, 66).onTap { let p = files.pick(kinds: ["png", "jpg", "jpeg", "webp"]); if p != none { f.face = p } }.press(0.95); column(gap: 8, align: .fill) { field($f.first, hint: "First Name").focus(); field($f.last, hint: "Last Name") }.fillWidth() }; field($f.company, hint: "Company")
+        label("Phone"); for i, p in f.phones { row(gap: 8) { picker([mobile: "Mobile", home: "Home", work: "Work"], p.k) { v in p.k = v }.width(110); field($p.v, hint: "Number").fillWidth(); iconButton("minus-circle") { f.phones.removeAt(i) } } }; button("Add a number", symbol: "plus", style: .plain) { f.phones.add([k: "mobile", v: ""]) }
+        label("Mail"); for i, p in f.mails { row(gap: 8) { picker([home: "Home", work: "Work"], p.k) { v in p.k = v }.width(110); field($p.v, hint: "name@example.com").fillWidth(); iconButton("minus-circle") { f.mails.removeAt(i) } } }; button("Add an address", symbol: "plus", style: .plain) { f.mails.add([k: "home", v: ""]) }
+        label("More"); field($f.birth, hint: "Birthday (year-month-day)"); field($f.address, hint: "Address"); field($f.site, hint: "Website"); editor(f.note, size: 13) { v in f.note = v }.height(70).round(7).background(.field).padding(8)
+    }.padding(2) }.height(min(420, win.height - 200)); row { gap(); button("Cancel") { form = none }; button("Done", style: .main) { done() } } } }
+}
+func reach(what, v) { if what == "mail" { board.launch("mail", ["mailto:" + v]) } else { board.launch("calls", ["tel:" + v.url()]) } }
+menu "File" { command("New Contact", symbol: "plus", keys: "cmd+n") { create() }; command("Import…", symbol: "download-simple", keys: "cmd+o") { let f = files.pick(kinds: ["vcf"], many: true); for x in f ?? [] { bring(x) } }; command("Export all…", symbol: "export", disabled: all.empty) { export_(all) } }

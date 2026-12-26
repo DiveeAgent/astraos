@@ -1,0 +1,9 @@
+<svg width="344" height="344" viewBox="0 0 344 344" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="343.04" height="343.04" rx="120" fill="#FF7112"/>
+<g transform="translate(17.15 17.15) scale(0.9)"><rect x="128" y="67" width="178" height="34" rx="17" fill="white" fill-opacity="1"/><rect x="128" y="154.5" width="178" height="34" rx="17" fill="white" fill-opacity="0.8"/><rect x="128" y="242" width="178" height="34" rx="17" fill="white" fill-opacity="0.6"/><circle cx="68" cy="84" r="34" fill="white" /><path d="M52 85 L64 97 L85 73" stroke="#FF7112" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" /><circle cx="68" cy="171.5" r="28" stroke="white" stroke-opacity="0.85" stroke-width="12"/><circle cx="68" cy="259" r="28" stroke="white" stroke-opacity="0.65" stroke-width="12"/></g>
+<defs>
+<linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop stop-color="white" stop-opacity="0.98"/><stop offset="1" stop-color="white" stop-opacity="0.66"/></linearGradient>
+<linearGradient id="h" x1="0" y1="0" x2="0" y2="1"><stop stop-color="white" stop-opacity="0.62"/><stop offset="1" stop-color="white" stop-opacity="0.34"/></linearGradient>
+
+</defs>
+</svg>

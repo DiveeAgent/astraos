@@ -1,0 +1,148 @@
+window "Market", width: 1060, height: 720, minWidth: 780, minHeight: 480 {
+    split {
+        sidebar(width: 214) {
+            search($find, hint: "Search", onChange: { look = none; spawn { seek() } }, onEnter: { spawn { seek() } })
+            gap(8)
+            side("home", "Discover", "star.fill", #ff0084)
+            side("linux", "Legacy Apps", "package.fill", #ff9f0a)
+            side("mine", "On this computer", "laptop.fill", #0a84ff)
+            side("updates", "Updates", "arrow-circle-down.fill", #30d158, (news ?? []).count)
+            section("Categories")
+            scroll { column(gap: 2, align: .fill) { for c in CATS { sideItem(c.name, symbol: c.symbol.before("."), selected: page == "cat" and cat == c.id and look == none) { page = "cat"; cat = c.id; look = none; find = ""; spawn { shelf(c.id) } }.id(c.id) } } }.fill()
+        }
+        stack { if look != none { one(look) } else { shown() } }.clip().fill()
+    }
+    if sending != none { sendSheet() }
+}
+component side(id, name, sign, c, n = 0) { sideItem(name, symbol: sign.before("."), selected: page == id and look == none, badge: n > 0 ? str(n) : "") { go(id) } }
+component shown() { match page { "linux" { linux() } "updates" { updates() } "mine" { mine() } "cat" { category() } "found" { found() } else { discover() } } }
+component leaf(name, inside) { column(gap: 0, align: .fill) { row { title(name); gap() }.height(52).padding(left: 30, right: 24); scroll { column(gap: 26, align: .fill) { inside() }.padding(left: 30, right: 30, top: 0, bottom: 36) }.fill() }.fill() }
+component waits(what) { if wrong != "" { nothing("cloud-slash", "The Market cannot be reached", wrong) { button("Try again", style: .main) { wrong = ""; what() } }.padding(60) } else { row { gap(); ring(none, 30); gap() }.padding(80) } }
+
+// ---- the button that says what can be done with an app
+component getButton(a, wide = false) {
+    let j = jobs[a.id]; let h = of(a)
+    if j?.part != none { row(gap: 9) { ring(j.part > 0.005 ? j.part : none, 26); if wide { small(j.text) } } }
+    else if h != none and a.restart == true { if anew { button("Restart", style: .main) { if confirm("Restart the computer?", "Save your work first.", yes: "Restart") { board.ask("power", "restart") } } } else { small("Installed") } }
+    else if older(a, h) { button("Update", style: wide ? .main : .tint) { spawn { get(a) } } }
+    else if h != none { button("Open", style: .soft) { start(a) } }
+    else if a.kind == "ours" and not app.fits(a.needs ?? "") { small(t("Needs astraOS {}", a.needs)) }
+    else { button("Get", style: wide ? .main : .tint) { spawn { get(a) } } }
+}
+component picture(a, w) { let h = of(a); stack { if a.kind == "ours" and h != none { appIcon(h.icon, w) } else { image(iconOf(a)).fit().size(w, w) } }.size(w, w) }
+component tileOf(a) {
+    row(gap: 13) {
+        picture(a, 58)
+        column(gap: 2) { text(nameOf(a), 14).weight(600).lines(1); text(a.about ?? "", 12).color(.text2).lines(2); if (a.rated ?? 0) > 0 { row(gap: 3) { symbol("star.fill", 11).color(#ff9f0a); small(str(a.stars.round(1))) } } }.fillWidth()
+        getButton(a)
+    }.padding(12, 10).round(10).hover().press(0.98).onTap { show(a) }.id(a.id).context { menuOf(a) }
+}
+/// Whether the one that is here (h) is another version than the one of the Market.
+func older(a, h) { return h != none and a.kind == "ours" and not (h.system ?? false) and h.version != none and a.version != none and h.version != a.version and app.fits(a.system ?? "") }
+func menuOf(a) { let h = of(a); let busy = jobs[a.id]?.part != none
+    if older(a, h) { command("Update", symbol: "arrow-circle-down", disabled: busy) { spawn { get(a) } } }
+    if h != none { command("Open", symbol: "arrow-square-out") { start(a) } } else { command("Get", symbol: "download-simple", disabled: busy or a.kind == "ours" and not app.fits(a.system ?? "")) { spawn { get(a) } } }
+    command("Get Info", symbol: "info") { show(a) }; if h != none { line(); command("Remove…", symbol: "trash", red: true, disabled: busy) { spawn { remove(a) } } }
+}
+func nameOf(a) { return (a.names ?? [:])[app.lang] ?? a.name ?? a.id }
+component tiles(l) { grid(min: 290, gap: 6) { for a in l { tileOf(a) } } }
+
+// ---- our apps
+component discover() { leaf("Discover") {
+    if home == none { waits({ spawn { first_() } }) }
+    else {
+        if not home.first.empty { scroll(across: true) { row(gap: 16) { for a in home.first { big(a.merge([kind: "ours"])) } } } }
+        if not home.new.empty { column(gap: 8, align: .fill) { heading("New"); tiles(home.new.map({ it.merge([kind: "ours"]) })) } }
+        if not home.top.empty { column(gap: 8, align: .fill) { heading("Popular"); tiles(home.top.map({ it.merge([kind: "ours"]) })) } }
+        row(gap: 16) { symbol("package", 34).color(.text2); column(gap: 2) { text("Looking for a Linux app?", 14.5).weight(600); small("Thousands of Linux apps are available in Legacy Apps.") }.fillWidth(); button("Browse Legacy Apps") { go("linux") } }.padding(16).round(12).background(.card)
+    }
+} }
+component big(a) { row(gap: 20) {
+    picture(a, 96).shadow(12, 5); column(gap: 4) { text(nameOf(a), 19).weight(600).lines(1); text(a.about, 13).color(.text2).lines(3); gap(8); getButton(a) }.fillWidth()
+}.padding(22).size(430, 172).round(10).background(.card).border(.line, 1).press(0.98).onTap { show(a) }.context { menuOf(a) } }
+component category() { let c = CATS.find({ it.id == cat }); leaf(c.name) {
+    let l = apps["cat " + cat]
+    if l == none { waits({ spawn { shelf(cat) } }) } else if l.empty { nothing(c.symbol.before("."), "No Items", "Try searching in Legacy Apps.") } else { tiles(l) }
+} }
+
+// ---- programs of Linux
+component linux() { leaf("Legacy Apps") {
+    row(gap: 16) { symbol("package", 38).color(.text2); column(gap: 3) { text("Linux Apps", 16).weight(600); text("These apps come from Flathub and each run in a sandbox. They may look different from astraOS apps. Once installed, they appear in Applications.", 12.5).color(.text2) }.fillWidth() }.padding(16).round(12).background(.card)
+    if not packs.empty { tiles(packs.map({ it.merge([kind: "pack"]) })) }
+    scroll(across: true) { row(gap: 7) { for c in CHIPS { text(c.name, 12.5).weight(500).color(chip == c.id ? .text : .text2).padding(12, 6).round(7).background(chip == c.id ? .press : .clear).hover().press(0.97).onTap { chip = c.id; spawn { hub(c.id) } }.id(c.id) } } }
+    let l = apps[chip]; if l == none { waits({ spawn { hub(chip) } }) } else { tiles(l) }
+} }
+component found() { let r = apps["find " + find.trim()]; leaf(t("Results for “{}”", find.trim())) {
+    if r == none { waits({ spawn { seek() } }) } else if r.ours.empty and r.linux.empty { nothing("magnifying-glass", "No Results", "Try a different search.") }
+    else { if not r.ours.empty { tiles(r.ours) }; if not r.linux.empty { column(gap: 8, align: .fill) { heading("Legacy Apps"); tiles(r.linux) } } }
+} }
+
+// ---- one app
+component one(a) { column(gap: 0, align: .fill) {
+    row { iconButton("caret-left.bold", tip: "Back") { look = none }; gap() }.height(52).padding(left: 16)
+    scroll { column(gap: 24, align: .fill) {
+        row(gap: 24, align: .start) {
+            picture(a, 124).shadow(20, 10)
+            column(gap: 5) {
+                text(nameOf(a), 28).weight(600); row(gap: 5) { text(a.by ?? a.author ?? "", 13.5).color(.accent); if a.sure == true { symbol("seal-check.fill", 15).color(#0a84ff).tip("Verified developer") } }
+                text(a.about ?? "", 14).color(.text2); gap(8)
+                row(gap: 10) { getButton(a, true); if of(a) != none and jobs[a.id]?.part == none and not (of(a).system ?? false) { button("Remove", style: .plain) { spawn { remove(a) } } } }
+                if jobs[a.id]?.wrong != none { text(jobs[a.id].wrong, 12.5).color(.red) }
+            }.fillWidth()
+        }
+        facts(a)
+        if (a.wrong ?? "") != "" { text(a.wrong, 13).color(.red) }
+        if not (a.shots ?? []).empty { scroll(across: true) { row(gap: 14) { for s in a.shots { photo(pic(s)).size(480, 300).round(10).clip().background(.card).id(s) } } } }
+        else if a.full != true { row { gap(); ring(none, 26); gap() }.padding(30) }
+        if (a.long ?? "") != "" { text(a.long, 14).leading(1.5) }
+        if (a.notes ?? "") != "" { column(gap: 6, align: .fill) { heading("What's New"); text(a.notes, 13.5).color(.text2) } }
+        let q = asks(a); if not q.empty { group("Permissions") { for x in q { setting(x[1], symbol: x[0], color: #8e8e93) } } }
+        if a.kind == "ours" and a.full == true { stars(a) }
+        if a.kind != "ours" { small("This software is not made or reviewed by astraOS and has its own licence.") }
+    }.padding(left: 36, right: 36, top: 4, bottom: 40) }.fill()
+}.fill().enter(.fade) }
+func asks(a) { return a.asks ?? (a.allow ?? []).map({ x in x == "files" ? ["folder.fill", "Your files"] : x == "network" ? ["globe.fill", "The internet"] : x == "microphone" ? ["microphone.fill", "The microphone"] : x == "camera" ? ["camera.fill", "The camera"] : x == "programs" ? ["terminal-window.fill", "Other programs"] : none }).filter({ it != none }) }
+component facts(a) { row(gap: 0) {
+    if (a.rated ?? 0) > 0 { fact("Stars", str(a.stars.round(1))) }
+    if (a.size ?? 0) > 0 { fact("Size", gb(a.size)) }
+    if (a.version ?? "") != "" { fact("Version", a.version) }
+    if (a.licence ?? "") != "" { fact("Licence", a.licence.starts("LicenseRef-proprietary") ? t("Proprietary") : a.licence.slice(0, 18)) }
+    fact("From", a.kind == "ours" ? "astraOS Market" : a.kind == "flat" ? "Flathub" : "astraOS")
+}.round(10).background(.card).padding(4, 12) }
+component fact(k, v) { column(gap: 3, align: .center) { small(k); text(v, 15).weight(600).lines(1) }.fillWidth() }
+state mineStars = 0; state mineText = ""
+component stars(a) {
+    group("Reviews") {
+        row(gap: 4) { for i in 1..=5 { symbol(i <= (mineStars > 0 ? mineStars : a.mine?.stars ?? 0) ? "star.fill" : "star", 22).color(#ff9f0a).press(0.8).onTap { mineStars = i } }; gap(); if mineStars > 0 { button("Send", style: .main) { spawn { rate(a) } } } }.padding(14)
+        if mineStars > 0 { row { field($mineText, hint: "Details (optional)").fillWidth() }.padding(left: 14, right: 14, bottom: 14) }
+        for s in a.said ?? [] { column(gap: 3, align: .fill) { row(gap: 6) { text(s.name, 13).weight(600); row(gap: 1) { for i in 1..=5 { symbol(i <= s.stars ? "star.fill" : "star", 11).color(#ff9f0a) } }; gap(); small(when(s.time, as: "d MMM yyyy")) }; text(s.text, 13).color(.text2) }.padding(14, 10) }
+    }
+}
+func rate(a) { try { link("call", [how: "POST", path: "/api/market/rate", body: [app: a.id, stars: mineStars, text: mineText]]); mineStars = 0; mineText = ""; more_(a) } catch e { alert(t("It could not be sent"), why(e)) } }
+
+// ---- what is here, and what is new
+component mine() { leaf("On this computer") {
+    let l = have.values().filter({ it != none and not it.hidden and not it.system }).sortBy({ it.name.lower() })
+    if l.empty { nothing("storefront", "No apps from the Market yet", "Installed apps appear here.") }
+    else { group { for a in l { row(gap: 13) { appIcon(a.icon ?? "app", 44); column(gap: 1) { text(a.name, 14).weight(600); small(a.kind == "ours" ? (a.version ?? "") : a.id.starts("win-") ? t("Program for Windows") : t("Program for Linux")) }.fillWidth(); if jobs[a.id]?.part != none { ring(none, 22) } else { button("Remove", style: .soft) { spawn { remove(asPack(a)) } }; button("Open", style: .soft) { board.launch(a.id, []) } } }.padding(14, 9).id(a.id) } } }
+} }
+func asPack(a) { let p = packs.find({ it.desktop == a.id }); return p != none ? p.merge([kind: "pack"]) : a }
+component updates() { leaf("Updates") {
+    if news == none { row { gap(); ring(none, 30); gap() }.padding(80) }
+    else if news.empty { nothing("check-circle", "Everything is up to date", "System updates are available in Settings > General.") }
+    else {
+        row { small(news.count == 1 ? t("1 update available") : t("{} updates available", news.count)); gap(); button("Update All", style: .main) { spawn { renewAll() } } }
+        group { for a in news { row(gap: 13, align: .start) { picture(a, 44); column(gap: 2) { text(a.name, 14).weight(600); small(a.version); if (a.notes ?? "") != "" { text(a.notes, 12.5).color(.text2).lines(4) }; if jobs[a.id]?.wrong != none { text(jobs[a.id].wrong, 12).color(.red) } }.fillWidth(); if jobs[a.id]?.part != none { ring(jobs[a.id].part, 26) } else { button("Update", style: .tint) { spawn { renew(a) } } } }.padding(14, 11).id(a.id) } }
+    }
+} }
+
+component sendSheet() { sheet(close: { if sending.state != "busy" { sending = none } }, width: 440) {
+    if sending.state == "done" { row { gap(); symbol("check-circle", 40).color(.green); gap() }; text(t("{} was sent", sending.name), 17).weight(600).center(); text("Every app is reviewed before it is published. The result is sent by email and shown on the developer page.", 13).color(.text2).center(); for w in sending.warn ?? [] { small(w) }; button("Done", style: .main) { sending = none } }
+    else {
+        row { gap(); symbol("paper-plane-tilt", 38).color(.text2); gap() }; text("Send to the Market", 17).weight(600).center(); small(sending.file.name).center()
+        field($sending.notes, hint: "What's new in this version?")
+        if (sending.wrong ?? "") != "" { text(sending.wrong, 12.5).color(.red).center() }
+        row(gap: 8) { button("Cancel", disabled: sending.state == "busy") { sending = none }.fillWidth(); button(sending.state == "busy" ? "Sending…" : "Send", style: .main, disabled: sending.state == "busy") { spawn { send_() } }.fillWidth() }
+    }
+} }
+menu "Market" { command("Discover", symbol: "star", keys: "cmd+1") { go("home") }; command("Legacy Apps", symbol: "package", keys: "cmd+2") { go("linux") }; command("Updates", symbol: "arrow-circle-down", keys: "cmd+3") { go("updates") }; line(); command("Search", symbol: "magnifying-glass", keys: "cmd+f") { win.focus("search") } }

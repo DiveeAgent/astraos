@@ -1,0 +1,6 @@
+[Default Applications]
+x-scheme-handler/http=astra-open.desktop
+x-scheme-handler/https=astra-open.desktop
+x-scheme-handler/mailto=astra-open.desktop
+x-scheme-handler/astra-market=astra-open.desktop
+inode/directory=astra-open.desktop

@@ -1,0 +1,36 @@
+//! The activation of this computer. Our server decides;
+//! here its answer is kept, asked for again every day, and followed: the
+//! developer options are open only as long as it says whose they are.
+use crate::{log, now, people};
+use hardware::{Home, State};
+use serde_json::{json, Value};
+use std::path::Path;
+use std::process::Command;
+use std::sync::{atomic::Ordering::SeqCst, Mutex};
+use std::time::Duration;
+
+static ONE: Mutex<()> = Mutex::new(());
+fn time() -> u64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()) }
+/// The version that is installed.
+fn version() -> String { std::fs::read_to_string("/etc/os-release").unwrap_or_default().lines().find_map(|l| l.strip_prefix("VERSION_ID=")).map(|v| v.trim_matches('"').to_string()).filter(|v| !v.is_empty()).unwrap_or_else(|| home::version().into()) }
+/// The system from the USB stick is not a computer of its own.
+pub fn live() -> bool { Path::new("/run/astra-live").exists() || std::fs::read_to_string("/proc/cmdline").unwrap_or_default().split_whitespace().any(|w| w == "astra.live") }
+
+/// What the desktop hears of it. (The pass is read by those who need it.)
+pub fn look() -> Value { let s = Home::system().state(); let state = if s.state == "active" && s.until < time() { "old" } else { &s.state }; json!({ "state": state, "why": s.why, "until": s.until, "ban": s.ban, "id": s.id, "checked": s.checked, "may": !s.dev.is_empty(), "developer": people::load().developer }) }
+/// Ask the server now.
+pub fn check() -> Result<State, String> { if live() { return Err("This is not an installed system".into()); } let _one = ONE.lock().unwrap_or_else(|e| e.into_inner()); let old = Home::system().state(); let s = Home::system().activate(&home::site(), Path::new("/"), &version())?; if s.state != old.state { log(&format!("device: {} {}", s.state, s.why)); } if s.dev.is_empty() && people::load().developer { log("device: the developer options are closed: the astraID is not one for developers"); let _ = open(None); } Ok(s) }
+
+/// The developer options, for this person (nobody: they close). With them come
+/// the rights of the administrator, by the group that sudo asks for.
+pub fn open(who: Option<&str>) -> Result<(), String> {
+    let mut a = people::load(); for p in &a.all { let _ = Command::new("gpasswd").args(["-d", &p.user, "wheel"]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status(); }
+    if let Some(u) = who { let ok = Command::new("usermod").args(["-aG", "wheel", u]).status().is_ok_and(|s| s.success()); if !ok { return Err("The rights could not be given".into()); } } a.developer = who.is_some(); people::save(&a); Ok(())
+}
+/// Once a day; soon again while there is no answer. (While the computer is set
+/// up, the first start asks by itself.)
+pub fn watch() {
+    if live() { return; } std::thread::spawn(|| { let mut wait = 60; loop {
+        std::thread::sleep(Duration::from_secs(wait)); wait = 60; if now().setup.load(SeqCst) || people::load().all.is_empty() { continue; } let s = Home::system().state(); let t = time(); let due = match s.state.as_str() { "active" => 86400, "refused" => 6 * 3600, _ => 0 }; if t >= s.checked && t - s.checked < due { continue; } if check().is_err() { wait = 900; }
+    } });
+}

@@ -1,0 +1,92 @@
+app "Installer"
+
+// A file that is a program for another system was opened: what it is, what is
+// needed for it, and one question. The work is done by astra-guest.
+state docs = [:]
+state n = 0
+save known = []               // programs for Windows that were allowed before
+var packs = []
+var busy = 0
+
+on open(l) { for f in l { begin(f) } }
+on start { app.stay(true); sleep(0.4); if docs.empty and busy == 0 { let l = files.pick(kinds: ["apkg", "exe", "msi", "deb", "appimage", "flatpak"], many: true, title: "Open"); if l == none or l.empty { app.quit() } else { for f in l { begin(f) } } } }
+
+func helper() { let e = app.env("ASTRA_GUEST"); return e == none or e == "" ? "/System/Core/astra-guest" : e }
+/// What the packages are called and how large they are: read once, before a window is there.
+func known_() { if packs.empty { packs = try files.read("/System/Library/Astra/linux/packs.json").json() ?? []; if packs.empty { packs = try files.read(app.env("ASTRA_ASSETS") + "/linux/packs.json").json() ?? [] } } }
+func pack(n) { return packs.find({ it.pack == n }) ?? [name: n, size: 0] }
+func mb(n) { return n >= 1000000000 ? (n / 1000000000).round(1) + " GB" : max(1, (n / 1000000).round()) + " MB" }
+func mark(a) { return a.file + "|" + a.size }
+let USES = [files: "Your files", network: "The internet", microphone: "The microphone", camera: "The camera", programs: "Other programs"]
+func uses(a) { return (a.allow ?? []).filter({ USES[it] != none }).map({ USES[it].t() }).join(", ") }
+func over() { if docs.empty and busy == 0 { app.quit() } }
+
+func begin(f) {
+    busy += 1; known_(); let a = examine(f); busy -= 1
+    if a.kind == "flatpakref" { board.launch("market", [f]); return over() }
+    if a.kind == "windows" and a.packs.empty and mark(a) in known { return go(a) }
+    n += 1; let k = str(n); docs[k] = [a: a, step: a.wrong != "" ? "wrong" : "ask", text: a.wrong, part: 0]; open("ask", k)
+}
+func examine(f) {
+    let r = try process.run([helper(), "look", f]) ?? none
+    if r == none or not r.ok { return [kind: "no", name: f.name, file: f, packs: [], wrong: "This is not a program that can be opened here.", icon: "", by: "", version: "", about: "", size: 0] }
+    return r.text.json()
+}
+
+/// What is needed comes first; then the file is looked at again, because more
+/// can be read of it.
+func ready(d) {
+    let a = d.a; if a.packs.empty { return true }
+    d.step = "work"; for p in a.packs {
+        d.text = t("Getting {}…", pack(p).name); var on = true
+        spawn { while on { let w = try board.ask("now") ?? none; if w != none and w.part != none { d.part = min(0.99, w.part) }; sleep(0.4) } }
+        try { board.root("app.get", [name: p]) } catch e { on = false; d.step = "wrong"; d.text = t(e); return false }
+        on = false
+    }
+    d.a = examine(a.file); if d.a.wrong != "" { d.step = "wrong"; d.text = d.a.wrong; return false }
+    return true
+}
+/// Starts it so that it goes on without us; what it complains about at once is told.
+func go(a, id = none) {
+    if a.kind == "astra" { board.launch(id); return over() }
+    busy += 1; let g = gate(); let last = ""
+    process.start(["setsid", "-w", helper(), "run", id ?? a.file], onEnd: { c in g.open(c) }) { l in last = l.trim() }
+    let quick = none; spawn { quick = g.wait() }; var w = 0; while quick == none and w < 12 { sleep(0.5); w += 1 }
+    busy -= 1; if quick != none and quick != 0 and last != "" and a.kind != "windows" { alert(t("“{}” could not be opened", a.name), last) }
+    over()
+}
+func open_(k) { let d = docs[k]; if not ready(d) { return }; let a = d.a; if a.kind == "windows" { if not (mark(a) in known) { known.add(mark(a)); if known.count > 200 { known.shift() } } }; d.step = "off"; busy += 1; docs.remove(k); busy -= 1; go(a) }
+func add_(k) {
+    let d = docs[k]; if not ready(d) { return }; d.step = "work"; d.text = t("Adding…"); d.part = 0; let a = d.a
+    if a.kind == "flatpak" { let r = process.run(["flatpak", "install", "--user", "-y", "--noninteractive", "--bundle", a.file]); if r.ok { d.step = "done"; d.id = none } else { d.step = "wrong"; d.text = r.error.lines().last ?? "" }; board.ask("refresh"); return }
+    let g = gate(); let last = ""; let made = none
+    process.start([helper(), "add", a.file], onEnd: { c in g.open(c == 0) }) { l in let x = l.trim(); if x.starts("p ") { d.part = x.after("p ").number() ?? 0 } else if x.starts("s ") { d.text = t(x.after("s ")) } else if x.starts("{") { made = x.json() } else if x != "" { last = x } }
+    if g.wait() and made != none { d.step = "done"; d.id = made.id; d.missing = made.missing ?? []; board.ask("refresh") } else { d.step = "wrong"; d.text = last == "" ? t("Something went wrong. Try again.") : t(last) }
+}
+func shut(k) { docs.remove(k); win.close(); over() }
+
+window ask docs[k]?.a?.name ?? "Installer", width: 420, height: 440, fixed: true, frame: false, remember: false, onClose: { let k = docs.keys().find { docs[it].win == win.id }; if k == none or docs[k].step != "work" { if k != none { docs.remove(k) }; win.close(); over() } } { k in
+    let d = docs[k]; if d == none { gap() } else { d.win = win.id; let a = d.a; let w = a.kind == "windows"; let need = a.packs.map({ pack(it).size ?? 0 }).sum()
+        column(gap: 0, align: .center) {
+            gap(34); image((a.icon ?? "") == "" ? (a.kind == "astra" ? "app" : "installer") : a.kind == "astra" ? a.icon : "plate:" + a.icon).fit().size(96, 96).shadow(18, 8).enter(.pop); gap(18)
+            text(a.name, 20).weight(600).center().lines(2); gap(4)
+            small([a.by, a.version, a.size > 0 ? a.size.bytes() : ""].filter({ (it ?? "") != "" }).join("  ·  ")).center().lines(1); gap(16)
+            if d.step == "work" { gap(); progress(d.part).width(260); gap(10); small(d.text).center(); gap() }
+            else if d.step == "wrong" { text(t(d.text), 13.5).center().color(.text2).lines(5); gap() }
+            else if d.step == "done" { row(gap: 7, align: .center) { symbol("check-circle.fill", 18).color(#30d158); text(t("It has been added to your apps."), 13.5) }; if not (d.missing ?? []).empty { gap(10); small(t("Required components are missing ({}). The app may not start.", d.missing.slice(0, 3).join(", "))).center().lines(3) }; gap() }
+            else {
+                text(a.kind == "astra" ? t("This app is not from the Market and has not been reviewed.") : w ? t("This is a Windows program. Many Windows programs work on astraOS, but not all of them.") : a.kind == "flatpak" ? t("This is a Linux app. It runs in a sandbox.") : t("This is a Linux program. It will be added to your apps, for your user only."), 13.5).center().color(.text2).lines(4); gap(10)
+                if a.kind == "astra" and uses(a) != "" { small(t("Permissions: {}", uses(a))).center().lines(2); gap(6) }; if need > 0 { small(t("Required components will be downloaded first ({}).", mb(need))).center() } else if (a.had ?? "") != "" { small(t("Version {} is here already and will be replaced.", a.had)).center() }
+                gap(); row(gap: 7, align: .center) { symbol("shield-check", 14).color(.text3); small(t("Only open software from sources you trust.")) }; gap(4)
+            }
+            gap(12)
+            row(gap: 10) {
+                if d.step == "work" { gap() }
+                else if d.step == "wrong" { button("Close", style: .main) { shut(k) }.fillWidth() }
+                else if d.step == "done" { button("Done", style: .soft) { shut(k) }.fillWidth(); if d.id != none { button("Open", style: .main) { let x = d.id; docs.remove(k); win.close(); go(a, x) }.fillWidth() } }
+                else if w { button("Cancel", style: .soft) { shut(k) }.fillWidth(); button("Open", style: .main) { open_(k) }.fillWidth() }
+                else { if a.once == true { button("Open Once", style: .soft) { open_(k) }.fillWidth() } else { button("Cancel", style: .soft) { shut(k) }.fillWidth() }; button((a.had ?? "") != "" ? "Replace" : "Add to Apps", style: .main) { add_(k) }.fillWidth() }
+            }.fillWidth()
+        }.padding(26, 22).fill().background(.window).round(12)
+    }
+}

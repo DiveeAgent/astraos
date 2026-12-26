@@ -1,0 +1,30 @@
+app "NAME"
+
+// A ball that falls and jumps: `every` moves it, `canvas` shows it.
+let W = 480
+let H = 360
+state x = 100
+state y = 60
+state vx = 3.1
+state vy = 0
+state points = 0
+
+every 0.016 {
+    vy += 0.35
+    x += vx
+    y += vy
+    if x < 24 or x > W - 24 { vx = -vx; x = clamp(x) }
+    if y > H - 24 { y = H - 24; vy = -abs(vy) * 0.86 }
+}
+func clamp(v) { return min(max(v, 24), W - 24) }
+func kick() { vy = -10; vx += random() * 4 - 2; points += 1 }
+
+window "NAME", width: 480, height: 420, fixed: true {
+    column(gap: 0, align: .fill) {
+        row { gap(76); gap(); text(t("{} kicks", points)).weight(600).digits() }.height(52).padding(right: 18)
+        canvas(W, H) {
+            circle(x, H - 6, 20 - (H - y) / 40, #000000.fade(0.25))
+            circle(x, y, 24, gradient(.accent, .purple))
+        }.onTap { kick() }
+    }.fill()
+}

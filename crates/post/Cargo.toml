@@ -1,0 +1,10 @@
+[package]
+name = "post"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Mail: reading and writing messages, IMAP and SMTP. The lock on the line is made by the openssl of the system."
+
+[dependencies]
+libc = "0.2"

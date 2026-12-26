@@ -1,0 +1,4 @@
+#!/bin/sh
+# the small dialogs of scripts are those of astraOS (also for Steam, which sees the system in /host)
+for d in "" /host; do [ -x "$d/System/Core/astra-guest" ] && exec "$d/System/Core/astra-guest" as zenity "$@"; done
+exit 1

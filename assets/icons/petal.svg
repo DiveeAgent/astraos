@@ -1,0 +1,9 @@
+<svg width="344" height="344" viewBox="0 0 344 344" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="343.04" height="343.04" rx="120" fill="url(#pb)"/>
+<g transform="rotate(0 171.500 176)"><path d="M171.500 158 C132 128 124 84 146 46 Q150 39 157 44 L171.500 57 L186 44 Q193 39 197 46 C219 84 211 128 171.500 158 Z" fill="url(#pp)" /></g><g transform="rotate(144 171.500 176)"><path d="M171.500 158 C132 128 124 84 146 46 Q150 39 157 44 L171.500 57 L186 44 Q193 39 197 46 C219 84 211 128 171.500 158 Z" fill="url(#pp)" /></g><g transform="rotate(216 171.500 176)"><path d="M171.500 158 C132 128 124 84 146 46 Q150 39 157 44 L171.500 57 L186 44 Q193 39 197 46 C219 84 211 128 171.500 158 Z" fill="url(#pp)" /></g><g transform="rotate(288 171.500 176)"><path d="M171.500 158 C132 128 124 84 146 46 Q150 39 157 44 L171.500 57 L186 44 Q193 39 197 46 C219 84 211 128 171.500 158 Z" fill="url(#pp)" /></g><g transform="translate(20 -8) rotate(80 171.500 176)"><path d="M171.500 158 C132 128 124 84 146 46 Q150 39 157 44 L171.500 57 L186 44 Q193 39 197 46 C219 84 211 128 171.500 158 Z" fill="white" /></g><circle cx="171.5" cy="176" r="13" fill="#FF2E97" />
+<defs>
+<linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop stop-color="white" stop-opacity="0.98"/><stop offset="1" stop-color="white" stop-opacity="0.66"/></linearGradient>
+<linearGradient id="h" x1="0" y1="0" x2="0" y2="1"><stop stop-color="white" stop-opacity="0.62"/><stop offset="1" stop-color="white" stop-opacity="0.34"/></linearGradient>
+<linearGradient id="pp" x1="0" y1="40" x2="0" y2="160" gradientUnits="userSpaceOnUse"><stop stop-color="white" stop-opacity="0.9"/><stop offset="1" stop-color="white" stop-opacity="0.6"/></linearGradient><linearGradient id="pb" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#FF7DBD"/><stop offset="1" stop-color="#FF1286"/></linearGradient>
+</defs>
+</svg>

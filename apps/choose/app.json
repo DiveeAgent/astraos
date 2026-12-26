@@ -1,0 +1,12 @@
+{
+  "id": "choose",
+  "name": "Choose", "names": { "en": "Files", "it": "File", "es": "Archivos", "fr": "Fichiers", "de": "Dateien", "pt": "Ficheiros" },
+  "version": "27.3",
+  "author": "astraOS",
+  "about": "File chooser for Linux and Windows apps.",
+  "icon": "filemanager",
+  "category": "system",
+  "hidden": true,
+  "words": [],
+  "allow": ["files", "system"]
+}

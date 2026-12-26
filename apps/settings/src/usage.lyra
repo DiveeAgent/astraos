@@ -1,0 +1,34 @@
+state days = []; state day = 27; state weekly = false; state lookAt = 0
+let LIMITS = [[id: 0, name: "No limit"], [id: 15, name: "15 minutes"], [id: 30, name: "30 minutes"], [id: 45, name: "45 minutes"], [id: 60, name: "1 hour"], [id: 90, name: "1½ hours"], [id: 120, name: "2 hours"], [id: 180, name: "3 hours"], [id: 240, name: "4 hours"], [id: 360, name: "6 hours"]]
+func span(s) { let m = (s / 60).floor(); return s > 0 and m == 0 ? "< 1 min" : m < 60 ? m + " min" : m % 60 == 0 ? (m / 60).round() + " h" : (m / 60).floor() + " h " + (m % 60) + " min" }
+/// The apps of some days, most used first.
+func most(l, what, n) { let o = [:]; for d in l { for a in d[what] { let x = o[a.id]; if x == none { o[a.id] = [id: a.id, name: a.name, icon: a.icon, s: a[n]] } else { x.s += a[n] } } }; return o.values.sortBy({ it.s }, down: true) }
+func shownDays() { return days.empty ? [] : weekly ? days.slice(max(0, day - 6), day + 1) : [days[day]] }
+/// Columns from a common floor, with lines at round values behind them.
+component columns(l, top, marks) {
+    stack { column(gap: 0, align: .fill) { for i, m in marks { row(gap: 8) { stack { gap() }.fillWidth().height(1).background(.line); text(m, 10.5).color(.text3).lines(1).width(40) }.height(1); if i + 1 < marks.count { gap() } } }.fill()
+        row(gap: l.count > 10 ? 3 : 12, align: .end) { for i, c in l { column(gap: 0, align: .center) { gap(); stack { gap() }.width(l.count > 10 ? 12 : 30).height(c.v > 0 ? max(3, 128 * min(1, c.v / top)) : 0).round(4).background(c.on ? .accent : .text3) }.fillWidth().fillHeight().tip(c.v > 0 ? c.name + ": " + span(c.v) : c.name).onTap { if c.to != none { day = c.to; weekly = false } }.id(i) } }.fill().padding(right: 48) }.height(130)
+    row(gap: l.count > 10 ? 0 : 12) { for i, c in l { if c.label != "" { let t = text(c.label, 10.5).color(.text2).lines(1); if l.count > 10 { t.fillWidth().id(i) } else { t.center().fillWidth().id(i) } } } }.padding(right: 48)
+}
+component usage() { if now() - lookAt > 20 { spawn { lookAt = now(); days = board.ask("usage") } }; leaf("Screen Time", none) {
+    group { setting("Screen Time", symbol: "hourglass-medium.fill", color: hue.indigo, sub: "Records how long each app is used. This data stays on this computer.") { toggle(conf.usage) { v in put("usage", v) } } }
+    if conf.usage and not days.empty {
+        let l = shownDays(); let sum = l.map({ it.total }).sum(); let before = days.slice(max(0, day - 7), day).filter { it.total > 0 }
+        group {
+            row(gap: 8) { iconButton("caret-left.bold", tip: "Back") { day = max(weekly ? 6 : 0, day - (weekly ? 7 : 1)) }; text(weekly ? (day == 27 ? "Last 7 days".t() : l[0].name + " – " + l[-1].name) : l[0].name, 13.5).weight(600).lines(1).center().fillWidth(); iconButton("caret-right.bold", tip: "Next") { day = min(27, day + (weekly ? 7 : 1)) }.opacity(day == 27 ? 0.3 : 1); segment([[id: false, name: "Day"], [id: true, name: "Week"]], weekly) { v in weekly = v; if v { day = max(6, day) } }.width(150) }.padding(12, 10)
+            column(gap: 14, align: .fill) {
+                column(gap: 2) { text(span(weekly ? sum / max(1, l.filter({ it.total > 0 }).count) : sum), 30).weight(600).digits()
+                    if weekly { small("daily average") } else if not before.empty { let a = before.map({ it.total }).sum() / before.count; small(abs(sum - a) < 300 ? "About the same as usual" : t(sum > a ? "{} above average" : "{} below average", span(abs(sum - a)))) } }
+                if weekly { let most_ = l.map({ it.total }).max() ?? 0; let h = max(1, (most_ / 3600).ceil()); let h2 = h % 2 == 0 or h == 1 ? h : h + 1; columns(l.map({ d in [v: d.total, name: d.name, label: WDAYS[d.wday].t(), on: true, to: days.findIndex { it.day == d.day }] }), h2 * 3600, [h2 + " h", h2 == 1 ? "30 min" : (h2 / 2).round() + " h", "0"]) }
+                else { columns(l[0].hours.map({ v, i in [v: v, name: hourName(i) + " – " + hourName((i + 1) % 24), label: i % 6 == 0 ? hourName(i) : "", on: true] }), 3600, ["60 min", "30 min", "0"]) }
+            }.padding(left: 16, right: 16, top: 2, bottom: 14)
+        }
+        let apps = most(l, "apps", "s"); if not apps.empty { group("Most used") { for a in apps.slice(0, 12) { setting(a.name, icon: a.icon, sub: span(a.s)) { row(gap: 0) { stack { gap() }.width(max(6, 96 * a.s / apps[0].s)).height(6).round(3).background(.accent); gap() }.width(96).height(6).round(3).background(.press); picker(LIMITS, conf.limits[a.id] ?? 0) { v in let x = conf.limits.copy(); if v == 0 { x.remove(a.id) } else { x[a.id] = v }; put("limits", x) }.width(146) }.id(a.id) } }
+            small("When an app reaches its limit, it is minimised and you can choose to extend the time.").padding(16, 0) }
+        let notes = most(l, "notes", "n"); let opened = l.map({ it.opened }).sum()
+        group("Interruptions") { setting("Unlocked", symbol: "lock-simple-open.fill", color: hue.grey) { text(str(opened), 13).weight(600).digits() }; for a in notes.slice(0, 6) { setting(a.name, icon: a.icon, sub: "Notifications") { text(str(a.s), 13).weight(600).digits() }.id(a.id) } }
+        row { gap(); button("Clear Usage Data…", .plain) { if confirm("Clear usage data?", "The data recorded so far will be deleted.", yes: "Forget", red: true) { board.ask("usage_forget"); days = board.ask("usage") } }; gap() }
+    } else if conf.usage { small("Nothing to show yet.").padding(16, 0) }
+} }
+let WDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+func hourName(h) { return conf.h24 ? (h < 10 ? "0" : "") + h : ((h + 11) % 12 + 1) + (h < 12 ? " AM" : " PM") }

@@ -1,0 +1,13 @@
+{
+  "id": "browser",
+  "name": "Browser", "names": { "es": "Navegador", "fr": "Navigateur", "pt": "Navegador" },
+  "version": "27.3",
+  "author": "astraOS",
+  "about": "Fast, private web browsing.",
+  "icon": "browser",
+  "category": "internet",
+  "words": ["web", "internet", "firefox", "planet", "navigare", "sito"],
+  "opens": ["html", "htm", "xhtml", "url"],
+  "allow": ["system", "programs"],
+  "run": "/System/Core/astra-guest web"
+}

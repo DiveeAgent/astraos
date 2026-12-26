@@ -1,0 +1,34 @@
+app "NAME"
+
+// Asks the web for something and shows it. app.json allows it: "network".
+state fact = none
+state busy = false
+state wrong = ""
+
+func ask() {
+    busy = true
+    wrong = ""
+    try {
+        let a = http.json("https://en.wikipedia.org/api/rest_v1/page/random/summary")
+        fact = [title: a.title, text: a.extract, site: a.content_urls.desktop.page]
+    } catch e { wrong = e }
+    busy = false
+}
+on start { ask() }
+
+window "NAME", width: 460, height: 420 {
+    column(gap: 16, align: .fill) {
+        gap(24)
+        if wrong != "" { nothing("cloud-slash", "Nothing came back", wrong) }
+        else if fact == none { stack { ring(none, 28) }.fill() }
+        else {
+            heading(fact.title)
+            scroll { text(fact.text).leading(1.5) }.fill()
+        }
+        row(gap: 10) {
+            if fact != none { button("Read More", symbol: "arrow-square-out") { app.open(fact.site) } }
+            gap()
+            button("Something Else", style: .main, disabled: busy) { ask() }
+        }
+    }.padding(22)
+}

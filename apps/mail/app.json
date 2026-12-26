@@ -1,0 +1,33 @@
+{
+  "id": "mail",
+  "name": "Mail",
+  "names": {
+    "it": "Mail",
+    "es": "Correo",
+    "fr": "Mail",
+    "de": "Mail",
+    "pt": "Correio"
+  },
+  "version": "27.3",
+  "author": "astraOS",
+  "about": "All your email accounts in one place.",
+  "icon": "email",
+  "category": "internet",
+  "words": [
+    "email",
+    "imap",
+    "posta",
+    "letters",
+    "inbox",
+    "mailto"
+  ],
+  "opens": [
+    "eml",
+    "mailto"
+  ],
+  "allow": [
+    "network",
+    "files",
+    "system"
+  ]
+}

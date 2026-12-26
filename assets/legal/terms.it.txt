@@ -1,0 +1,54 @@
+# Condizioni d'uso
+In parole semplici. Usando astraOS accetti quello che è scritto qui. È una traduzione: se differisce dal testo inglese vale quello inglese, per quanto la legge lo consente.
+
+## Che cosa ricevi
+Puoi usare astraOS sui tuoi computer, per te o per il tuo lavoro, gratis. astraOS è open source: il sistema e le sue app sono software libero con la GNU General Public License, versione 3 o successiva. Puoi studiarli, copiarli, modificarli e distribuirli, anche a pagamento, purché chi li riceve da te abbia gli stessi diritti e il codice sorgente. Il software è regolato da quella licenza, non da queste condizioni; i sorgenti sono su github.com/tnuproject/astraos.
+
+Il nome astraOS, il suo logo e i nostri servizi online (astraID, il Market, Musica nel cloud, PetalDrop via internet) non fanno parte di quella licenza. Una versione modificata deve avere un altro nome e non può presentarsi come nostra. Queste condizioni riguardano i servizi.
+
+Alcune parti sono state fatte da altri, con licenze proprie: i driver dei sistemi BSD e di Linux, Wine e molte altre. Sono tutte elencate su {site}/licences e in Impostazioni, alla voce Generali, Informazioni.
+
+## Il tuo computer viene attivato
+Quando configuri un computer nuovo serve internet: il computer chiede al nostro server di essere attivato. Poi una volta al giorno dice che c'è ancora. Senza connessione resta attivato per trenta giorni.
+
+Invia: una chiave creata sul computer; i numeri che i produttori hanno dato alla scheda madre e alle schede di rete, non così come sono ma come somme che non si possono riportare indietro; il modello; la versione di astraOS. Non invia il tuo nome, i tuoi file, che cosa fai o dove sei.
+
+Con questo il nostro server decide da solo se il computer viene servito. Le regole sono uguali per tutti e cercano programmi che si fingono persone, computer inventati e abusi: un gran numero di account creati su un solo computer, account bloccati che tornano sullo stesso computer, password provate di continuo. I numeri in vigore sono scritti su {site}/terms.
+
+## Quando un computer viene rifiutato
+Un computer che infrange queste regole viene rifiutato dal server: è un ban hardware. Appartiene al computer, quindi reinstallare astraOS non lo toglie. Dura per un certo tempo, più lungo se succede di nuovo, e poi finisce da solo.
+
+Un computer rifiutato non può usare gli astra Services: astraID, il Market, la musica nel cloud, PetalDrop e i download dell'assistente. Tutto il resto continua a funzionare: il computer, i tuoi file, le app che ci sono già e gli aggiornamenti del sistema.
+
+I ban hardware li fa solo il server. Nessuno che lavora per astraOS può decidere di disattivare un computer, e non ha modo di farlo. Se pensi che un ban sia sbagliato, dillo in Impostazioni, alla voce Generali, Attivazione: una persona lo legge e può toglierlo.
+
+## Il tuo astraID
+Un astraID è di una sola persona, e tu rispondi di quello che ci si fa. Devi avere l'età richiesta nel tuo paese, o il consenso di un genitore.
+
+Un astraID può essere bloccato dagli amministratori quando viene usato per fare del male ad altri, per diffondere ciò che la legge vieta, per ingannare o per disturbare i servizi. Ti viene detto e puoi rispondere. Quello che tenevi sui tuoi computer resta tuo. Puoi eliminare il tuo astraID, con tutto quello che contiene, in qualsiasi momento dalla sua pagina.
+
+## Che cosa il sistema non ti lascia fare
+Come su un telefono, chi usa astraOS non ha i diritti di amministratore (root): questo ti protegge dai programmi che vorrebbero prendere il controllo del computer. Le app del Market, per Linux e per Windows si installano senza.
+
+Chi scrive programmi può chiedere un astraID per sviluppatori, dicendo a che cosa serve. Decide una persona. Con quello si possono aprire le opzioni sviluppatore sui propri computer, insieme al Terminale e ai diritti di amministratore. Da quel momento puoi anche rompere il sistema: quello che ne segue è a tuo carico. Queste opzioni si richiudono quando l'astraID non è più da sviluppatore.
+
+Non cercare di aggirare l'attivazione o un ban per usare i servizi, e non aiutare altri a farlo. Resta intatto ciò che la licenza del software ti permette di fare con la tua copia.
+
+## App
+Le app del Market vengono guardate da una persona prima di comparire, ma appartengono a chi le fa, che ne risponde. I programmi per Linux e Windows arrivano da altrove, con le loro condizioni.
+
+## I tuoi dati
+Contatti, calendari, promemoria, note, foto e impostazioni che tieni nel tuo astraID vengono chiusi sul tuo computer con una chiave che hai solo tu. Noi non possiamo leggerli, e non possiamo riaprirli se perdi sia la password sia le parole di recupero. I brani in Musica e le cose inviate con PetalDrop a chi non ha un astraID non vengono chiusi in questo modo.
+
+Non c'è pubblicità e nulla misura quello che fai. Miria funziona sul tuo computer: quello che le dici non viene inviato a nessuno, a meno che tu le permetta di cercare sul web, e allora escono solo le parole della ricerca.
+
+Quello che il nostro server sa di te (il nome, l'indirizzo, i dispositivi, quando ci sei stato l'ultima volta) serve a far funzionare i servizi e a nient'altro, e non viene mai venduto. Puoi vederlo, correggerlo, portarlo con te e farlo cancellare. C'è scritto di più su {site}/privacy.
+
+## Aggiornamenti
+astraOS si aggiorna dalle sue versioni pubblicate su GitHub, che vede l'indirizzo internet del tuo computer come fa ogni sito. Ogni aggiornamento è firmato da noi e il tuo computer rifiuta quelli che non lo sono. Puoi scegliere quando e puoi tornare alla versione precedente. Una versione che chiude una falla pericolosa può essere richiesta prima che i servizi tornino a funzionare.
+
+## Nessuna promessa
+astraOS viene dato così com'è. Facciamo attenzione, ma non possiamo promettere che non abbia difetti o che i servizi ci siano sempre e, per quanto la legge lo consente, non rispondiamo di danni o dati persi. Tieni una copia di ciò che conta per te. I diritti che la legge ti dà come consumatore non vengono toccati da nulla di tutto questo.
+
+## Se queste condizioni cambiano
+Te lo diciamo prima, nel sistema e su {site}/terms, e te lo chiediamo di nuovo se si tratta di qualcosa di importante. Se non sei d'accordo puoi smettere di usare i servizi e portare con te i tuoi dati.

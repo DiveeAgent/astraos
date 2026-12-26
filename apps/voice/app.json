@@ -1,0 +1,28 @@
+{
+  "id": "voice",
+  "name": "Voice Memos",
+  "names": {
+    "it": "Memo vocali",
+    "es": "Notas de voz",
+    "fr": "Dictaphone",
+    "de": "Sprachmemos",
+    "pt": "Gravador"
+  },
+  "version": "27.0",
+  "author": "astraOS",
+  "about": "Record and organise audio.",
+  "icon": "voice",
+  "category": "media",
+  "words": [
+    "record",
+    "audio",
+    "registra",
+    "registratore",
+    "microfono"
+  ],
+  "allow": [
+    "files",
+    "programs",
+    "microphone"
+  ]
+}

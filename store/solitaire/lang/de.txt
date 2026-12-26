@@ -1,0 +1,11 @@
+Solitaire = Solitär
+{} moves = Züge: {}
+Finish = Abschließen
+Your best time! = Deine Bestzeit!
+You won! = Gewonnen!
+{} · {} moves = {} · Züge: {}
+{} games won of {} = Gewonnene Spiele: {} von {}
+Put away what fits = Passendes ablegen
+Turn three cards = Drei Karten umdrehen
+Rose = Rosa
+Sun = Sonne

@@ -1,0 +1,67 @@
+// Works out what is written: signs, brackets, powers, functions.
+struct Line { s = [], i = 0, percent = false, bad = false
+    func now() { return self.s[self.i] ?? "" }
+    func eat(c) { if self.now() == c { self.i += 1; return true }; return false }
+}
+func reckon(s) {
+    if s.empty { return none }
+    let r = Line(s: s.replace(" ", "").letters())
+    let v = sum_(r)
+    return r.bad or r.i < r.s.count or v != v ? none : v
+}
+func sum_(r) {
+    var v = product(r)
+    while true {
+        let c = r.now()
+        if c != "+" and c != "−" { return v }
+        r.i += 1; r.percent = false
+        let x = product(r); let y = r.percent ? v * x : x     // 200 + 10%
+        v = c == "+" ? v + y : v - y
+    }
+}
+func product(r) {
+    var v = sign_(r)
+    while true {
+        let c = r.now()
+        if c == "×" { r.i += 1; v = v * sign_(r); r.percent = false } else if c == "÷" { r.i += 1; v = v / sign_(r); r.percent = false }
+        else if c == "(" or c == "π" or c == "√" or c >= "a" and c <= "z" { v = v * sign_(r); r.percent = false }
+        else { return v }
+    }
+}
+func sign_(r) { if r.eat("−") { return -sign_(r) }; return power(r) }
+func power(r) {
+    var v = one(r)
+    while true {
+        if r.eat("%") { v = v / 100; r.percent = true }
+        else if r.eat("!") { if v < 0 or v != floor(v) or v > 170 { r.bad = true; return 0 }; var f = 1; var i = 2; while i <= v { f *= i; i += 1 }; v = f }
+        else if r.eat("^") { v = pow(v, sign_(r)) }
+        else { return v }
+    }
+}
+func one(r) {
+    let c = r.now()
+    if r.eat("(") { let v = sum_(r); r.eat(")"); r.percent = false; return v }
+    if r.eat("π") { return pi }
+    if r.eat("√") { return sqrt(one(r)) }
+    if c >= "0" and c <= "9" or c == "." {
+        var n = ""; while r.now() >= "0" and r.now() <= "9" or r.now() == "." { n += r.now(); r.i += 1 }
+        return n.number() ?? 0
+    }
+    if c >= "a" and c <= "z" {
+        var n = ""; while r.now() >= "a" and r.now() <= "z" { n += r.now(); r.i += 1 }
+        if n == "e" { return exp(1) }
+        if not r.eat("(") { r.bad = true; return 0 }
+        let x = sum_(r); r.eat(")"); let k = degrees ? pi / 180 : 1; r.percent = false
+        match n {
+            "sin" { return sin(x * k).round(8) }
+            "cos" { return cos(x * k).round(8) }
+            "tan" { return tan(x * k).round(8) }
+            "asin" { return asin(x) / k }
+            "acos" { return acos(x) / k }
+            "atan" { return atan(x) / k }
+            "ln" { return ln(x) }
+            "log" { return log10(x) }
+        }
+    }
+    r.bad = true; return 0
+}

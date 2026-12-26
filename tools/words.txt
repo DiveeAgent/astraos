@@ -1,0 +1,566 @@
+1 day before
+1 hour
+1 hour before
+1 minute
+10 minutes
+10 minutes before
+10 seconds
+15 minutes
+1½ hours
+2 hours
+2 minutes
+20 minutes
+3 hours
+3 seconds
+30 minutes
+30 minutes before
+4 hours
+45 minutes
+5 minutes
+5 minutes before
+6 hours
+A canvas that moves, for games
+Enter a name and a password of at least 4 characters.
+Account name
+Several suspended accounts were used on this computer.
+Acres
+Actions
+Activities
+After 1 hour
+After 1 minute
+After 15 minutes
+After 5 minutes
+Again
+Against the computer
+Alarms
+All
+All your files
+Choose what to share with this computer: notifications, calls, photos.
+Alt Tab
+Always
+Amateur
+Animals & Nature
+Applications
+Apps
+Archives
+Area
+Argentina
+Ask what to do
+Loads and displays data from the web
+At least 4 characters.
+At least 8 characters.
+Immediately
+At time of event
+Australia
+Australian Dollar
+Austria
+Automatic
+Back to the desktop
+Basic
+Battery
+Beginner
+Belgium
+Black wins
+Black wins on time
+Black wins: checkmate
+Blue
+Bluetooth…
+Both need an internet connection, but not the same network.
+Bottom left
+Bottom right
+Brazil
+Brazilian Real
+Updating system components
+British Pound
+Browser
+Building…
+Built
+Built in
+By Creation
+By Date
+By Kind
+By Name
+By Size
+Calculator
+Calendar
+Call
+Call Miria
+Calm
+Camera
+Canada
+Canadian Dollar
+Centimetres
+Change app
+Novice
+Chinese Yuan
+Choose a folder
+Clear
+Clear sky
+Clock
+Close Window
+Cloudy
+Club
+Code
+Colour
+Colourful
+Computer
+Connected
+Contacts
+Contrast
+Control Centre
+Convert
+Cool
+Copied
+Copied before
+Copying astraOS
+Creativity
+Cubic metres
+Cups
+Currency
+Czech Koruna
+Danish Krone
+Dark
+Data
+Date
+Date & Time…
+Days
+Declined
+Deg
+Denmark
+Desktop
+Develop
+Developer
+Development
+Devices, such as cameras and controllers
+Do nothing
+Documents
+Downloads
+Drafts
+Drama
+Drawing
+Drizzle
+Edges
+Education
+Either
+Emoji and signs
+Energy
+Entertainment
+Euro
+Every day
+Every month
+Every week
+Every year
+Everyone
+Major changes
+Expert
+Extra
+Fade
+Family
+Fast
+Favourites
+Feet
+Files
+Film
+Flags
+Flow
+Fog
+Food & Drink
+For 1 month
+For 1 week
+For 2 weeks
+For Windows.
+For astraOS and Linux. The most reliable option.
+For cameras, consoles and older devices. Files up to 4 GB.
+For disks used only with astraOS
+For disks used with Windows
+For every computer: astraOS, macOS and Windows.
+Blue–yellow (tritanopia)
+Green–red (deuteranopia)
+Red–green (protanopia)
+For drives shared with Windows and Mac
+France
+Free
+Fri
+Full name
+Full screen
+Gallons (US)
+Games
+Germany
+Getting ready…
+Downloading components…
+Gibibytes
+Gigabytes
+Glass
+Continue working on an existing project
+Advanced
+Grams
+Grandmaster
+Gray
+Green
+Tile window
+Can record audio
+Hectares
+Hello
+Hours
+Desktop and system preferences
+Hungarian Forint
+I know that everything on this disk will be erased
+Internal
+Inbox
+Inches
+Incoming
+India
+Indian Rupee
+Install astraOS
+Installer
+Installing the new version
+Internet
+Ireland
+This item cannot be played
+Something went wrong
+Italy
+Japan
+Japanese Yen
+Joules
+Kilobytes
+Kilocalories
+Kilograms
+Kilojoules
+Kilometres
+Kilometres per hour
+Kilowatt hours
+Knots
+Larger
+Largest
+Last 7 days
+Leaf
+Learn
+Left index finger
+Left little finger
+Left middle finger
+Left ring finger
+Left thumb
+Length
+Letters & Signs
+Lift the finger and try again
+Light
+Light years
+Lightweight
+List
+Litres
+Lock
+Locked (BitLocker)
+Locked (LUKS)
+London
+Scanning files
+Looks
+Master
+Mebibytes
+Medium
+Megabits
+Megabytes
+Memory card
+Metres
+Metres per second
+Mexican Peso
+Mexico
+Microphone
+Miles
+Miles per hour
+Milligrams
+Millilitres
+Millimetres
+Minimize
+Minutes
+Miria Settings…
+Mobile
+Mon
+Monday to Friday
+Mono
+Month
+More
+Increase contrast
+Mostly clear
+Movies
+Music
+Music & Film
+Nautical miles
+Netherlands
+Network
+Never
+New York
+Next desktop
+Next window of this app
+Night
+No
+No disk was found
+No limit
+No other disk is connected
+No location information
+Noir
+None
+Normal
+Norway
+Norwegian Krone
+The scan was not clear. Try again.
+Not now
+Notes
+Nothing
+Objects
+On battery
+On your phone, allow MyAstra to run in the background: Settings > Apps > MyAstra > Battery > Unrestricted.
+One window and one button
+Open MyAstra on the phone once.
+Open a Project…
+Can open the user's files without asking each time
+Invert colours
+Orange
+Other programs
+Ounces
+The server did not accept this computer.
+Outgoing
+PDF Documents
+Paper
+Partly cloudy
+People
+Phone
+Photos
+Picture
+Pictures
+Pink
+Pints (US)
+Plum
+Scan the code with your Android phone to install MyAstra.
+Polish Zloty
+Portugal
+Pounds
+Productivity
+Programs
+Purple
+Place the centre of your finger on the reader
+Quick note
+Fast. For simple questions and commands, on any computer.
+Quit the app
+Rad
+Rain
+Read Aloud
+Record the screen
+Redo
+Reminders
+Restart to set up astraOS for a new user.
+Restart the computer. Your files and settings are unchanged.
+Result
+Right index finger
+Right little finger
+Right middle finger
+Right ring finger
+Right thumb
+Romanian Leu
+Sat
+Scientific
+Screenshot
+Screenshot of a part
+Screenshot with tools
+Scroll; tap to right-click
+Sea
+Search for a city
+Search for a country
+Search for a keyboard
+Search for a language
+Seconds
+Can use the camera
+Select All
+Sent
+Sepia
+Settings
+Shades of grey
+Sharpness
+Show all windows
+Show the desktop
+Showers
+Scale
+Shut Down
+Signs
+Move more slowly and cover the whole reader
+Smaller
+Smileys
+Snow
+Soft
+Selected folders
+New features
+Bug fixes
+Sound
+Sound and the microphone
+Sounds
+Sound…
+South Korean Won
+Space
+Spain
+Can connect to the internet
+Speed
+Square
+Square feet
+Square kilometres
+Square metres
+Standard
+Starred
+Start
+Create an app from a template
+Can run other programs
+Stones
+Stopwatch
+Sun
+Swap
+Sweden
+Swedish Krona
+Swiss Franc
+Switzerland
+Symbols
+System
+Tablespoons
+Tablet
+Teaspoons
+Temperature
+Terabytes
+Texts
+The Desktop
+The camera
+Most capable. For longer texts and complex questions.
+The computer has been reset
+To repair the astraOS disk, use “Reinstall astraOS”.
+The internet
+The microphone
+The phone does not show its screen any more
+The reader is not responding
+The reader cannot store more fingerprints
+Balanced. Good understanding with fast responses.
+Same version
+The update server cannot be reached.
+The two passwords are not the same.
+The previous version has been restored
+An app with this name from another developer is already installed. Remove it first.
+There is no reader
+A checklist with saved items
+This app uses the name of a system app and will not be opened.
+This app is damaged.
+This app needs a newer astraOS. Update the system first.
+This app was modified after it was signed and will not be opened.
+This fingerprint has already been added
+This is not a program that can be opened here.
+Incorrect number.
+Three fingers down
+Three fingers sideways
+Three fingers up
+Thu
+Thunderstorm
+Time
+Tinted
+Tokyo
+Tonnes
+Too many incorrect passwords were entered on this computer.
+Tools
+Top left
+Top right
+Trash
+Travel & Places
+Trending
+Tue
+Turkish Lira
+Turn off the screen
+Two fingers
+US Dollar
+United Kingdom
+United States
+Recently Used
+Used lately
+User
+Utilities
+Verify
+An unusual number of accounts was created on this computer.
+Too many computers were activated from this network today. Try again tomorrow.
+Video
+Videos
+Vivid
+Volume
+Warm
+Warmth
+Waves
+Weather
+Weather, wide
+Web
+Web pages
+Wed
+Week
+Weeks
+Weight
+What was copied
+While PetalDrop is open
+While this is open
+White wins
+White wins on time
+White wins: checkmate
+Wi-Fi Settings…
+Windows of this app
+With a friend
+Wood
+Work
+World
+Writing the image
+Incorrect password
+Yards
+Year
+Years
+Yellow
+Yes
+Your Pictures folder
+Your files
+Your password was changed. Sign in with the new one.
+Zoom in
+Zoom out
+about storage language region date time update activation licence
+account
+account sync backup devices sign in register phone cloud
+and
+assistant voice dictation artificial intelligence model search
+background picture
+battery sleep lock saver power
+crop area capture screenshot
+dark light accent colour animations transparency
+dark light mode theme night
+default open with
+developer terminal linux root
+dictate voice write speak
+disk space
+emoji smileys symbols characters
+empty trash bin
+focus disturb quiet
+focus do not disturb silence quiet
+headphones mouse keyboard pair
+info version memory processor
+language region format
+layout shortcuts keys
+licence activation
+lock screen
+network internet password cable ethernet
+night shift warm evening
+password user picture face name login users
+password user picture face name login users fingerprint finger unlock
+remove open with default developer linux
+resolution brightness night scale monitor
+restart reboot
+screenshot capture picture screen
+scroll tap click speed trackpad gestures
+shutdown off power
+sleep suspend standby
+time zone hour
+update software version
+users account
+volume microphone speakers output input
+weather calendar clock
+widgets corners size icons hide
+Casual
+Intermediate
+No internet connection
+The update server cannot be reached
+The phone is not responding
+The installation drive is incomplete

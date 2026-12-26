@@ -1,0 +1,57 @@
+app "Disks"
+
+state all = none; state chosen = ""; state part = ""; state form = none; state busy = none; state wrong = ""
+let KINDS = [exfat: ["exFAT", "For every computer: astraOS, macOS and Windows."], ext4: ["Ext4", "For astraOS and Linux. The most reliable option."], ntfs: ["NTFS", "For Windows."], fat: ["FAT32", "For cameras, consoles and older devices. Files up to 4 GB."]]
+let COLORS = [#0a84ff, #30d158, #ff9f0a, #bf5af2, #ff375f, #64d2ff, #ffd60a, #ac8e68]
+on start { look() }
+on active { look() }
+every 4 { if busy == none and form == none { look() } }
+func look() { try { all = board.root("disk.all", [:]); wrong = "" } catch e { if all == none { all = [] }; wrong = e }; if not all.any({ it.dev == chosen }) { chosen = all[0]?.dev ?? ""; part = "" } }
+func nameOf(d) { let n = d.parts.filter({ it.label != "" }); return d.out and n.count > 0 ? n[0].label : d.model }
+func iconOf(d) { return d.way == "usb" ? "usb" : d.way == "card" ? "sim-card" : d.way == "nvme" ? "graphics-card" : "hard-drives" }
+func fsName(p) { return (KINDS[p.fs] ?? [none])[0] ?? [swap: "Swap", btrfs: "Btrfs", xfs: "XFS", iso: "ISO 9660", luks: "Locked (LUKS)", bitlocker: "Locked (BitLocker)", apfs: "APFS", hfs: "HFS+", ext3: "Ext3", ext2: "Ext2"][p.fs] ?? (p.role == "bios" ? "Start" : t("Unknown")) }
+func partName(p) { return p.name != "" ? p.name : p.role == "efi" ? t("Startup (EFI)") : p.role == "swap" ? t("Swap") : p.at == "/" ? "astraOS" : t("Part {}", p.num) }
+func mount(p) { try { let at = board.root("disk.open", [part: p.dev]); look(); board.launch("files", [at]) } catch e { alert("This disk cannot be opened", t(e)) } }
+func parts_() { return all.flatMap({ it.parts }) }
+func eject(d) { try { board.root("disk.shut", [disk: d.dev]) } catch e { return alert("This disk is still being used", t(e)) }; notify("Disks", t("“{}” can be safely removed.", nameOf(d)), symbol: "eject.fill"); look() }
+/// Does something as administrator and shows how far it is.
+func work(what, with, title) { busy = [title: title, text: "", part: none]; spawn { while busy != none { let n = try board.ask("now"); if n != none and busy != none { busy.text = n.text ?? ""; busy.part = n.part }; sleep(0.3) } }; var out = none; var e_ = none; try { out = board.root(what, with) ?? true } catch e { e_ = e }; busy = none; if e_ != none { throw e_ }; look(); return out }
+func needs(d) { return not d.out }
+func looked(p) { let d = all.find({ x in p in x.parts }); if needs(d) { form = [kind: "check", d: d, p: p, word: "", wrong: ""] } else { looked2(p, "") } }
+func looked2(p, w) { form = none; try { let r = work("disk.check", [part: p.dev, word: w], t("Checking “{}”", partName(p))); alert(r.looked ? "Disk check complete" : "No faults found", r.looked ? "The disk is in use. No changes were made." : "Faults were repaired where possible.", symbol: "check-circle.fill") } catch e { alert("The disk could not be checked", e) } }
+func erase() { let f = form; f.wrong = ""; let to = f.p == none ? [disk: f.d.dev, fs: f.fs, name: f.name, word: f.word] : [part: f.p.dev, fs: f.fs, name: f.name, word: f.word]; form = none; try { work(f.p == none ? "disk.erase" : "disk.format", to, t("Erasing “{}”", f.p == none ? nameOf(f.d) : partName(f.p))); notify("Disks", t("“{}” is ready.", f.name), symbol: "check-circle.fill") } catch e { if e == "Incorrect password" { f.wrong = e; f.word = ""; form = f } else { alert("The disk could not be erased", e) } } }
+func image_(d) { let f = files.pick(kinds: ["iso", "img", "raw"], title: "Choose an image"); if f != none { form = [kind: "image", d: d, from: f, word: "", wrong: "", sure: false] } }
+func write_() { let f = form; form = none; try { work("disk.write", [disk: f.d.dev, from: f.from, word: f.word], t("Writing “{}”", f.from.name)); alert("The image is on the disk", "You can start a computer from it now.", symbol: "check-circle.fill") } catch e { if e == "Incorrect password" { f.wrong = e; f.word = ""; form = f } else { alert("The image could not be written", e) } } }
+
+func can(p, l) { return p.fs in l }
+func ask_(d, p) { part = p?.dev ?? ""; form = [kind: "erase", d: d, p: p, name: p == none or p.name == "" ? t("Untitled") : p.name, fs: p == none ? (d.out ? "exfat" : "ext4") : KINDS[p.fs] != none ? p.fs : "exfat", word: "", wrong: ""] }
+let OPENS = ["ext4", "ext3", "ext2", "exfat", "ntfs", "fat", "btrfs", "xfs", "iso"]; let CHECKS = ["ext4", "ext3", "ext2", "exfat", "ntfs", "fat"]
+
+window "Disks", width: 860, height: 560, minWidth: 640, minHeight: 420 { let d = (all ?? []).find({ it.dev == chosen })
+    split {
+        sidebar(width: 220) { for g in [[false, "Internal"], [true, "Connected"]] { let l = (all ?? []).filter({ it.out == g[0] }); if not l.empty { section(g[1]); for x in l { sideItem(nameOf(x), symbol: iconOf(x), selected: x.dev == chosen, badge: x.size.bytes()) { chosen = x.dev; part = "" }.id(x.dev).context { if x.out { command("Eject", symbol: "eject") { eject(x) }; line() }; command("Write an image to it", symbol: "disc", disabled: x.system or x.ro) { chosen = x.dev; image_(x) }; command("Erase…", symbol: "eraser", red: true, disabled: x.system or x.ro) { chosen = x.dev; ask_(x, none) } } } } } }
+        if d == none { if all == none { column { ring(none, 32) }.center().fill() } else { nothing("hard-drives", "No disk found", wrong) } }
+        else { scroll { column(gap: 18, align: .fill) {
+            row(gap: 16) { symbol(iconOf(d), 44).color(.text2); column(gap: 2) { title(nameOf(d)).lines(1); small([d.model, d.size.bytes(), [usb: "USB", nvme: "NVMe", ata: "SATA", card: t("Memory card"), virtual: t("Virtual")][d.way] ?? ""].filter({ it != "" }).join(" · ")) }.fillWidth(); if d.out { button("Eject", symbol: "eject") { eject(d) } } }
+            let given = d.parts.map({ it.size }).sum(); let w = win.width - 220 - 52
+            column(gap: 9, align: .fill) { row(gap: 3) { for i, p in d.parts { let c = COLORS[i % 8]; let k = max(6, (w - d.parts.count * 3) * p.size / d.size); stack { stack { gap() }.fill().background(c.fade(0.28)); if p.used != none { row(gap: 0) { stack { gap() }.width(k * p.used / p.size).fillHeight().background(c); gap() }.fill() } }.width(k).height(34).round(7).clip().border(part == p.dev ? .text : .clear, part == p.dev ? 2 : 0).onTap { part = p.dev }.press(0.97).tip(partName(p)) }; if given < d.size * 0.98 { stack { gap() }.fillWidth().height(34).round(7).background(.field) } }
+                if d.parts.empty { small("This disk is empty, or its content is not known.") } }
+            column(gap: 2, align: .fill) { for i, p in d.parts { let on = part == p.dev; column(gap: 10, align: .fill) {
+                row(gap: 12) { stack { gap() }.size(12, 12).round(6).background(COLORS[i % 8]); column(gap: 0) { label(partName(p)).lines(1); small(fsName(p) + (p.at != none ? " · " + t("open in {}", p.at) : "")).lines(1) }.fillWidth(); if p.used != none { small(t("{} free", p.free.bytes())) }; text(p.size.bytes(), 13).digits() }
+                if on { row(gap: 8) { gap(); if p.at == none and can(p, OPENS) { button("Open", symbol: "folder-open") { mount(p) } }; if p.at != none { button("Show in Files", symbol: "folder-open") { board.launch("files", [p.at]) } }; if can(p, CHECKS) { button("Check", symbol: "first-aid-kit") { looked(p) } }; if not p.system and not d.ro { button("Erase…", symbol: "eraser", style: .red) { ask_(d, p) } } }.enter(.fade) }
+            }.padding(14, 11).round(8).background(on ? .card : .clear).hover().id(p.dev).onTap { part = on ? "" : p.dev }.press(0.99).context {
+                if p.at != none { command("Show in Files", symbol: "folder-open") { board.launch("files", [p.at]) } } else { command("Open", symbol: "folder-open", disabled: not can(p, OPENS)) { mount(p) } }; command("Check", symbol: "first-aid-kit", disabled: not can(p, CHECKS)) { looked(p) }; line(); command("Erase…", symbol: "eraser", red: true, disabled: p.system or d.ro) { ask_(d, p) }
+            } } }
+            group { setting("Erase the whole disk", sub: d.system ? "astraOS is running from this disk. Use the astra Recovery Tool." : "All data is deleted and the disk is reformatted") { button("Erase…", disabled: d.system or d.ro) { ask_(d, none) } }
+                setting("Write an image to it", sub: "Create a bootable disk") { button("Choose…", disabled: d.system or d.ro) { image_(d) } } }
+        }.padding(24, 20) }.fill() }
+    }
+    if form != none { let f = form; let who = f.p != none ? partName(f.p) : nameOf(f.d); sheet(close: { form = none }, width: 400) {
+        if f.kind == "erase" { row(gap: 12) { symbol("eraser", 32).color(.red); column(gap: 1) { text(t("Erase “{}”?", who), 17).weight(600).lines(2); small(t("All data on it ({}) will be permanently erased.", (f.p ?? f.d).size.bytes())) }.fillWidth() }; label("Name"); field($f.name).focus(); label("Format"); for k, v in KINDS { row(gap: 11) { check(f.fs == k, round: true) { f.fs = k }; column(gap: 0) { text(v[0], 13.5).weight(600); small(v[1]) }.fillWidth() }.onTap { f.fs = k }.press(0.99) } }
+        else if f.kind == "image" { row(gap: 12) { symbol("disc", 32).color(.text2); column(gap: 1) { text(t("Write “{}” to “{}”?", f.from.name, who), 16).weight(600).lines(3); small("All data on the disk will be permanently erased.") }.fillWidth() } }
+        else { row(gap: 12) { symbol("first-aid-kit", 32).color(.text2); text(t("Check “{}”?", who), 17).weight(600).fillWidth() } }
+        let go_ = { if f.kind == "erase" { erase() } else if f.kind == "image" { write_() } else { looked2(f.p, f.word) } }
+        if needs(f.d) { field($f.word, hint: "Your password", secret: true, onEnter: go_) }; if f.wrong != "" { text(f.wrong, 12.5).color(.red) }
+        row { gap(); button("Cancel") { form = none }; button(f.kind == "erase" ? "Erase" : f.kind == "image" ? "Write" : "Check", style: f.kind == "check" ? .main : .red, disabled: f.kind == "erase" and f.name.trim().empty, action: go_) } } }
+    if busy != none { sheet(width: 340) { heading(busy.title); progress(busy.part); small(busy.text == "" ? "Preparing…" : busy.text).lines(1); small("Keep the disk connected.") } }
+}

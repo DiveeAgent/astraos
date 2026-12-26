@@ -1,0 +1,32 @@
+{
+  "id": "calls",
+  "name": "Phone",
+  "names": {
+    "it": "Telefono",
+    "es": "Teléfono",
+    "fr": "Téléphone",
+    "de": "Telefon",
+    "pt": "Telefone"
+  },
+  "version": "27.1",
+  "author": "astraOS",
+  "about": "Make and receive calls with your phone.",
+  "icon": "phone",
+  "category": "internet",
+  "words": [
+    "call",
+    "calls",
+    "dial",
+    "chiamate",
+    "chiama",
+    "telefonare",
+    "recenti",
+    "keypad"
+  ],
+  "opens": [
+    "tel"
+  ],
+  "allow": [
+    "files"
+  ]
+}

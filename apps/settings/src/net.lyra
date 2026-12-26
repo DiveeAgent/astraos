@@ -1,0 +1,45 @@
+// Wi-Fi, Bluetooth, sound, notifications.
+state joining = none
+component strength(n) { symbol(n > 66 ? "wifi-high.bold" : n > 33 ? "wifi-medium.bold" : "wifi-low.bold", 18).color(.text2) }
+func forget(n) { if confirm(t("Forget “{}”?", n), "You will need to enter its password again.", yes: "Forget") { board.ask("forget", n) } }
+func join(n) { if n.saved or not n.locked { spawn { try { board.ask("join", [name: n.name]) } catch e { joining = [name: n.name, pass: "", wrong: true] } } } else { joining = [name: n.name, pass: ""] } }
+component wifi() { leaf("Wi-Fi", none) {
+    if sys.cable { group { setting("Cable", symbol: "plugs-connected.fill", color: hue.green, sub: "Connected") { circleOn() } } }
+    if sys.wifi_there == false { group { nothing("wifi-slash", "No Wi-Fi was found", "This computer has no Wi-Fi card, or it is not supported yet.").height(200) } } else {
+        group { setting("Wi-Fi", symbol: "wifi-high.bold", color: hue.blue, sub: sys.wifi ? "" : "Turn it on to see the networks near you") { toggle(sys.wifi) { v in sys.wifi = v; board.ask("wifi", v) } }
+            if sys.wifi and (sys.net ?? "") != "" { setting(sys.net, sub: "Connected", symbol: "check.bold", color: hue.green) { strength(sys.signal ?? 0); button("Forget…") { forget(sys.net) } }.context { command("Forget…", symbol: "trash", red: true) { forget(sys.net) } } } }
+        if sys.wifi { group("Networks near you") { let l = (sys.nets ?? []).filter { not it.on }; if l.empty { row { gap(); ring(none, 22); gap() }.padding(20) }
+            for n in l { setting(n.name, sub: n.saved ? t("Saved") : "", onTap: { join(n) }) { if sys.joining == n.name { ring(none, 18) }; if n.locked { symbol("lock-simple.fill", 14).color(.text3) }; strength(n.signal) }.id(n.name).enter(.fade).context { command("Connect", symbol: "wifi-high") { join(n) }; if n.saved { command("Forget…", symbol: "trash", red: true) { forget(n.name) } } } } } }
+    }
+} }
+component joinSheet() {
+    let j = joining; let ok = { j.busy = true; j.wrong = false; try { board.ask("join", [name: j.name, pass: j.pass]); joining = none } catch e { j.busy = false; j.wrong = true } }
+        sheet(close: { joining = none }, width: 360) { row { gap(); symbol("wifi-high", 36).color(.text2); gap() }; text(t("Password for “{}”", j.name), 15.5).weight(600).center(); field($j.pass, hint: "Password", secret: true, center: true, onEnter: ok).focus(); if j.wrong { text("Could not connect. Check the password.", 12.5).color(.red).center() }; row(gap: 8) { button("Cancel") { joining = none }.fillWidth(); button("Connect", style: .main, action: ok, disabled: j.busy).fillWidth() } }
+}
+component circleOn() { stack { gap() }.size(9, 9).round(4.5).background(#30d158) }
+component bluetooth() { leaf("Bluetooth", none) {
+    if sys.bt_there == false { group { nothing("bluetooth-slash", "No Bluetooth was found", "").height(200) } } else {
+        group { setting("Bluetooth", symbol: "bluetooth.bold", color: hue.blue, sub: sys.bt ? t("Seen by others as “{}”", sys.name) : "") { toggle(sys.bt) { v in sys.bt = v; board.ask("bt", v) } } }
+        if sys.bt { let l = sys.devs ?? []; let mine = l.filter { it.paired }; let row_ = { d in setting(d.name, sub: d.on ? t("Connected") + (d.battery != none ? " · " + d.battery + "%" : "") : d.paired ? "Not connected" : "", symbol: d.kind.has("head") or d.kind.has("audio") ? "headphones.fill" : d.kind.has("mouse") ? "mouse.fill" : d.kind.has("key") ? "keyboard.fill" : d.kind.has("phone") ? "device-mobile.fill" : d.kind.has("game") ? "game-controller.fill" : "bluetooth.bold") { button(d.on ? "Disconnect" : "Connect") { board.ask("btdev", d.mac) } }.id(d.mac).context { command(d.on ? "Disconnect" : "Connect", symbol: "bluetooth") { board.ask("btdev", d.mac) } } }
+            if not mine.empty { group("My devices") { for d in mine { row_(d) } } }
+            group("Near you") { let o = l.filter { not it.paired and not it.name.empty }; if o.empty { row(gap: 10) { gap(); ring(none, 20); small("Searching for devices…"); gap() }.padding(18) }; for d in o { row_(d) } } }
+    }
+} }
+component sounds() { leaf("Sound", none) {
+    group { setting("Volume", symbol: "speaker-high.fill", color: hue.rose) { slider(sys.volume ?? 0, symbol: "") { v in sys.volume = v; board.ask("volume", v) }.width(230); small(((sys.volume ?? 0) * 100).round() + "%").width(38) }; setting("Mute", symbol: "speaker-slash.fill", color: hue.grey) { toggle(sys.mute) { v in sys.mute = v; board.ask("mute") } } }
+    group("Output") { devices(sys.outs ?? [], "speaker-high.fill") }
+    group("Input") { devices(sys.ins ?? [], "microphone.fill"); setting("Sensitivity", symbol: "microphone.fill", color: hue.orange) { slider(sys.mic ?? 0) { v in sys.mic = v; board.ask("mic", v) }.width(230); small(((sys.mic ?? 0) * 100).round() + "%").width(38) } }
+    group { setting("System sounds", symbol: "music-note.fill", color: hue.purple, sub: "Notifications, lock, screenshots") { toggle(conf.sound_ui) { v in put("sound_ui", v); if v { board.ask("sound", "note") } } } }
+} }
+component devices(l, sign) { if l.empty { setting("No devices connected") { } }; for o in l { let low = o[1].lower(); setting(o[1], symbol: low.has("head") or low.has("cuff") or low.has("buds") ? "headphones.fill" : low.has("hdmi") or low.has("display") ? "monitor.fill" : sign, onTap: { board.ask("out", o[0]); ask() }) { if o[2] { symbol("check.bold", 16).color(.accent) } } } }
+let HOURS = (0..48).map { it * 30 }
+func clockOf(m) { let h = (m / 60).floor(); let r = (m % 60 < 10 ? "0" : "") + (m % 60); return conf.h24 ? (h < 10 ? "0" : "") + h + ":" + r : ((h + 11) % 12 + 1) + ":" + r + (h < 12 ? " AM" : " PM") }
+func clockAt(s) { let d = date(s); return clockOf(d.hour * 60 + d.minute) }
+component notes() { if all.empty { spawn { all = board.ask("apps") } }; leaf("Notifications", none) {
+    group { setting("Do not disturb", symbol: "moon.fill", color: hue.indigo, sub: conf.focus and conf.quiet_until > 0 ? t("Until {}", clockAt(conf.quiet_until)) : "Notifications are silenced and kept for later") { toggle(conf.focus) { v in put("focus", v); conf.quiet_until = 0 } }
+        setting("Scheduled", symbol: "clock.fill", color: hue.indigo, sub: "Turns on and off automatically") { toggle(conf.quiet_plan) { v in put("quiet_plan", v) } }
+        if conf.quiet_plan { setting("Between") { picker(HOURS.map({ m in [id: m, name: clockOf(m)] }), conf.quiet_from) { v in put("quiet_from", v) }; small("and"); picker(HOURS.map({ m in [id: m, name: clockOf(m)] }), conf.quiet_to) { v in put("quiet_to", v) } }
+            row(gap: 7) { for i in [1, 2, 3, 4, 5, 6, 0] { let on = conf.quiet_days[i]; stack { text(WDAYS[i].t(), 12).weight(600).color(on ? .onAccent : .text2).lines(1) }.fillWidth().height(30).round(7).background(on ? .accent : .press).press(0.94).onTap { let d = conf.quiet_days.copy(); d[i] = not on; put("quiet_days", d) }.id(i) } }.padding(16, 12) }
+         setting("Sound", symbol: "speaker-high.fill", color: hue.rose) { toggle(conf.sound_ui) { v in put("sound_ui", v) } } }
+    group("Manage notifications for each app") { for a in all.filter({ not it.hidden }) { setting(a.name, icon: a.icon) { picker([[id: "yes", name: "Yes"], [id: "loud", name: "Always"], [id: "no", name: "No"]], a.id in conf.quiet_apps ? "no" : a.id in conf.loud_apps ? "loud" : "yes") { v in let q = conf.quiet_apps.filter { it != a.id }; let l = conf.loud_apps.filter { it != a.id }; if v == "no" { q.add(a.id) }; if v == "loud" { l.add(a.id) }; put("quiet_apps", q); put("loud_apps", l) } }.id(a.id) } }
+} }

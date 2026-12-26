@@ -1,0 +1,77 @@
+app "Mail"
+
+save accounts = []; save kept = [:]; save outbox = []; save trust = [:]; save set_ = [stay: true, pics: false, wait: 8]
+state open_ = [:]; state boxes = [:]; state unseen = [:]; state at = ["*", "inbox"]; state chosen = none; state msg = none; state wrong = ""; state find = ""; state found = none; state busy = 0; state form = none; state people_ = []; state picked = []; state plain_ = false; state news = [:]
+
+on start { for k, v in kept { boxes[k] = v }; if set_.stay and not accounts.empty { app.stay() }; if accounts.empty { form = blank_() }; for a in accounts { let x = a; spawn { enter(x) } }; loadPeople(); spawn { deliver() } }
+on active { loadPeople() }
+on reopen { open("main") }
+on open(l) { for f in l { if f.starts("mailto:") { let q = f.after("?"); let get = { k in let p = f.has("?") ? q.split("&").find({ it.lower().starts(k + "=") }) : none; p == none ? "" : p.after("=").replace("+", "%20").unurl() }; write_(to: f.after("mailto:").before("?").unurl(), subject: get("subject"), text: get("body")) } else if f.ext.lower() == "eml" { let m = try post.file(f); if m != none { m.alone = true; chosen = none; msg = m; open("main") } } else if f == "new" { write_() } else if files.exists(f) { write_(files: [f]) } } }
+every 60 { for a in accounts { let x = a; spawn { renew(x) } }; deliver() }
+
+func loadPeople() { try { people_ = files.read("~/.local/share/astra/contacts.json").json().flatMap({ c in c.mails.map({ m in [name: (c.first + " " + c.last).trim(), mail: m.v, face: c.face] }) }) } catch e { print(e) } }
+func blank_() { return [id: uuid().slice(0, 8), name: "", mail: "", word: "", reads: [host: "", port: 993, lock: "tls", user: ""], sends: [host: "", port: 465, lock: "tls", user: ""], sign: "", color: accounts.count % 6, folders: [], hand: false, fresh: true, wrong: ""] }
+func acc(id) { return accounts.find({ it.id == id }) }
+func key(a, path) { return a + "|" + path }
+func box(k) { return boxes[k] }
+func special(a, role) { return a.folders.find({ it.role == role }) }
+/// The folders that are shown now: one, or the same of every account.
+func here() { return at[0] == "*" ? accounts.map({ a in [a, special(a, at[1])] }).filter({ it[1] != none }).map({ [it[0].id, it[1].path] }) : [at] }
+func rows() { if found != none { return found }; if at[0] == "out" { return [] }; let l = here().flatMap({ h in (box(key(h[0], h[1])) ?? [rows: []]).rows }); return at[0] == "*" and at[1] == "star" ? [] : l.sortBy({ it.time }, down: true) }
+
+func enter(a) {
+    wrong = ""; busy += 1
+    try { let w = secret.get(a.id) ?? ""; let r = a.reads.merge([word: w]); let s = a.sends.merge([word: w]); post.open(a.id, reads: r, sends: s); open_[a.id] = true; a.folders = post.folders(a.id); renew(a); for f in a.folders { if f.role == "" or f.role in ["drafts", "junk"] { unseen[key(a.id, f.path)] = try post.unseen(a.id, f.path) ?? 0 } } }
+    catch e { open_[a.id] = false; wrong = why(e, a.mail) }
+    busy -= 1
+}
+func renew(a) { if open_[a.id] != true { if open_[a.id] == false { open_[a.id] = none; enter(a) }; return }; let i = special(a, "inbox"); if i == none { return }; load(a.id, i.path, quiet: true); if at[0] == a.id and at[1] != i.path { load(at[0], at[1], quiet: true) } }
+func load(id, path, quiet = false, more = false) {
+    let k = key(id, path); let old = box(k); if not quiet { busy += 1 }
+    try {
+        let r = post.list(id, path, skip: more ? old.rows.count : 0, count: 60); for x in r.rows { x.acc = id; x.path = path; x.stamp = r.stamp }
+        if more { r.rows = (old.rows + r.rows).group({ str(it.uid) }).values.map({ it[0] }).sortBy({ it.uid }, down: true) } else if old != none and old.stamp == r.stamp and old.rows.count > r.rows.count and not r.rows.empty { let low = r.rows[r.rows.count - 1].uid; r.rows = r.rows + old.rows.filter({ o in o.uid < low }) }
+        let a = acc(id); let inbox_ = a != none and special(a, "inbox")?.path == path
+        if inbox_ and old != none and old.stamp == r.stamp and not more { let top = old.rows.empty ? 0 : old.rows[0].uid; let fresh = r.rows.filter({ x in x.uid > top and not x.seen and not x.from.some({ f in accounts.some({ it.mail.lower() == f.mail.lower() }) }) }); tell(fresh) }
+        boxes[k] = r; kept[k] = [count: r.count, stamp: r.stamp, rows: r.rows.slice(0, 60)]; if inbox_ { unseen[k] = post.unseen(id, path); badge_() }
+        if chosen != none and chosen.acc == id and chosen.path == path { chosen = r.rows.find({ it.uid == chosen.uid }) ?? chosen }
+    } catch e { if not quiet { wrong = t(e) } else if e.has("connection") or e.has("answer") { open_[id] = false } }
+    if not quiet { busy -= 1 }
+}
+func badge_() { var n = 0; for a in accounts { let i = special(a, "inbox"); if i != none { n += unseen[key(a.id, i.path)] ?? 0 } }; board.badge(n > 0 ? n : "") }
+func tell(l) { if l.count > 3 { notify("Mail", t("{} new messages", l.count), symbol: "envelope-simple.fill") { open("main") } } else { for x in l { let y = x; notify(who(x.from), x.subject + (x.gist == "" ? "" : "\n" + x.gist), symbol: "envelope-simple.fill") { open("main"); at = ["*", "inbox"]; show(y) } }; if not l.empty { board.ask("sound", "note") } } }
+
+func who(l) { if l.empty { return t("No sender") }; let p = l[0]; let c = people_.find({ it.mail.lower() == p.mail.lower() }); return c != none and c.name != "" ? c.name : p.name != "" ? p.name : p.mail }
+func whos(l) { return l.map({ who([it]) }).join(", ") }
+func when_(s) { let d = date(s); let n = date(now()); return d.year == n.year and d.month == n.month and d.day == n.day ? when(s, as: "time") : now() - s < 6 * 86400 ? when(s, as: "E") : d.year == n.year ? when(s, as: "short") : d.day + "/" + d.month + "/" + (d.year % 100) }
+func show(r) { chosen = r; msg = none; plain_ = false; wrong = ""; picked = []; let a = acc(r.acc); if a != none and special(a, "drafts")?.path == r.path { draft_(r); return }
+    try { let m = post.read(r.acc, r.path, r.uid, stamp: r.stamp ?? 0); if chosen == r { m.pics = set_.pics or trust[m.from.empty ? "" : m.from[0].mail.lower()] == true; msg = m; if not r.seen { flag([r], "seen", true) } } } catch e { if chosen == r { wrong = t(e) } } }
+func flag(l, what, on) { for r in l { if what == "seen" and r.seen != on { let k = key(r.acc, r.path); unseen[k] = max(0, (unseen[k] ?? 0) + (on ? -1 : 1)) }; r[what] = on }; badge_(); for k, g in l.group({ it.acc + "|" + it.path }) { let x = g; try post.flag(x[0].acc, x[0].path, x.map({ it.uid }), what, on) } }
+func next_(l) { let v = rows(); let i = v.findIndex({ it == l[0] }); let n = v.filter({ x in not l.some({ it == x }) }); chosen = none; msg = none; picked = []; if l.count == 1 and i != none and i < n.count and win.width > 0 { show(n[i]) } }
+func drop_(l) { for r in l { let b = box(key(r.acc, r.path)); if b != none { b.rows.remove(r); b.count -= 1 }; if found != none { found.remove(r) }; if not r.seen { let k = key(r.acc, r.path); unseen[k] = max(0, (unseen[k] ?? 0) - 1) } }; badge_() }
+func to_(l, role) { let undo = l; let where_ = []; for r in l { let a = acc(r.acc); let f = special(a, role); if f == none { try { post.folder(a.id, [archive: "Archive", trash: "Trash", junk: "Junk"][role]); a.folders = post.folders(a.id); f = special(a, role) } }; if f != none and f.path != r.path { where_.add([r, f.path]) } }; next_(l); drop_(where_.map({ it[0] })); for w in where_ { try { post.move(w[0].acc, w[0].path, [w[0].uid], w[1]); boxes.remove(key(w[0].acc, w[1])) } catch e { wrong = t(e); load(w[0].acc, w[0].path, quiet: true) } } }
+func bin(l) { let gone = l.filter({ r in special(acc(r.acc), "trash")?.path == r.path }); if gone.empty { to_(l, "trash"); return }; if confirm(gone.count == 1 ? "Permanently delete this message?" : t("Permanently delete {} messages?", gone.count), "This cannot be undone.", yes: "Delete", red: true) { next_(gone); drop_(gone); for k, g in gone.group({ it.acc + "|" + it.path }) { let x = g; try { post.wipe(x[0].acc, x[0].path, x.map({ it.uid })) } catch e { wrong = t(e) } } } }
+func move_(l, a, path) { next_(l); drop_(l); for r in l { try { post.move(r.acc, r.path, [r.uid], path) } catch e { wrong = t(e) } }; load(a, path, quiet: true) }
+func search_() { let q = find.trim(); if q == "" { found = none; return }; busy += 1; let l = []; for h in here() { try { let r = post.find(h[0], h[1], q); for x in r { x.acc = h[0]; x.path = h[1]; x.stamp = box(key(h[0], h[1]))?.stamp ?? 0 }; l.addAll(r) } catch e { wrong = t(e) } }; if find.trim() == q { found = l.sortBy({ it.time }, down: true) }; busy -= 1 }
+func go(a, path) { at = [a, path]; found = none; find = ""; picked = []; chosen = none; msg = none; for h in here() { let x = h; spawn { load(x[0], x[1]) } } }
+
+func speaks(s, l) { return l.some({ s.has(it) }) }
+/// Writing.
+func write_(to = "", cc = "", subject = "", text = "", files = [], answers = none, from = "", old = none) { let a = acc(from) ?? accounts[0]; if a == none { form = blank_(); return }; let s = a.sign == "" ? "" : "\n\n-- \n" + a.sign; open("write", [from: a.id, to: to, cc: cc, bcc: "", more: cc != "", subject: subject, text: old == none ? s + text : text, files: files, answers: answers, old: old, wrong: ""]) }
+func quote_(m) { return "\n\n" + t("On {}, {} wrote:", when(m.time ?? now(), as: "date"), who(m.from)) + "\n" + m.text.trim().split("\n").map({ "> " + it }).join("\n") }
+func re_(s, k) { return s.lower().starts(k + ":") ? s : (k == "re" ? "Re: " : "Fwd: ") + s }
+func full(p) { return p.name == "" or p.name.has(",") ? p.mail : p.name + " <" + p.mail + ">" }
+func answer(all) { let m = msg; let r = chosen; let me = accounts.map({ it.mail.lower() }); let to = m.reply.empty ? m.from : m.reply; if to.some({ it.mail.lower() in me }) { to = m.to }; let cc = all ? (m.to + m.cc).filter({ p in not (p.mail.lower() in me) and not to.some({ it.mail.lower() == p.mail.lower() }) }) : []; write_(to: to.map({ full(it) }).join(", ") + ", ", cc: cc.map({ full(it) }).join(", "), subject: re_(m.subject, "re"), text: quote_(m), answers: [id: m.id, refs: m.refs, row: r], from: r?.acc ?? "") }
+func forward() { let m = msg; write_(subject: re_(m.subject, "fwd"), text: "\n\n---------- " + t("Forwarded message") + " ----------\n" + t("From") + ": " + m.from.map({ full(it) }).join(", ") + "\n" + t("Subject") + ": " + m.subject + "\n\n" + m.text, files: m.files.map({ it.path }), from: chosen?.acc ?? "") }
+func draft_(r) { try { let m = post.read(r.acc, r.path, r.uid, stamp: r.stamp ?? 0); chosen = none; write_(to: m.to.map({ full(it) }).join(", "), cc: m.cc.map({ full(it) }).join(", "), subject: m.subject, text: m.text, files: m.files.map({ it.path }), from: r.acc, old: r) } catch e { wrong = t(e) } }
+func letter(d) { let a = acc(d.from); return [from: full([name: a.name, mail: a.mail]), to: d.to, cc: d.cc, bcc: d.bcc, subject: d.subject, text: d.text, files: d.files, answers: d.answers?.id ?? "", thread: d.answers?.refs ?? ""] }
+func deliver() { for o in outbox.slice(0) { if o.at <= now() and o.going != true { let d = o.d; let a = acc(d.from); if a == none { outbox.remove(o); continue }; if open_[a.id] != true { continue }; o.going = true; let l = letter(d); let keep = d.from != "" and a.reads.host.has("gmail") ? "" : special(a, "sent")?.path ?? ""
+    try { post.send(a.id, from: l.from, to: l.to, cc: l.cc, bcc: l.bcc, subject: l.subject, text: l.text, files: l.files, answers: l.answers, thread: l.thread, keep: keep); outbox.remove(o); board.ask("sound", "done"); if d.answers?.row != none { flag([d.answers.row], "answered", true) }; if d.old != none { let r = d.old; drop_([r]); try post.wipe(r.acc, r.path, [r.uid]) }; let s = special(a, "sent"); if s != none and at[1] in [s.path, "sent"] { load(a.id, s.path, quiet: true) } }
+    catch e { o.going = false; if e.has("network") or e.has("does not answer") or e.has("was closed") { o.at = now() + 60 } else { outbox.remove(o); d.wrong = why(e, a.mail); open("write", d); notify("The message was not sent", d.wrong, symbol: "warning.fill") } } } } }
+func send_(d) { let l = post.people(d.to) + post.people(d.cc) + post.people(d.bcc); if l.empty { d.wrong = t("Add at least one recipient"); return false }; let bad = (d.to + "," + d.cc + "," + d.bcc).split(",").filter({ s in s.trim() != "" and not s.has("@") and not s.has("\"") }); if not bad.empty { d.wrong = t("“{}” is not a valid address", bad[0].trim()); return false }
+    if d.subject.trim() == "" and not confirm("Send without a subject?", "", yes: "Send") { return false }; if d.files.empty and speaks(d.text.before("\n> ").lower(), ["in allegato", "ti allego", "vi allego", "attached", "attachment", "adjunto", "pièce jointe", "im anhang", "em anexo"]) and not confirm("The message mentions an attachment, but no file is attached", "", yes: "Send anyway") { return false }
+    let o = [id: uuid(), d: d, at: now() + set_.wait]; outbox.add(o); spawn { sleep(set_.wait + 0.2); deliver() }; return true }
+func keep_(d) { let a = acc(d.from); let f = special(a, "drafts"); if f == none { return }; let l = letter(d); try { post.send(a.id, from: l.from, to: l.to, cc: l.cc, bcc: l.bcc, subject: l.subject, text: l.text, files: l.files, answers: l.answers, thread: l.thread, keep: f.path, only: true); if d.old != none { try post.wipe(d.old.acc, d.old.path, [d.old.uid]) }; load(a.id, f.path, quiet: true) } catch e { notify("The draft could not be kept", t(e), symbol: "warning.fill") } }
+menu "File" { command("New Message", symbol: "pencil-simple-line", keys: "cmd+n", disabled: accounts.empty) { write_() }; command("Get Mail", symbol: "arrows-clockwise", keys: "cmd+shift+n") { for a in accounts { let x = a; spawn { renew(x) } } }; line(); command("Add Account…", symbol: "user-plus") { form = blank_() }; for a in accounts { command(t("Edit “{}”…", a.mail)) { edit(a) } } }
+menu "Message" { let r = chosen; let off = msg == none; command("Reply", symbol: "arrow-bend-up-left", keys: "cmd+r", disabled: off) { answer(false) }; command("Reply All", symbol: "arrow-bend-double-up-left", keys: "cmd+shift+r", disabled: off) { answer(true) }; command("Forward Message", symbol: "arrow-bend-up-right", keys: "cmd+shift+f", disabled: off) { forward() }; line(); command("Archive", symbol: "archive", keys: "cmd+e", disabled: r == none) { to_([r], "archive") }; command("Delete", symbol: "trash", keys: "cmd+backspace", disabled: r == none, red: true) { bin([r]) }; command("Copy Text", symbol: "copy", disabled: off) { clip.set(msg.text) } }
+menu "View" { command("Load pictures from the web", on: set_.pics) { set_.pics = not set_.pics; if msg != none { msg.pics = set_.pics } }; command("Check for mail when the app is closed", on: set_.stay) { set_.stay = not set_.stay; app.stay(set_.stay) }; line(); for n in [0, 8, 20] { command(n == 0 ? t("Send at once") : t("Undo sending for {} seconds", n), on: set_.wait == n) { set_.wait = n } } }

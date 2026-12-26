@@ -1,0 +1,90 @@
+app "Market"
+
+// Three kinds of apps are here: "ours" are .apkg from our server, "flat" come
+// from Flathub (they live in the person's own folder, so nobody needs the
+// rights of the administrator), "pack" are a few packages of the system.
+state page = "home"           // home, cat, linux, updates, mine, found
+state cat = "games"
+state chip = "popular"        // what the page of Linux shows
+state look = none             // the app that is open
+state find = ""
+state home = none             // what our server says
+state apps = [:]              // lists that were read: name → list
+state wrong = ""
+state site = ""
+state have = [:]              // id → what is installed
+state jobs = [:]              // id → [part, text, wrong]
+state news = none             // updates; none: not looked yet
+state sending = none
+state anew = false            // something waits for a restart
+state base_ = ""
+let CATS = [[id: "games", name: "Games", symbol: "game-controller.fill", color: "#ff375f"], [id: "create", name: "Create", symbol: "paint-brush.fill", color: "#ff9f0a"], [id: "work", name: "Work", symbol: "briefcase.fill", color: "#0a84ff"], [id: "media", name: "Music & Film", symbol: "film-strip.fill", color: "#bf5af2"], [id: "internet", name: "Internet", symbol: "globe.fill", color: "#32ade6"], [id: "learn", name: "Learn", symbol: "graduation-cap.fill", color: "#30d158"], [id: "develop", name: "Develop", symbol: "brackets-curly.bold", color: "#5e5ce6"], [id: "tools", name: "Tools", symbol: "wrench.fill", color: "#8e8e93"]]
+let CHIPS = [[id: "popular", name: "Popular"], [id: "trending", name: "Trending"], [id: "recently-added", name: "New"], [id: "game", name: "Games"], [id: "graphics", name: "Create"], [id: "office", name: "Work"], [id: "audiovideo", name: "Music & Film"], [id: "network", name: "Internet"], [id: "education", name: "Learn"], [id: "development", name: "Develop"], [id: "utility", name: "Tools"]]
+let HUB = "https://flathub.org/api/v2/"
+var packs = []
+
+on start { have_(); packs = try files.read("/System/Library/Astra/linux/packs.json").json() ?? []; if packs.empty { packs = try files.read(app.env("ASTRA_ASSETS") + "/linux/packs.json").json() ?? [] }; packs = packs.filter { it.hidden != true and (it.card == none or cardThere(it.card)) }.map({ it.merge([name: t(it.name), about: t(it.about), long: t(it.long ?? "")]) }); site = try link("site") ?? ""; first_() }
+on active { have_() }
+on open(l) { for f in l {
+    if f.starts("send:") { sending = [file: f.after("send:"), notes: "", state: ""] }
+    else if f.starts("app:") { show([kind: "ours", id: f.after("app:")]) }
+    else if f.starts("linux:") { go("linux"); show(flat(f.after("linux:"))) }
+    else if f.starts("remove:") { have_(); go("mine"); let a = have[f.after("remove:")]; if a != none { spawn { remove(asPack(a)) } } }
+    else if f.starts("pack:") { let p = packs.find({ it.id == f.after("pack:") }); go("linux"); if p != none { show(p.merge([kind: "pack"])) } }
+    else if f.starts("page:") { go(f.after("page:")) }
+    else if f.ends(".flatpakref") { let i = (try files.read(f) ?? "").lines().find({ it.starts("Name=") }); if i != none { go("linux"); show(flat(i.after("=").trim())) } }
+} }
+/// Is there a graphics card of this maker?
+func cardThere(m) { for d in try files.list("/sys/bus/pci/devices") ?? [] { if (try files.read(d.path + "/class") ?? "").starts("0x03") and (try files.read(d.path + "/vendor") ?? "").has(m) { return true } }; return false }
+func go(p) { page = p; look = none; find = ""; if p == "linux" { spawn { hub(chip) } } else if p == "updates" { spawn { newer() } } else if p == "home" and home == none { spawn { first_() } } }
+func link(do_, with = none) { return board.ask("id", [do: do_, with: with]) }
+func why(e) { return e == "device" ? t("This computer is not activated. See Settings, Activation.") : e == "out" ? t("Sign in with your astraID in Settings first.") : t(e) }
+func first_() { wrong = ""; try { home = link("get", [path: "/api/market/home"]) } catch e { wrong = why(e) } }
+func pic(p) { return p == none or p == "" ? "app" : p.starts("http") ? p : site + p }
+/// Icons have one shape here: those of Linux lie on a base, ours have it.
+func iconOf(a) { return a.kind == "ours" ? (a.icon ?? "").starts("/common/") ? pic(a.icon) : "shape:" + pic(a.icon) : (a.icon ?? "").starts("plate:") or not (a.icon ?? "/").has("/") ? a.icon : a.icon == none ? "app" : "plate:" + a.icon }
+func gb(n) { return n >= 1000000000 ? (n / 1000000000).round(1) + " GB" : n >= 1000000 ? (n / 1000000).round() + " MB" : max(1, (n / 1000).round()) + " KB" }
+
+// ---- what is on this computer
+func have_() {
+    let h = [:]
+    for a in try board.ask("apps") ?? [] { h[a.id] = [id: a.id, name: a.name, kind: a.ours ? "ours" : a.path.has("flatpak") ? "flat" : a.path.has("/astra/guests/") ? "guest" : "pack", version: a.version, path: a.path, icon: a.icon, system: a.system, hidden: a.hidden] }
+    have = h
+}
+func of(a) { return a.kind == "pack" ? (a.desktop == "" ? ((a.file != none ? files.exists(a.file) : process.has(a.prog ?? a.pack)) ? [id: a.id] : none) : have[a.desktop]) : have[a.id] }
+
+// ---- Flathub, and the few things that we have ourselves instead
+func flat(id) { let p = packs.find({ it.instead == id }); return p != none ? p.merge([kind: "pack"]) : [kind: "flat", id: id] }
+func card_(h) { let id = h.app_id ?? h.id; let f = flat(id); if f.kind == "pack" { return f }; return [kind: "flat", id: id, name: h.name, icon: h.icon, about: h.summary ?? "", by: h.developer_name ?? "", sure: h.verification_verified == true] }
+func hub(what) {
+    if apps[what] != none { return }
+    try { let u = what in ["popular", "trending", "recently-added"] ? "collection/" + what : "collection/category/" + what; let r = http.json(HUB + u + "?page=1&per_page=60"); apps[what] = r.hits.map({ card_(it) }).filter({ it.name != none }) } catch e { wrong = t("Flathub is not responding. Check your connection.") }
+}
+func seek() {
+    let q = find.trim(); if q.count < 2 { return }; sleep(0.3); if q != find.trim() { return }
+    let key = "find " + q; page = "found"; if apps[key] != none { return }
+    let a = try link("get", [path: "/api/market/apps?q=" + q.url()]) ?? []; let l = try http.json(HUB + "search", body: [query: q, filters: []]).hits.map({ card_(it) }) ?? []
+    let p = packs.filter({ it.name.like(q) or it.about.like(q) }).map({ it.merge([kind: "pack"]) })
+    apps[key] = [ours: a.map({ it.merge([kind: "ours"]) }), linux: p.addAll(l).unique().slice(0, 40)]
+}
+func shelf(c) { let k = "cat " + c; if apps[k] == none { try { apps[k] = link("get", [path: "/api/market/apps?cat=" + c]).map({ it.merge([kind: "ours"]) }) } catch e { wrong = why(e) } } }
+func show(a) { look = a; spawn { more_(a) } }
+func more_(a) {
+    if a.kind == "ours" { try { let d = link("get", [path: "/api/market/app/" + a.id]); if look?.id == a.id { look = a.merge(d).merge([full: true]) } } catch e { if look?.id == a.id { look = a.merge([full: true, wrong: why(e)]) } } }
+    else if a.kind == "flat" { try {
+        let d = http.json(HUB + "appstream/" + a.id); let s = try http.json(HUB + "summary/" + a.id) ?? [:]
+        let shots = (d.screenshots ?? []).map({ x in (x.sizes ?? []).sortBy({ s in abs((s.width ?? "0").number() - 1200) }).first?.src }).filter({ it != none })
+        let r = (d.releases ?? []).first
+        if look?.id == a.id { look = a.merge([name: d.name, icon: d.icon ?? a.icon, about: d.summary ?? "", by: d.developer_name ?? "", long: plain_(d.description ?? ""), shots: shots, version: r?.version ?? "", notes: plain_(r?.description ?? ""), size: s.download_size ?? 0, licence: d.project_license ?? "", web: d.urls?.homepage ?? "", asks: rights(s.metadata?.permissions ?? [:]), sure: (d.metadata ?? [:])["flathub::verification::verified"] == true, full: true]) }
+    } catch e { if look?.id == a.id { look = a.merge([full: true, wrong: t("Flathub is not responding. Check your connection.")]) } } }
+}
+/// The words in a description, without its marks.
+func plain_(h) { let o = ""; let x = h.replace("\n", " ").replace("<li>", "\n•  ").replace("</p>", "\n").replace("</ul>", "\n"); for p in x.split("<") { o = o + (p.has(">") ? p.after(">") : p) }; while o.has("  ") and not o.has("•  ") { o = o.replace("  ", " ") }; return o.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").lines().map({ it.trim() }).filter({ not it.empty }).join("\n") }
+func rights(p) {
+    let o = []; let fs = p.filesystems ?? []
+    if fs.some({ it.before(":") in ["host", "home"] }) { o.add(["folder-open.fill", "All your files"]) } else if not fs.empty { o.add(["folder.fill", "Selected folders"]) }
+    if "network" in (p.shared ?? []) { o.add(["globe.fill", "The internet"]) }
+    if "all" in (p.devices ?? []) { o.add(["game-controller.fill", "Devices, such as cameras and controllers"]) }
+    if (p.sockets ?? []).some({ it == "pulseaudio" }) { o.add(["microphone.fill", "Sound and the microphone"]) }
+    return o
+}

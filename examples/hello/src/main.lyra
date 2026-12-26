@@ -1,0 +1,39 @@
+app "Hello"
+
+struct Task { title = "", done = false }
+save tasks = [Task(title: "Buy milk"), Task(title: "Call Anna", done: true)]
+save level = 40
+state name = ""
+state day = "Mon"
+state dark = true
+state sheetOpen = false
+
+func add() { if name.trim().empty { return }; tasks.add(Task(title: name.trim())); name = "" }
+
+menu "File" { command("New task", symbol: "plus", keys: "cmd+n") { sheetOpen = true } }
+
+window "Hello \(tasks.count)", width: 760, height: 520 {
+    split {
+        sidebar {
+            section("Lists")
+            sideItem("Today", symbol: "sun.fill", selected: true, badge: str(tasks.count)) { }
+            sideItem("Later", symbol: "clock.fill") { }
+        }
+        column(gap: 14, align: .fill) {
+            header("Today") { tools { iconButton("plus") { sheetOpen = true }; iconButton("trash") { tasks.clear() } } }
+            column(gap: 14, align: .fill) {
+                row { field($name, hint: "What is to do?", onEnter: add); button("Add", style: .main, action: add) }
+                group("Tasks") {
+                    for t in tasks {
+                        row(gap: 10) { check($t.done, round: true); text(t.title).color(t.done ? .text3 : .text); gap(); iconButton("x") { tasks.remove(t) } }.padding(10, 6).fillWidth()
+                    }
+                }
+                slider($level, from: 0, to: 100, step: 1)
+                text("Level \(level)").digits()
+                row { segment(["Mon", "Tue", "Wed"], $day); picker(["Mon", "Tue", "Wed"], $day); toggle($dark) }
+                text("It is \(day)")
+            }.padding(20, 0)
+        }
+    }
+    if sheetOpen { sheet(close: { sheetOpen = false }, width: 320) { heading("New task"); field($name, hint: "Title").focus(); row { gap(); button("Cancel") { sheetOpen = false }; button("Add", style: .main) { add(); sheetOpen = false } } } }
+}

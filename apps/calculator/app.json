@@ -1,0 +1,5 @@
+{
+  "id": "calculator", "name": "Calculator", "names": { "it": "Calcolatrice", "es": "Calculadora", "fr": "Calculatrice", "de": "Rechner", "pt": "Calculadora" },
+  "version": "27.0", "author": "astraOS", "about": "Calculations and unit conversions.", "icon": "calculator", "category": "tools",
+  "words": ["math", "sum", "convert", "currency", "conto", "convertire", "valuta", "matematica"], "allow": ["network"]
+}

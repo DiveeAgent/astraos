@@ -1,0 +1,19 @@
+# The look of programs made with Qt (tools/qt), for the libraries our packages have.
+name: qt
+on: { workflow_dispatch: {}, push: { branches: [main], paths: ["tools/qt/**", ".github/workflows/qt.yml"] } }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: alpine:3.21
+    timeout-minutes: 10
+    steps:
+      - run: apk add --no-cache git g++ pkgconf qt5-qtbase-dev qt6-qtbase-dev
+      - uses: actions/checkout@v4
+      - run: |
+          cd tools/qt; mkdir -p ../../out/usr/lib/qt5/plugins/styles ../../out/usr/lib/qt6/plugins/styles
+          M5=$(ls /usr/lib/qt5/bin/moc /usr/bin/moc-qt5 2>/dev/null | head -1); M6=$(ls /usr/lib/qt6/libexec/moc /usr/libexec/moc 2>/dev/null | head -1)
+          $M5 $(pkg-config --cflags Qt5Widgets) astra.cpp -o astra.moc && g++ -Os -fPIC -shared -std=c++17 -I. $(pkg-config --cflags Qt5Widgets) astra.cpp -o ../../out/usr/lib/qt5/plugins/styles/libqastra.so $(pkg-config --libs Qt5Widgets) -s
+          $M6 $(pkg-config --cflags Qt6Widgets) astra.cpp -o astra.moc && g++ -Os -fPIC -shared -std=c++17 -I. $(pkg-config --cflags Qt6Widgets) astra.cpp -o ../../out/usr/lib/qt6/plugins/styles/libqastra.so $(pkg-config --libs Qt6Widgets) -s
+          ls -l ../../out/usr/lib/qt*/plugins/styles; pkg-config --modversion Qt5Widgets Qt6Widgets
+      - uses: actions/upload-artifact@v4
+        with: { name: qt, path: out, retention-days: 5 }

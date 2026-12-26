@@ -1,0 +1,39 @@
+state all = []; state models = [:]
+let KINDS = [[name: "Pictures", exts: ["png", "jpg", "jpeg", "webp", "gif"]], [name: "PDF", exts: ["pdf"]], [name: "Music", exts: ["mp3", "flac", "ogg", "m4a", "wav"]], [name: "Videos", exts: ["mp4", "mkv", "webm", "mov", "avi"]], [name: "Texts", exts: ["txt", "md"]], [name: "Web pages", exts: ["html", "htm"]]]
+component appsPage() { if all.empty { spawn { all = board.ask("apps") } }; leaf("Apps", none) {
+    group { more("Default apps for your files", "file-magnifying-glass.fill", hue.blue, "openers"); setting("Get more apps", symbol: "bag.fill", color: hue.ember, onTap: { board.launch("market", []) }) { small("Market"); symbol("caret-right", 14).color(.text3) }; more("Developer options", "code.bold", hue.ink, "developer", conf.developer ? "On" : "Off") }
+    let first = (conf.login ?? []).map({ i in all.find { it.id == i } }).filter { it != none }
+    group("Open at Login") { for a in first { row(gap: 11) { appIcon(a.icon, 30); label(a.name).lines(1).fillWidth(); iconButton("minus-circle", tip: "Remove") { put("login", conf.login.filter { it != a.id }) } }.padding(12, 6).id("in" + a.id) }
+        setting(first.empty ? "No apps open at login" : "One more app") { button("Add…").menu { for a in all.filter({ not it.hidden and not (it.id in (conf.login ?? [])) }).sortBy({ it.name.lower() }) { command(a.name) { put("login", (conf.login ?? []) + [a.id]) } } } } }
+    let own = all.filter { not it.system and not it.hidden }
+    if not own.empty { group("Installed") { for a in own { row(gap: 11) { appIcon(a.icon, 34); column(gap: 0) { label(a.name).lines(1); small(a.ours ? "" : "Linux").lines(1) }.fillWidth(); button("Remove…") { removeApp(a) } }.padding(12, 8).id(a.id) } } }
+    group("System Apps") { for a in all.filter({ it.system and not it.hidden }) { row(gap: 11) { appIcon(a.icon, 34); label(a.name).fillWidth() }.padding(12, 7).id(a.id) } }
+} }
+func removeApp(a) { if confirm(t("Remove “{}”?", a.name), "The app will be deleted from this computer.", yes: "Remove", red: true) { try { if a.ours { files.trash(a.path) } else { process.run(["flatpak", "uninstall", "--user", "-y", "--noninteractive", a.id]) }; board.ask("refresh"); sleep(0.5); all = board.ask("apps") } catch e { alert("Something went wrong", e) } } }
+component openers() { if all.empty { spawn { all = board.ask("apps") } }; leaf("Default apps for your files", "apps") {
+    group { for k in KINDS { let l = all.filter { a in (a.opens ?? []).some({ e in e in k.exts }) }; setting(k.name) { picker(l.map({ [id: it.id, name: it.name] }), conf.openers[k.exts[0]] ?? (l.empty ? "" : l[0].id)) { v in let o = conf.openers.copy(); for e in k.exts { o[e] = v }; put("openers", o) } } } }
+} }
+state pack = ""; state packs = []; state busy = ""
+component packages() { row(gap: 8) { search($pack, hint: "Name of a program", onChange: { spawn { seek() } }).fillWidth(); if not busy.empty { ring(none, 20) } }.padding(12)
+    for p in packs { setting(p.name, sub: p.about) { button(p.has ? "Remove" : "Install", style: p.has ? .soft : .main, disabled: not busy.empty) { busy = p.name; if admin("pkg", [op: p.has ? "remove" : "install", name: p.name], p.has ? "To remove a program." : "To install a program.") != none { p.has = not p.has; board.ask("refresh") }; busy = "" } }.id(p.name) } }
+func seek() { let q = pack.trim(); if q.count < 2 { packs = []; return }; sleep(0.35); if q != pack.trim() { return }; let r = try process.run(["tpkg", "search", q]) ?? none; if r == none or q != pack.trim() { return }; let have = (try process.run(["tpkg", "list"]) ?? [text: ""]).text.lines().map { it.before(" ") }
+    packs = r.text.lines().filter({ not it.trim().empty and not it.starts(" ") }).map({ l in [name: l.words()[0].before("/"), about: l.words().slice(1).join(" ").slice(0, 90), has: l.words()[0] in have] }).sortBy({ p in p.name == q ? 0 : p.name.starts(q) ? 1 : 2 }).slice(0, 12) }
+
+let MODELS = [[id: "light", name: "Lightweight", about: "Fast. For simple questions and commands, on any computer."], [id: "medium", name: "Medium", about: "Balanced. Good understanding with fast responses."], [id: "extra", name: "Extra", about: "Most capable. For longer texts and complex questions."]]
+component miria() { spawn { peek() }; leaf("Miria", none) {
+    intro("A personal assistant that runs on this computer.")
+    group { setting("Miria", symbol: "sparkle.fill", color: hue.purple) { toggle(conf.miria) { v in put("miria", v) } }; setting("Spoken answers", symbol: "speaker-high.fill", color: hue.rose) { toggle(conf.miria_voice) { v in put("miria_voice", v) } }; setting("Search the Web", symbol: "globe.fill", color: hue.blue, sub: "Used only when Miria doesn't know the answer. The question is sent to the search engine") { toggle(conf.miria_web) { v in put("miria_web", v) } } }
+    group("Language model") { for m in MODELS { let h = models[m.id]; setting(m.name, sub: (h?.fits ?? true) ? t(m.about) : t("This computer has little memory for it"), onTap: { put("miria_model", m.id) }) { if h?.best ?? false { badge("Recommended") }; piece(m.id, h); symbol(conf.miria_model == m.id ? "check-circle.fill" : "circle", 22).color(conf.miria_model == m.id ? .accent : .text3) }.id(m.id) } }
+    if not (models[conf.miria_model]?.there ?? true) and models[conf.miria_model]?.at == none { small("Download a language model so that Miria can answer questions. Basic commands work without one.").padding(4, 0) }
+    group("Speech") { setting("Speech recognition", symbol: "microphone.fill", color: hue.orange, sub: "Required for voice input") { piece("ear", models.ear) }; setting("Voice", symbol: "waveform.fill", color: hue.green, sub: "Same as system") { piece("voice", models.voice) } }
+    group { setting("Search engine", symbol: "magnifying-glass.bold", color: hue.grey) { picker([[id: "https://www.google.com/search?q=", name: "Google"], [id: "https://duckduckgo.com/?q=", name: "DuckDuckGo"], [id: "https://www.bing.com/search?q=", name: "Bing"], [id: "https://www.ecosia.org/search?q=", name: "Ecosia"]], conf.search) { v in put("search", v) } } }
+} }
+/// One part of Miria: to be fetched, on its way, or here.
+component piece(id, h) {
+    if h == none { return }
+    if h.at != none and h.at >= 0 { small(h.at >= 0.99 ? t("Checking…") : (h.at * 100).floor() + "%"); ring(h.at, 20); iconButton("x", tip: "Stop") { board.ask("miria.stop", id); sleep(0.5); peek() }.size(28) }
+    else if h.there { small(h.size.bytes()); iconButton("trash", tip: "Delete from this computer") { if confirm(t("Delete it from this computer?"), "You can download it again at any time.", yes: "Delete", red: true) { board.ask("miria.drop", id); sleep(0.4); peek() } }.size(28) }
+    else { small(h.at == -2 ? t("Not enough room") : h.at == -1 ? t("Not delivered") : h.size.bytes()); button(h.at == none ? "Download" : "Try again", symbol: "download-simple") { board.ask("miria.get", id); sleep(0.3); peek() } }
+}
+func peek() { let m = try board.ask("miria.models") ?? none; if m != none and str(m) != str(models) { models = m } }
+every 1 { if page == "miria" { peek() } }

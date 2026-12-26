@@ -1,0 +1,25 @@
+# MyAstra for Android. It is signed on our own computer (tools/phone.py): the key
+# is not here.
+name: phone
+on:
+  push:
+    branches: [main]
+    paths: ["phone/**", ".github/workflows/phone.yml"]
+  workflow_dispatch:
+concurrency: { group: "phone-${{ github.ref }}", cancel-in-progress: true }
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.13" }
+      - run: python3 phone/pick.py
+      - run: gradle --no-daemon -q :app:assembleDebug :app:assembleRelease
+        working-directory: phone
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: "phone/app/build/outputs/apk/**/*.apk", retention-days: 5 }

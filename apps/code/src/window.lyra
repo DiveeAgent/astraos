@@ -1,0 +1,182 @@
+let KINDS = [hello: ["hand-waving", "Hello", "One window and one button"], list: ["list-checks", "List", "A checklist with saved items"], draw: ["paint-brush", "Drawing", "A canvas that moves, for games"], web: ["globe", "Web", "Loads and displays data from the web"]]
+let CATS = [productivity: "Productivity", creativity: "Creativity", entertainment: "Entertainment", games: "Games", internet: "Internet", education: "Education", tools: "Tools", developer: "Developer"]
+let RIGHTS = [network: ["globe", "Network", "Can connect to the internet"], files: ["folder", "Files", "Can open the user's files without asking each time"], microphone: ["microphone", "Microphone", "Can record audio"], camera: ["camera", "Camera", "Can use the camera"], programs: ["terminal-window", "Programs", "Can run other programs"]]
+let ICONS = ["app", "archive", "books", "calculator", "calendar", "camera", "chess", "clock", "code", "contacts", "drawing", "editor", "email", "fonts", "games", "home", "keys", "maps", "music", "notes", "phone", "photos", "reminders", "translate", "videos", "voice", "weather"]
+
+window welcome "Welcome to Astra Code", width: 760, height: 460, fixed: true, onClose: { hall = none; win.close() } {
+    row(gap: 0, align: .fill) {
+        column(gap: 12, align: .center) {
+            gap(); appIcon(size: 116); gap(2); title("Astra Code"); small(t("Version {}", app.version)); gap(16)
+            for x in [["folder-plus", "New Project…", "Create an app from a template", fresh], ["folder-open", "Open a Project…", "Continue working on an existing project", pick]] {
+                row(gap: 13) { symbol(x[0], 24).color(.text2); column(gap: 0) { text(x[1], 14.5).weight(600); small(x[2]) }.fillWidth() }.padding(16, 10).round(10).background(.card).hover().press(0.97).width(330).onTap { x[3]() }
+            }
+            gap()
+        }.fill()
+        column(gap: 3, align: .fill) {
+            gap(30); if recent.empty { nothing("clock-counter-clockwise", "No projects yet", "Projects you open appear here.") }
+            for f in recent.filter({ files.exists(it) }) { row(gap: 11) { symbol("folder.fill", 22).color(.text2); column(gap: 0) { text(f.name, 13.5).weight(600).lines(1); small(f.replace(files.path("~"), "~")).lines(1) }.fillWidth() }.padding(12, 8).round(8).hover(.accent.fade(0.16)).press(0.98).id(f).onTap { enter(f) }.context { command("Remove from the List") { recent.remove(f) } } }
+            gap()
+        }.padding(12).width(300).background(.side)
+    }.fill()
+}
+
+window new "New Project", width: 620, height: 560, fixed: true, onClose: { desk = none; win.close() } {
+    let k = new_; if k == none { gap() } else { column(gap: 16, align: .fill) {
+        gap(18); heading("New Project")
+        row(gap: 12, align: .fill) { for id, x in KINDS { let on = k.kind == id; column(gap: 8, align: .center) { symbol(x[0], 34).color(on ? .accent : .text2); text(x[1], 13.5).weight(600); small(x[2]).center().lines(3) }.padding(10, 16).round(10).fillWidth().height(152).background(on ? .accent.fade(0.14) : .card).border(on ? .accent : .clear, 2).press(0.96).id(id).onTap { k.kind = id } } }
+        group {
+            setting("Name") { field(k.name, hint: "My App", onChange: { v in k.name = v; if not k.own { k.id = "app." + v.lower().plain().words().join("") } }, onEnter: { if k.name.trim() != "" and k.id.trim() != "" { create(k) } }).focus().width(300) }
+            setting("Identifier", "Must be unique") { field(k.id, hint: "app.name", onChange: { v in k.id = v; k.own = true }, onEnter: { if k.name.trim() != "" and k.id.trim() != "" { create(k) } }).width(300) }
+            setting("Made by") { field($k.author).width(300) }
+            setting("Category") { picker(CATS.keys().map { [id: it, name: t(CATS[it])] }, $k.cat) }
+        }
+        gap(); row(gap: 10) { small(t("Stored in {}", k.in.replace(files.path("~"), "~"))).lines(1).fillWidth(); button("Change…", style: .plain) { let f = files.pick(folder: true); if f != none { k.in = f } }; button("Create", style: .main, disabled: k.name.trim() == "" or k.id.trim() == "") { create(k) } }
+    }.padding(24) }
+}
+
+component side_(p) {
+    column(gap: 0, align: .fill) {
+        gap(48)
+        row { segment([[id: "files", name: "symbol:folder"], [id: "find", name: "symbol:magnifying-glass"], [id: "faults", name: "symbol:warning"], [id: "versions", name: "symbol:git-branch"]], $p.side).fillWidth() }.padding(10, 6)
+        if p.side == "files" { tree_(p) } else if p.side == "find" { finds_(p) } else if p.side == "faults" { faults_(p) } else { versions_(p) }
+    }.fillHeight().background(.side)
+}
+func hidden(p, f) { let d = f.path; while d.has("/") { d = d.beforeLast("/"); if p.shut[d] == true { return true } }; return false }
+let SIGNS = [lyra: "file-code", json: "brackets-curly", png: "image", jpg: "image", svg: "bezier-curve", txt: "file-text", md: "file-text", mp3: "music-note", wav: "music-note", ogg: "music-note"]
+component tree_(p) {
+    scroll { column(gap: 1, align: .fill) {
+        sideItem(p.man.name ?? "", symbol: "app-window", selected: p.at == "app.json" and p.seen == none) { p.raw = false; show(p, "app.json") }
+        for f in p.files { if f.path == "app.json" or hidden(p, f) { continue }; let x = p.texts[f.path]; let bad = p.faults.some { it.file == f.path }
+            row(gap: 7) {
+                if f.dir { symbol(p.shut[f.path] == true ? "caret-right" : "caret-down", 11).color(.text3) } else { gap(11) }
+                symbol(f.dir ? "folder.fill" : SIGNS[f.ext] ?? "file", 16).color(f.dir ? .accent : bad ? .red : .text2)
+                text(f.name, 13).lines(1).color(bad ? .red : .text).fillWidth(); if x != none and x.text != x.saved { stack { gap() }.size(7, 7).round(4).background(.accent) }
+            }.padding(left: 8 + f.deep * 14, right: 10, top: 6, bottom: 6).round(7).background(p.at == f.path and p.seen == none ? .press : .clear).hover().id(f.path)
+             .onTap { if f.dir { p.shut[f.path] = p.shut[f.path] != true } else { show(p, f.path) } }
+             .context { command("New File…", symbol: "file-plus") { p.name = f.dir ? f.path + "/" : ""; p.sheet = "file" }; command("Rename…", symbol: "pencil-simple") { p.name = f.name; p.sheet = [file: f] }; command("Show in Files", symbol: "folder-open") { app.open((p.path + "/" + f.path).folder) }; line(); command("Move to Trash", symbol: "trash", red: true) { remove_(p, f) } }
+        }
+    }.padding(8, 4) }.fill()
+    row(gap: 4) { iconButton("plus", tip: "New File…") { p.name = ""; p.sheet = "file" }; iconButton("image-square", tip: "Add Files…") { addFiles(p) }; gap(); iconButton("arrows-clockwise", tip: "Reload Folder") { again(p) } }.padding(8, 6)
+}
+component finds_(p) {
+    row { search($p.find, hint: "Search the Project", onEnter: { look_(p) }) { v in p.find = v; look_(p) }.focus().fillWidth() }.padding(10, 4)
+    if p.hits.empty { nothing("magnifying-glass", p.find.trim().count < 2 ? "Type at least two letters" : "No Results", "") } else { scroll { column(gap: 1, align: .fill) {
+        for f, l in p.hits.group({ it.file }) { row(gap: 7) { symbol("file-code", 14).color(.text2); text(f.name, 12.5).weight(600).lines(1).fillWidth(); small(l.count) }.padding(8, 6)
+            for h in l { row(gap: 8, align: .start) { text(h.line, 11).mono().color(.text3).width(28); text(h.text, 12).mono().lines(1).mark(p.find.trim()).fillWidth() }.padding(10, 4).round(7).hover().onTap { show(p, h.file, h.line) } } }
+    }.padding(8, 2) }.fill() }
+}
+component faults_(p) {
+    if p.faults.empty { nothing("check-circle", "No problems", "The code is correct.") } else { scroll { column(gap: 4, align: .fill) { for f in p.faults { row(gap: 9, align: .start) { symbol("x-circle.fill", 16).color(.red); column(gap: 1) { text(f.what, 12.5); small(t("{}, line {}", f.file.name, f.line)) }.fillWidth() }.padding(10, 8).round(7).background(.card).hover().onTap { show(p, f.file, f.line) } } }.padding(10, 4) }.fill() }
+}
+component versions_(p) {
+    scroll { column(gap: 2, align: .fill) {
+        row(gap: 10) { symbol("pencil-simple-line", 17).color(.text2); text("What changed since", 13).weight(600).lines(1).color(.text).fillWidth() }.padding(10, 9).round(7).background(p.seen == "now" ? .press : .clear).hover().onTap { if saveAll(p) { seeing(p, "now") } }
+        for v in p.versions { let on = p.seen != none and p.seen != "now" and p.seen.id == v.id; row(gap: 10, align: .start) { column(gap: 0, align: .center) { stack { gap() }.size(10, 10).round(5).background(.accent) }.padding(top: 4)
+            column(gap: 1) { text(v.note == "" ? t("Version {}", v.version) : v.note, 13).weight(550).lines(2).color(.text); text(v.version + " · " + when(v.time, as: "short") + " " + when(v.time, as: "time"), 11.5).color(.text2).lines(1) }.fillWidth() }.padding(10, 8).round(7).background(on ? .press : .clear).hover().id(v.id)
+            .onTap { seeing(p, v) }.context { command("Restore This Version…", symbol: "clock-counter-clockwise") { back(p, v) } } }
+    }.padding(8, 4) }.fill()
+    row { button("Keep a Version…", symbol: "git-commit", style: .soft) { p.keep = [note: "", next: p.man.version] }.fillWidth() }.padding(10, 8)
+}
+
+component changes_(p) {
+    let v = p.seen; column(gap: 0, align: .fill) {
+        row(gap: 12) { column(gap: 1) { text(v == "now" ? t("Since the last version") : v.note == "" ? t("Version {}", v.version) : v.note, 17).weight(600).lines(1); small(v == "now" ? t("{} files changed", p.changes.count) : v.version + " · " + when(v.time, as: "full")) }.fillWidth()
+            if v == "now" { button("Keep a Version…", style: .main, disabled: p.changes.empty) { p.keep = [note: "", next: p.man.version] } } else { button("Restore This Version…", symbol: "clock-counter-clockwise") { back(p, v) } } }.padding(20, 14)
+        divider()
+        if p.changes.empty { nothing("equals", "No Changes", "") } else { scroll { column(gap: 16, align: .fill) { for c in p.changes { card {
+            row(gap: 9) { symbol(c.kind == "new" ? "plus-circle.fill" : c.kind == "gone" ? "minus-circle.fill" : "pencil-simple-line", 17).color(c.kind == "new" ? .green : c.kind == "gone" ? .red : .accent); text(c.file, 13).weight(600).lines(1).fillWidth(); text("+" + c.added, 12).mono().color(.green); text("−" + c.gone, 12).mono().color(.red) }.padding(14, 10).hover().onTap { if c.kind != "gone" { show(p, c.file) } }
+            if not c.lines.empty { divider(); column(gap: 0, align: .fill) { for l in c.lines.slice(0, 400) { row(gap: 0) { text(l.a, 11).mono().color(.text3).width(40).align(.end); text(l.b, 11).mono().color(.text3).width(40).align(.end); text(l.k == "…" ? "⋯" : l.k, 12).mono().center().width(26).color(l.k == "+" ? .green : l.k == "-" ? .red : .text3); text(l.text, 12).mono().lines(1).fillWidth() }.padding(0, 2).background(l.k == "+" ? .green.fade(0.13) : l.k == "-" ? .red.fade(0.13) : .clear) } }.padding(0, 6) }
+        }.padding(0) } }.padding(18) }.fill() }
+    }.fill()
+}
+
+func ownIcon(p) { let f = files.pick(kinds: ["png", "jpg", "svg"]); if f == none { return }; let to = "icon." + f.ext; if files.exists(p.path + "/" + to) { files.delete(p.path + "/" + to) }; files.copy(f, p.path + "/" + to); p.man.icon = to; writeMan(p); reread(p); p.sheet = none }
+/// app.json, for people.
+component about_(p) {
+    let m = p.man; let put = { k, v in m[k] = v; writeMan(p) }
+    scroll { column(gap: 18, align: .fill) {
+        row(gap: 20) {
+            stack { if m.icon != none and m.icon.has(".") { photo(p.path + "/" + m.icon).size(92, 92).round(12) } else { image(m.icon ?? "app").size(92) } }.size(92, 92).press(0.95).tip(t("Another Icon")).onTap { p.sheet = "icon" }
+            column(gap: 4) { text(m.name ?? "", 24).weight(600).lines(1); small(t("Version {}", m.version ?? "1.0.0")); row(gap: 8) { button("Export…", symbol: "export", style: .soft) { export_(p) }; if app.system == "astraos" { button("Add to My Apps", symbol: "download-simple", style: .soft) { install(p) } } } }.fillWidth()
+            iconButton("brackets-curly", tip: "Show app.json as Text") { p.raw = true }
+        }
+        group("The App") {
+            setting("Name") { field(m.name ?? "", onChange: { v in put("name", v) }).width(320) }
+            setting("Identifier") { field(m.id ?? "", onChange: { v in put("id", v) }).width(320) }
+            setting("Version") { row(gap: 8) { field(m.version ?? "", onChange: { v in put("version", v) }).width(120); button("Next", style: .soft) { put("version", bump(m.version, 2)) } } }
+            setting("Made by") { field(m.author ?? "", onChange: { v in put("author", v) }).width(320) }
+            setting("Category") { picker(CATS.keys().map { [id: it, name: t(CATS[it])] }, m.category ?? "tools") { v in put("category", v) } }
+            setting("Web Site") { field(m.site ?? "", hint: "https://", onChange: { v in put("site", v) }).width(320) }
+        }
+        group("Description") { column(align: .fill) { editor(m.about ?? "", size: 13.5) { v in put("about", v) }.height(84) }.padding(8, 4) }
+        group("Permissions") { for k, r in RIGHTS { setting(r[1], r[2], symbol: r[0]) { toggle(k in (m.allow ?? [])) { on in let l = (m.allow ?? []).copy(); if on { l.add(k) } else { l.remove(k) }; put("allow", l) } } } }
+        group("Files and Search") {
+            setting("Opens", "File extensions separated by spaces: txt md png") { field((m.opens ?? []).join(" "), onChange: { v in put("opens", v.words()) }).width(260) }
+            setting("Keywords", "Additional search terms") { field((m.words ?? []).join(" "), onChange: { v in put("words", v.words()) }).width(260) }
+        }
+    }.padding(26).maxWidth(760) }.fill()
+}
+
+component library_(p) {
+    let q = p.q.trim().lower(); let l = words_.filter { w in (p.part == "" or w.part == p.part) and (q == "" or w.form.lower().has(q) or w.about.lower().has(q)) }
+    column(gap: 0, align: .fill) {
+        row { search($p.q, hint: "Search the Library").fillWidth() }.padding(10, 10)
+        row { picker([[id: "", name: t("Everything")]] + words_.map { it.part }.unique().map { [id: it, name: t(it)] }, $p.part).fillWidth() }.padding(10, 0).padding(bottom: 8)
+        divider()
+        scroll { column(gap: 1, align: .fill) { for w in l.slice(0, 150) { column(gap: 2) { text(w.form, 12).mono().weight(550).lines(2); small(w.about) }.padding(10, 7).round(7).fillWidth().hover().press(0.98).tip(t("Copy")).onTap { clip.set(w.form); p.busy = "Copied"; sleep(1.2); if p.busy == "Copied" { p.busy = "" } } } }.padding(8) }.fill()
+    }.width(276).fillHeight().background(.side)
+}
+
+component console_(p) {
+    column(gap: 0, align: .fill) { divider()
+        row(gap: 8) { symbol("terminal-window", 15).color(.text2); text("Console", 12.5).weight(600).color(.text2); gap(); iconButton("broom", tip: "Clear") { p.said = [] }; iconButton("x", tip: "Close") { p.below = false } }.padding(12, 3)
+        if p.said.empty { nothing("", "", "App output appears here.") } else { scroll(end: true) { column(gap: 1, align: .fill) { for l in p.said.slice(max(0, p.said.count - 500)) { text(l[0], 12).mono().color(l[1] == "bad" ? .red : .text).fillWidth() } }.padding(14, 2).padding(bottom: 10) }.fill() }
+    }.height(190)
+}
+
+// (the name of the project, for the bar of open windows on other systems)
+func named(w) { let p = projects.values().find { it.win == w }; return p == none or (p.man.name ?? "") == "" ? "Astra Code" : p.man.name + " — Astra Code" }
+window project named(win.id), width: 1180, height: 760, minWidth: 720, minHeight: 420, onClose: { let p = projects.values().find { it.win == win.id }; if p == none { win.close() } else { var ok = true; for f in p.tabs.copy() { if ok and not shut(p, f) { ok = false } }; if ok { stop_(p); projects.remove(p.id); win.close() } } } { k in
+    let p = projects[k]; if p == none { gap() } else { p.win = win.id
+    row(gap: 0, align: .fill) {
+        if look.side { row(align: .fill) { side_(p) }.width(248) }
+        column(gap: 0, align: .fill) {
+            row(gap: 10) {
+                if not look.side { gap(app.system in ["windows", "linux"] ? 104 : 70) }
+                iconButton("sidebar-simple", tip: "Sidebar") { look.side = not look.side }
+                if p.run == none { iconButton("play.fill", tip: "Run") { start_(p) } } else { iconButton("stop.fill", tip: "Stop") { stop_(p) } }
+                gap()
+                row(gap: 9) {
+                    if p.busy != "" and p.busy != "Copied" { ring(none, 14) } else { symbol(p.run != none ? "play-circle.fill" : p.faults.empty ? "check-circle.fill" : "x-circle.fill", 15).color(p.run != none ? .blue : p.faults.empty ? .green : .red) }
+                    text(p.man.name ?? "", 12.5).weight(600).lines(1); text(p.busy != "" ? t(p.busy) : p.run != none ? t("Running") : p.faults.empty ? t("Ready") : p.faults.count == 1 ? t("1 problem") : t("{} problems", p.faults.count), 12.5).color(.text2).lines(1)
+                }.padding(14, 6).round(8).background(.field).width(320).onTap { if not p.faults.empty { first(p) } }
+                gap()
+                iconButton("hammer", tip: "Build") { let f = build(p); if f != none { p.busy = "Built"; sleep(1.5); if p.busy == "Built" { p.busy = "" } } }
+                iconButton("terminal-window", tip: "Console", on: p.below) { p.below = not p.below }
+                iconButton("books", tip: "Library", on: p.book) { p.book = not p.book }
+            }.height(52).padding(10, 0)
+            if not p.tabs.empty { scroll(across: true, bar: false) { row(gap: 4) { for f in p.tabs { let x = p.texts[f]; let on = p.at == f and p.seen == none
+                row(gap: 7) { symbol(f == "app.json" ? "app-window" : SIGNS[f.ext] ?? "file", 14).color(on ? .accent : .text2); text(f == "app.json" ? p.man.name ?? "" : f.name, 12.5).weight(on ? 600 : 450).lines(1); if x != none and x.text != x.saved { stack { gap() }.size(7, 7).round(4).background(.accent) }; iconButton("x", size: 11) { shut(p, f) }.size(20) }.padding(left: 11, right: 5, top: 4, bottom: 4).round(7).background(on ? .press : .clear).hover().id(f).onTap { p.seen = none; p.at = f } } }.padding(10, 0).padding(bottom: 6) }.height(36) }
+            divider()
+            stack {
+                if p.seen != none { changes_(p) }
+                else if p.at == "" { nothing("code", "No file open", "Choose one on the left.") }
+                else if p.at == "app.json" and not p.raw { about_(p) }
+                else if p.at.ext in PICTURES and p.texts[p.at] == none { stack { photo(p.path + "/" + p.at).fit() }.padding(40).fill() }
+                else if p.texts[p.at] == none { nothing("file-dashed", p.at.name, "This kind of file cannot be shown here.") }
+                else { let x = p.texts[p.at]; editor(x.text, lang: p.at.ext == "h" ? "c" : p.at.ext, numbers: true, mono: true, size: look.size, line: x.line, marks: p.faults.filter { it.file == p.at }, names: p.at.ext == "lyra" ? names(p, p.at) : []) { s in typed(p, p.at, s) }.id("e" + p.at).focus() }
+            }.fill()
+            if p.below { console_(p) }
+        }.fill()
+        if p.book { library_(p) }
+    }.fill()
+    if p.keep != none { let k = p.keep; sheet(close: { p.keep = none }, width: 430) { heading("Keep a Version"); small("You can restore it at any time.")
+        field($k.note, hint: "Description of the changes", onEnter: { keep_(p) }).focus()
+        column(gap: 6, align: .fill) { for x in [[p.man.version, "Same version"], [bump(p.man.version, 2), "Bug fixes"], [bump(p.man.version, 1), "New features"], [bump(p.man.version, 0), "Major changes"]] { row(gap: 11) { check(k.next == x[0], round: true) { k.next = x[0] }; text(x[0], 13.5).weight(600).digits().width(64); small(x[1]).fillWidth() }.padding(12, 8).round(8).background(.card).onTap { k.next = x[0] } } }
+        row(gap: 10) { gap(); button("Cancel") { p.keep = none }; button("Keep", style: .main) { keep_(p) } } } }
+    if p.sheet == "icon" { sheet(close: { p.sheet = none }, width: 520) { heading("Icon")
+        grid(columns: 7, gap: 10) { for i in ICONS { stack { image(i).size(54) }.padding(5).round(10).border(p.man.icon == i ? .accent : .clear, 3).press(0.9).onTap { p.man.icon = i; writeMan(p); p.sheet = none } } }
+        row(gap: 10) { button("Custom Image…", symbol: "image") { ownIcon(p) }; gap(); button("Cancel") { p.sheet = none } } } }
+    else if p.sheet != none { sheet(close: { p.sheet = none }, width: 380) { let new = p.sheet == "file"; heading(new ? "New File" : "Rename"); field($p.name, hint: new ? "window.lyra" : "", onEnter: { new ? newFile(p) : rename_(p) }).focus(); if new { small("Files without an extension are created as source code in “src”.") }; row(gap: 10) { gap(); button("Cancel") { p.sheet = none }; button(new ? "Create" : "Rename", style: .main, disabled: p.name.trim() == "") { new ? newFile(p) : rename_(p) } } } }
+    }
+}

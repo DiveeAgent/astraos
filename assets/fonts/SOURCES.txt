@@ -1,0 +1,15 @@
+Poppins | https://github.com/itfoundry/Poppins | Poppins-OFL.txt
+Inter | https://github.com/rsms/inter | Inter-OFL.txt
+JetBrains Mono | https://github.com/JetBrains/JetBrainsMono | JetBrainsMono-OFL.txt
+Noto Sans | https://github.com/notofonts | NotoSans-OFL.txt
+Noto Sans CJK | https://github.com/notofonts/noto-cjk | NotoSansCJK-OFL.txt
+Noto Color Emoji | https://github.com/googlefonts/noto-emoji | NotoColorEmoji-OFL.txt
+Bitter | https://github.com/solmatas/BitterPro | Bitter-OFL.txt
+Nunito | https://github.com/googlefonts/nunito | Nunito-OFL.txt
+Orbitron | https://github.com/theleagueof/orbitron | Orbitron-OFL.txt
+Oswald | https://github.com/googlefonts/OswaldFont | Oswald-OFL.txt
+Outfit | https://github.com/Outfitio/Outfit-Fonts | Outfit-OFL.txt
+Playfair Display | https://github.com/clauseggers/Playfair-Display | PlayfairDisplay-OFL.txt
+Quicksand | https://github.com/andrew-paglinawan/QuicksandFamily | Quicksand-OFL.txt
+Space Grotesk | https://github.com/floriankarsten/space-grotesk | SpaceGrotesk-OFL.txt
+Unbounded | https://github.com/googlefonts/unbounded | Unbounded-OFL.txt

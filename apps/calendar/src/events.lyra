@@ -1,0 +1,98 @@
+// What is kept, and when it takes place. The file is read by the widget too.
+let FILE = "~/.local/share/astra/calendar.json"
+/// An hour as people here write it.
+func clock_(h, m) { return when(time(2026, 1, 5, h, m, 0), as: "HH:mm") }
+struct Event {
+    id = "", title = "", y = 2026, mon = 1, d = 1, h = 9, m = 0, len = 60, all = false, repeat = "", until = 0, place = "", note = "", cal = "home", alert = 10
+    func start() { return time(self.y, self.mon, self.d, self.all ? 0 : self.h, self.all ? 0 : self.m, 0) }
+    func hour() { return clock_(self.h, self.m) }
+    func end() { let t = (self.h * 60 + self.m + self.len) % 1440; return clock_(floor(t / 60), t % 60) }
+    func colour() { return ((calendars.find { it.id == self.cal } ?? calendars[0]).color).color() }
+    func color() { return self.colour() }
+    /// Does it take place on this day?
+    func on(t) {
+        let a = dayPlus(self.start(), 0); if t < a or self.until > 0 and t > self.until { return false }
+        let days = self.all ? max(1, ceil(self.len / 1440)) : 1; let n = ((t - a) / 86400).round()
+        if n < days { return true }
+        let x = date(t)
+        match self.repeat { "day" { return true } "week" { return n % 7 < days } "work" { return x.weekday < 5 } "month" { return x.day == self.d } "year" { return x.day == self.d and x.month == self.mon } else { return false } }
+    }
+}
+save calendars = [[id: "home", name: "Home", color: "#0a84ff", on: true], [id: "work", name: "Work", color: "#ff9f0a", on: true], [id: "family", name: "Family", color: "#30d158", on: true]]
+state events = []
+
+func load() { events = (try files.read(FILE).json() ?? []).map { e in let v = Event(id: e.id ?? uuid()); for k in ["title", "y", "mon", "d", "h", "m", "len", "all", "repeat", "until", "place", "note", "cal", "alert"] { if e[k] != none and kind(e[k]) == kind(v[k]) { v[k] = e[k] } }; v } }
+func store() {
+    files.write(FILE, events.map({ e in [id: e.id, title: e.title, y: e.y, mon: e.mon, d: e.d, h: e.h, m: e.m, len: e.len, all: e.all, repeat: e.repeat, until: e.until, place: e.place, note: e.note, cal: e.cal, alert: e.alert] }).json()); tell()
+}
+func tell() {
+    // what is to be told, a year ahead
+    let l = []; let from = dayPlus(now(), 0)
+    for e in events { if e.alert >= 0 {
+        var n = 0; let one = e.repeat.empty; let first = one ? dayPlus(e.start(), 0) : max(from, dayPlus(e.start(), 0))
+        for i in 0..(one ? 1 : 366) { let t = dayPlus(first, i); if e.on(t) and n < 60 { let at = t + (e.all ? 9 * 3600 : e.h * 3600 + e.m * 60) - e.alert * 60; if at > now() { n += 1; l.add([id: e.id + i, title: e.title, text: e.all ? "" : e.hour() + (e.place.empty ? "" : " · " + e.place), at: at, symbol: "calendar.fill"]) } } }
+    } }
+    board.due(l)
+}
+func on(t) { let off = calendars.filter({ not it.on }).map({ it.id }); return events.filter({ e in not (e.cal in off) and e.on(t) }).sortBy({ e in e.all ? -1 : e.h * 60 + e.m }) }
+func soon(n) { let l = []; for i in 0..60 { if l.count >= n { break }; let t = dayPlus(now(), i); for e in on(t) { if l.count < n and (i > 0 or e.all or e.h * 60 + e.m >= date(now()).hour * 60 + date(now()).minute) { l.add([e: e, t: t]) } } }; return l }
+/// Side by side where they overlap.
+func placed(t) {
+    let l = on(t).filter({ not it.all }).map({ e in [e: e, y: e.h * 60 + e.m, h: min(e.len, 1440 - e.h * 60 - e.m), i: 0, of: 1] }); var group_ = []; var end = -1
+    let close = { let n = max([1] + group_.map({ it.i + 1 })); for g in group_ { g.of = n } }
+    for p in l { if p.y >= end { close(); group_ = [] }; var i = 0; while group_.some({ q in q.i == i and q.y + q.h > p.y }) { i += 1 }; p.i = i; group_.add(p); end = max(end, p.y + p.h) }
+    close(); return l
+}
+func blank(t, h = none) { let d = date(t); let k = h ?? (same(t, now()) ? min(23, date(now()).hour + 1) : 9); return Event(y: d.year, mon: d.month, d: d.day, h: k, m: 0, cal: (calendars.find({ it.on }) ?? calendars[0]).id) }
+func keep() { let e = draft; if e.title.trim().empty { e.title = t("New Event") }; if e.id.empty { e.id = uuid(); events.add(e) } else { let i = events.findIndex { it.id == e.id }; events[i] = e }; draft = none; store() }
+func drop(e) { events = events.filter { it.id != e.id }; draft = none; store() }
+func move(id, t, h = none) { let e = events.find { it.id == id }; if e != none { let d = date(t); e.y = d.year; e.mon = d.month; e.d = d.day; if h != none and not e.all { e.h = h }; store() } }
+
+component eventSheet() {
+    let e = draft; let d = date(e.start())
+    let put = { t in let x = date(t); e.y = x.year; e.mon = x.month; e.d = x.day }
+    sheet(close: { draft = none }, width: 430) {
+        row(gap: 10) { rect_(e.colour()); field($e.title, hint: "New Event", bare: true, size: 19, weight: 600, onEnter: { keep() }).focus() }
+        group {
+            setting("All day") { toggle($e.all) }
+            setting("Day") { iconButton("caret-left") { put(dayPlus(e.start(), -1)) }; text(when(e.start(), as: "EEE d MMM y"), 13).weight(500).center().width(112); iconButton("caret-right") { put(dayPlus(e.start(), 1)) } }
+            if e.all { setting("Days") { iconButton("minus") { e.len = max(1440, (ceil(e.len / 1440) - 1) * 1440) }; label(str(max(1, ceil(e.len / 1440)))).center().width(26); iconButton("plus") { e.len = (max(1, ceil(e.len / 1440)) + 1) * 1440 } } }
+            else {
+                setting("From") { picker((0..24).map({ [id: it, name: clock_(it, 0).replace(":00", "")] }), $e.h); text(":"); picker((0..12).map({ [id: it * 5, name: (it * 5).pad(2)] }), $e.m) }
+                setting("Lasts") { small(t("until {}", e.end())); picker([15: "15 min", 30: "30 min", 45: "45 min", 60: "1 h", 90: "1 h 30", 120: "2 h", 180: "3 h", 240: "4 h", 480: "8 h"].map({ k, v in [id: k.number(), name: v] }), $e.len) }
+            }
+            setting("Repeat") { picker(["": "Never", day: "Every day", work: "Monday to Friday", week: "Every week", month: "Every month", year: "Every year"], $e.repeat) }
+            setting("Alert") { picker([[id: -1, name: "Never"], [id: 0, name: "At time of event"], [id: 5, name: "5 minutes before"], [id: 10, name: "10 minutes before"], [id: 30, name: "30 minutes before"], [id: 60, name: "1 hour before"], [id: 1440, name: "1 day before"]], $e.alert) }
+            setting("Calendar") { picker(calendars.map({ [id: it.id, name: it.name] }), $e.cal) }
+        }
+        field($e.place, hint: "Place"); field($e.note, hint: "Notes")
+        row { if not e.id.empty { button("Delete", style: .red) { drop(e) } }; gap(); button("Cancel") { draft = none }; button("Save", style: .main) { keep() } }
+    }
+}
+
+// Calendars from elsewhere (.ics)
+func read(f) {
+    let s = files.read(f).replace("\r", "").replace("\n ", ""); var n = 0; var e = none
+    let stamp = { v in let k = v.afterLast(":"); let z = [y: k.slice(0, 4).number(), mon: k.slice(4, 6).number(), d: k.slice(6, 8).number(), h: k.count > 8 ? k.slice(9, 11).number() : 0, m: k.count > 8 ? k.slice(11, 13).number() : 0]; var x = time(z.y, z.mon, z.d, z.h, z.m, 0); if k.ends("Z") { x = x + ahead(x) }; [t: x, all: k.count <= 8] }
+    let plain = { v in v.replace("\\n", "\n").replace("\\,", ",").replace("\\;", ";").replace("\\\\", "\\") }
+    for l in s.lines() {
+        let k = l.before(":").before(";").upper(); let v = l.after(":")
+        if l == "BEGIN:VEVENT" { e = Event(id: uuid(), cal: calendars[0].id) }
+        else if l == "END:VEVENT" and e != none { events.add(e); n += 1; e = none }
+        else if e != none { match k {
+            "SUMMARY" { e.title = plain(v) } "LOCATION" { e.place = plain(v) } "DESCRIPTION" { e.note = plain(v) }
+            "DTSTART" { let x = stamp(l); let d = date(x.t); e.y = d.year; e.mon = d.month; e.d = d.day; e.h = d.hour; e.m = d.minute; e.all = x.all }
+            "DTEND" { let x = stamp(l); e.len = max(5, (x.t - e.start()) / 60) }
+            "RRULE" { for r in ["DAILY", "WEEKLY", "MONTHLY", "YEARLY"] { if v.has(r) { e.repeat = [DAILY: "day", WEEKLY: "week", MONTHLY: "month", YEARLY: "year"][r] } } }
+        } }
+    }
+    store(); notify("Calendar", t("{} events were added", n), symbol: "calendar-check.fill")
+}
+func write_(f) {
+    let two = { n in n.pad(2) }; let l = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//astraOS//Calendar//EN"]
+    for e in events { let a = str(e.y) + two(e.mon) + two(e.d); let z = date(e.start() + e.len * 60); let b = str(z.year) + two(z.month) + two(z.day)
+        l.addAll(["BEGIN:VEVENT", "UID:" + e.id, "SUMMARY:" + e.title.replace(",", "\\,")]); l.addAll(e.all ? ["DTSTART;VALUE=DATE:" + a, "DTEND;VALUE=DATE:" + b] : ["DTSTART:" + a + "T" + two(e.h) + two(e.m) + "00", "DTEND:" + b + "T" + two(z.hour) + two(z.minute) + "00"])
+        if not e.place.empty { l.add("LOCATION:" + e.place.replace(",", "\\,")) }; if not e.note.empty { l.add("DESCRIPTION:" + e.note.replace("\n", "\\n").replace(",", "\\,")) }
+        let r = [day: "DAILY", week: "WEEKLY", month: "MONTHLY", year: "YEARLY", work: "WEEKLY;BYDAY=MO,TU,WE,TH,FR"][e.repeat]; if r != none { l.add("RRULE:FREQ=" + r) }; l.add("END:VEVENT") }
+    l.add("END:VCALENDAR"); files.write(f, l.join("\r\n") + "\r\n")
+}

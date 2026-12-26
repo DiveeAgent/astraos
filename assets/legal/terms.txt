@@ -1,0 +1,54 @@
+# Terms of use
+In plain words. By using astraOS you agree to what is written here.
+
+## What you get
+You may use astraOS on your computers, for yourself or for your work, for free. astraOS is open source: the system and its own apps are free software under the GNU General Public License, version 3 or later. You may study, copy, change and pass them on, also for money, as long as whoever receives them from you gets the same rights and the source code. That licence, not these terms, governs the software; its sources are on github.com/tnuproject/astraos.
+
+The name astraOS, its logo and our online services (astraID, the Market, Music in the cloud, PetalDrop over the internet) are not part of that licence. A changed version has to go by another name, and may not present itself as ours. These terms are about the services.
+
+Some parts were made by others, under licences of their own: the drivers from the BSD systems and from Linux, Wine, and many more. All of them are listed on {site}/licences and in Settings, under General, About.
+
+## Your computer is activated
+When you set up a new computer it needs the internet, and asks our server to be activated. After that it says once a day that it is still there. A computer without a connection stays activated for thirty days.
+
+It sends: a key that was made on the computer; the numbers that the makers gave to the board and to the network cards, not as they are but as sums that cannot be turned back; the model; the version of astraOS. It does not send your name, your files, what you do or where you are.
+
+With this our server decides on its own whether the computer is served. The rules are the same for everybody, and they look for programs that pretend to be people, for computers that are made up, and for abuse: a great number of accounts made on one computer, accounts that were stopped and come back on the same computer, passwords tried again and again. The numbers that are in force are written on {site}/terms.
+
+## When a computer is refused
+A computer that breaks these rules is refused by the server: a hardware ban. It belongs to the computer, so installing astraOS again does not end it. It lasts for a time, which is longer when it happens again, and then ends by itself.
+
+A refused computer cannot use the astra Services: astraID, the Market, Music in the cloud, PetalDrop and the assistant's downloads. Everything else goes on working: the computer, your files, the apps that are there, and the updates of the system.
+
+Hardware bans are made by the server only. Nobody who works for astraOS can decide to turn off a computer, and there is no way for them to do it. If you think that a ban is wrong, say so in Settings, under General, Activation: a person reads it, and can take the ban back.
+
+## Your astraID
+An astraID is for one person, and you answer for what is done with it. You must be old enough for it in your country, or have the consent of a parent.
+
+An astraID can be stopped by the administrators when it is used to harm others, to spread what the law forbids, to deceive, or to disturb the services. You are told, and you can answer. What you kept on your computers stays yours. You can delete your astraID, with everything in it, at any time on its page.
+
+## What the system does not let you do
+As on a phone, nobody who uses astraOS has the rights of the administrator (root): this protects you from programs that would take over the computer. Apps from the Market, for Linux and for Windows are installed without them.
+
+Whoever writes programs can ask for an astraID for developers, saying what for. A person decides. With it the developer options can be opened on your own computers, together with the Terminal and the rights of the administrator. From then on you can also break the system: what follows from that is up to you. These options close again when the astraID is no longer one for developers.
+
+Do not try to get around the activation or a ban in order to use the services, and do not help others to do so. What the licence of the software lets you do with your own copy is not touched by this.
+
+## Apps
+Apps in the Market are looked at by a person before they appear, but they belong to those who make them, who also answer for them. Programs for Linux and Windows come from elsewhere, under their own terms.
+
+## Your data
+Contacts, calendars, reminders, notes, photos and settings that you keep in your astraID are closed on your computer with a key that only you have. We cannot read them, and we cannot open them again if you lose both the password and the recovery words. Songs in Music and things sent with PetalDrop to people without an astraID are not closed in this way.
+
+There is no advertising, and nothing measures what you do. Miria works on your computer: what you say to it is not sent to anybody, unless you let it search the web, and then only the words of the search go out.
+
+What our server knows about you (your name, your address, your devices, when you were last there) is used to run the services and for nothing else, and is never sold. You can see it, correct it, take it with you and have it deleted. More is written on {site}/privacy.
+
+## Updates
+astraOS brings itself up to date from its releases on GitHub, which sees the address your computer has on the internet, as any website does. Every update is signed by us, and your computer refuses what is not. You can choose when, and you can go back to the version before. A version that closes a dangerous hole may be asked for before the services work again.
+
+## No promise
+astraOS is given as it is. We take care, but we cannot promise that it has no faults or that the services are always there, and as far as the law allows we do not answer for damage or lost data. Keep a copy of what matters to you. The rights that the law gives you as a consumer are not touched by any of this.
+
+## If these terms change
+You are told before, in the system and on {site}/terms, and you are asked again if it is about something important. If you do not agree, you can stop using the services and take your data with you.

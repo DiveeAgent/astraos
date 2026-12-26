@@ -1,0 +1,30 @@
+{
+  "id": "contacts",
+  "name": "Contacts",
+  "names": {
+    "it": "Contatti",
+    "es": "Contactos",
+    "fr": "Contacts",
+    "de": "Kontakte",
+    "pt": "Contactos"
+  },
+  "version": "27.0",
+  "author": "astraOS",
+  "about": "Manage your contacts.",
+  "icon": "contacts",
+  "category": "work",
+  "words": [
+    "people",
+    "address",
+    "phone",
+    "rubrica",
+    "persone",
+    "telefono"
+  ],
+  "opens": [
+    "vcf"
+  ],
+  "allow": [
+    "files"
+  ]
+}

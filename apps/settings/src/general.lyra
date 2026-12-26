@@ -1,0 +1,136 @@
+component general() { leaf("General", none) {
+    group { more("About this computer", "info.fill", hue.grey, "about"); more("Updates", "arrows-clockwise.bold", hue.green, "update", sys.version ?? ""); more("Activation", "seal-check.fill", hue.green, "active"); more("Storage", "hard-drives.fill", hue.grey, "storage", sys.disk == none ? "" : t("{} free", (sys.disk[1] - sys.disk[0]).bytes())) }
+    group { more("Language & Region", "globe-hemisphere-west.fill", hue.blue, "language"); more("Date & Time", "clock.fill", hue.blue, "time") }
+    group {
+        setting("Sleep", symbol: "moon.fill", color: hue.indigo) { button("Sleep") { board.ask("power", "sleep") } }
+        setting("Restart", symbol: "arrow-clockwise.bold", color: hue.orange) { button("Restart…") { power("restart") } }
+        setting("Shut Down", symbol: "power.bold", color: hue.red) { button("Shut Down…") { power("off") } }
+    }
+} }
+func power(k) { if confirm(k == "off" ? "Shut down the computer?" : "Restart the computer?", "Open apps will be closed.", yes: k == "off" ? "Shut Down" : "Restart") { board.ask("power", k) } }
+
+state newName = none; state licences = ""; state drawn = none
+/// The name that a large version has, besides its number.
+let NAMED = ["27": "Candyland"]
+/// The colours behind the name of the system: purple, green and blue light, and a wide arc of glass.
+component lights(w, h, tall = false) { canvas(w, h) {
+    rect(0, 0, w, h, color: tall ? #07060d : gradient(#33194c, #10283c, kind: "across"))
+    let z = max(w, h)
+    if tall {
+        circle(w * 0.10, h * 0.14, z * 0.50, color: gradient(#85298f, #85298f70, #85298f00, kind: "round"))
+        circle(w * 0.96, h * 0.10, z * 0.50, color: gradient(#0f8f62, #0f8f6270, #0f8f6200, kind: "round"))
+        circle(w * 0.55, h * 0.78, z * 0.52, color: gradient(#30349f, #30349f78, #30349f00, kind: "round"))
+        let a = w * 0.9; let s = h * 0.36; let r = (a * a + s * s) / (2 * s); circle(w * 0.02 - w * 0.06, h * 0.70 - r, r, color: #ffffff17, line: h * 0.085)
+    } else {
+        circle(w * 0.12, h * 0.12, z * 0.42, color: gradient(#85298f, #85298f80, #85298f00, kind: "round"))
+        circle(w * 0.94, h * 0.10, z * 0.44, color: gradient(#0f8f62, #0f8f6280, #0f8f6200, kind: "round"))
+        circle(w * 0.56, h * 0.86, z * 0.40, color: gradient(#2b46b0, #2b46b080, #2b46b000, kind: "round"))
+        let a = w * 0.5; let s = h * 0.30; let r = (a * a + s * s) / (2 * s); circle(w * 0.46, h * 0.36 + r, r, color: #ffffff1c, line: h * 0.19)
+    }
+} }
+component about() { leaf("About this computer", "general") {
+    if drawn == none { spawn { drawn = try board.ask("drawn") ?? "" } }
+    let w = win.width - 227 - 44; let v = sys.version ?? "27"; let n = NAMED[v.before(".")]
+    stack {
+        lights(w, 268)
+        column(gap: 0, align: .center) { text("astra", 88).font("Poppins").weight(700).color(#ffffff).tracking(-0.035).leading(1.12); text(n == none ? v : v + " “" + n + "”", 20).font("Poppins").weight(500).color(#ffffffd8) }.at(0.5, 0.5)
+        symbol("caret-right.bold", 20).color(#ffffffe0).at(0.965, 0.9)
+    }.frame(w, 268).round(24).clip().tip("Updates").press(0.985).onTap { page = "update" }
+    group {
+        setting("Name", symbol: "laptop.fill", color: hue.grey) { if newName == none { small(sys.name ?? ""); button("Change…") { newName = sys.name } } else { field($newName, onEnter: { rename() }).width(170).focus(); button("Save", style: .main) { rename() } } }
+        setting("Processor", symbol: "cpu.fill", color: hue.indigo) { small(sys.cpu ?? "").lines(1).maxWidth(300) }
+        setting("Graphics", symbol: "graphics-card.fill", color: hue.green) { small(sys.gpu ?? "").lines(2).maxWidth(300) }
+        if (drawn ?? "") != "" { setting("Rendered by", symbol: "paint-brush.fill", color: hue.pink, sub: drawn == "card" ? "" : "No graphics driver is in use. Performance is reduced.") { small(drawn == "card" ? "The graphics card" : "The processor") } }
+        setting("Memory", symbol: "memory.fill", color: hue.orange) { small((sys.ram ?? 0).round() + " GB") }
+        setting("Disk", symbol: "hard-drives.fill", color: hue.grey) { small(sys.disk == none ? "" : sys.disk[1].bytes()) }
+    }
+    group { setting("Licences", sub: "Open-source software and images included in astraOS", symbol: "scroll.fill", color: hue.grey, onTap: { if licences == "" { licences = try files.read("/usr/share/doc/astraos/LICENCES.txt") ?? "" }; open("licences") }) { symbol("caret-right", 14).color(.text3) } }
+} }
+func rename() { try { board.root("host", newName); sleep(1); ask() } catch e { alert("Something went wrong", e) }; newName = none }
+window licences "Licences", width: 640, height: 560 { scroll { text(licences == "" ? t("The licences are in /usr/share/doc/astraos.") : licences, 12).mono().padding(20) } }
+
+// ---- updates
+state news = none; state looking = false; state up = none; state said = ""; state ready = false
+let WAITS = [[id: 0, name: "Not now"], [id: 604800, name: "For 1 week"], [id: 1209600, name: "For 2 weeks"], [id: 2592000, name: "For 1 month"]]
+func look() { if looking { return }; looking = true; said = ""; try { news = board.root("update.look", none); if news.ready != none { ready = true } else if news.error != none { said = sys.online != true ? "No internet connection" : "The update server cannot be reached"; } } catch e { said = sys.online != true ? "No internet connection" : "The update server cannot be reached" }; looking = false }
+/// How far it is: also when another window, or this one before, has begun it.
+func follow() { up = try board.root("update.state", none) ?? none; if up?.ready == true { ready = true } }
+func install() { up = [on: true, held: false, step: "bring"]; try { board.root("update.go", none); ready = true } catch e { alert("The update could not be installed", e, symbol: "warning.fill") }; follow() }
+func hold(on) { try { up = board.root("update.hold", [on: on]) } catch e { alert("This cannot be paused now", e) } }
+func put_off(n) { put("updates_wait", n == 0 ? 0 : now() + n); if n == 0 { spawn { look() } } }
+every 0.7 { if page == "update" and win.id >= 0 { spawn { follow() } } }
+component pill(words, do_) { text(words, 15).weight(600).color(#111114).padding(x: 30, y: 13).round(26).background(#ffffff).press(0.95).onTap { do_() } }
+component update() { let off = (conf.updates_wait ?? 0) > now(); let on = up?.on == true; if news == none and not looking and said.empty and not off { spawn { look() } }; leaf("Updates", "general") {
+    let w = win.width - 227 - 44; let h = min(620, max(430, win.height - 52 - 34)); let fresh = news?.version
+    let say = { a, b in text(a, 20).weight(500).color(#ffffff).center(); if b != "" { text(b, 13).color(#ffffffb0).center() } }
+    stack {
+        lights(w, h, tall: true)
+        column(gap: 0, align: .center) {
+            gap(); text((sys.version ?? "27").before("."), h * 0.29).font("Poppins").weight(700).color(#ffffff).tracking(-0.045).leading(1.0)
+            text("astraOS", 32).font("Poppins").weight(600).color(#ffffff); text((sys.model ?? "") == "" ? sys.name ?? "" : sys.model, 15).color(#d9d2f2c0).lines(1).padding(top: 2); gap()
+            column(gap: 7, align: .center) {
+                if on { let v = up.version ?? fresh ?? ""
+                    say(up.held ? "The update is paused" : up.step == "bring" ? t("Downloading astraOS {}", v) : t("Installing astraOS {}", v), "")
+                    progress(up.part ?? 0).color(#ffffff).width(280).padding(y: 5)
+                    if up.step == "bring" { let l = up.left; text((up.size == none ? t("Getting ready…") : t("{} of {}", (up.got ?? 0).bytes(), up.size.bytes())) + (up.held or l == none ? "" : " · " + (l < 60 ? t("less than a minute") : t("{} minutes left", (l / 60).ceil()))), 13).color(#ffffffb0) }
+                    else { text("Keep the computer on. You can continue using it.", 13).color(#ffffffb0) }
+                }
+                else if looking { say("Checking for updates…", ""); progress(none).color(#ffffff).width(200).padding(y: 5) }
+                else if ready { say("The update is ready", "Restart at any time to finish the update.") }
+                else if off { say("Updates are paused", t("Until {}", when(conf.updates_wait, as: "d MMMM yyyy"))) }
+                else if not said.empty { say(said, "") }
+                else if fresh != none { say(t("astraOS {} is available", fresh), (news.size?.number() ?? 0) > 0 ? news.size.number().bytes() : "") }
+                else { say("Your computer is up to date", "") }
+            }.minHeight(58)
+            gap(16)
+            if on { if up.step == "bring" { pill(up.held ? "Continue" : "Pause", { hold(not up.held) }) } else { gap(46) } }
+            else if ready { pill("Restart Now", { board.ask("power", "restart") }) }
+            else if off { pill("Continue", { put_off(0) }) }
+            else if looking { gap(46) }
+            else if fresh != none { pill("Update Now", { spawn { install() } }) }
+            else { pill("Check for updates", { spawn { look() } }) }
+            gap(h * 0.075)
+        }.fill()
+    }.frame(w, h).round(24).clip()
+    if news?.version != none and (news.notes ?? "") != "" and not off { group("What's New") { text(news.notes.replace("\\n", "\n"), 13).padding(14) } }
+    group {
+        if not off { setting("Pause updates", symbol: "pause.fill", color: hue.orange, sub: "Updates are not checked or announced until then") { picker(WAITS, 0) { v in if v > 0 { put_off(v) } } } }
+        setting("Check for updates automatically", symbol: "arrows-clockwise.bold", color: hue.green) { toggle(conf.updates_auto) { v in put("updates_auto", v) } }
+        setting("Revert to the previous version", symbol: "clock-counter-clockwise.bold", color: hue.orange) { button("Revert…") { if confirm("Revert to the previous version?", "Your files stay as they are. The computer restarts.", yes: "Go back") { if admin("update.back", [:], "To go back to the version before.") != none { board.ask("power", "restart") } } } }
+        setting("astra Recovery Tool", symbol: "first-aid-kit.fill", color: hue.violet, sub: "You can also hold Esc while the computer starts") { button("Restart…") { if confirm("Restart into the astra Recovery Tool?", "Reinstall astraOS, restore the previous version, check disks or erase the computer.", yes: "Restart") { try { board.root("power", "recovery") } catch e { alert("Something went wrong", e) } } } }
+    }
+    small("The current version is saved before each update, so you can always revert to it.").padding(4, 0)
+} }
+
+// ---- what takes up the disk
+state used = none
+func weigh() { if used != none { return }; used = []; let h = files.path("~"); for x in [[id: "Pictures", c: "#ff9f0a", s: "image.fill"], [id: "Music", c: "#ff375f", s: "music-notes.fill"], [id: "Videos", c: "#bf5af2", s: "film-strip.fill"], [id: "Documents", c: "#0a84ff", s: "file-text.fill"], [id: "Downloads", c: "#30d158", s: "download-simple.bold"], [id: "Applications", c: "#5e5ce6", s: "squares-four.fill"], [id: ".local/share/astra/models", n: "Miria", c: "#ff0084", s: "sparkle.fill"], [id: ".local/share/Trash", n: "Trash", c: "#8e8e93", s: "trash.fill"]] {
+    let p = h + "/" + x.id; let q = files.exists(p) ? p : h + "/" + t(x.id); let z = files.exists(q) ? (try files.size(q) ?? 0) : 0; used.add([name: x.n ?? x.id, path: q, size: z, color: x.c, symbol: x.s]) } }
+component storage() { spawn { weigh() }; let d = sys.disk ?? [0, 1]; let l = (used ?? []).filter({ it.size > 0 }).sortBy({ it.size }, true); let mine = l.map({ it.size }).sum(); leaf("Storage", "general") {
+    group { column(gap: 12, align: .fill) {
+        row { text(t("Disk of this computer"), 15).weight(600); gap(); small(t("{} of {} used", d[0].bytes(), d[1].bytes())) }
+        let w = win.width - 227 - 44 - 28
+        row(gap: 1.5) { for x in l { stack { gap() }.frame(max(2, x.size / d[1] * w), 20).background(x.color.color()).tip(t(x.name) + " " + x.size.bytes()) }; stack { gap() }.frame(max(2, (d[0] - mine) / d[1] * w), 20).background(#8e8e93); gap() }.background(.field).round(7).clip()
+        row(gap: 14) { for x in l.slice(0, 5) { row(gap: 5) { stack { gap() }.size(8, 8).round(4).background(x.color.color()); small(x.name) } }; row(gap: 5) { stack { gap() }.size(8, 8).round(4).background(#8e8e93); small("System") } }
+    }.padding(15) }
+    if used == none or used.count < 8 { row { gap(); ring(none, 24); gap() } }
+    group { for x in l { setting(x.name, symbol: x.symbol, onTap: x.name == "Miria" ? { page = "miria" } : { board.launch("files", [x.path]) }) { small(x.size.bytes()); symbol("caret-right", 14).color(.text3) } } }
+    group { setting("Empty the trash", symbol: "trash.fill", color: hue.grey) { button("Empty…") { if confirm("Empty the trash?", "Its contents will be permanently deleted. This cannot be undone.", yes: "Empty Trash", red: true) { board.ask("empty_trash"); sleep(1); used = none } } } }
+} }
+
+// ---- language and time
+state langs = []; state regions = []; state zones = []; state findZone = ""
+component language() { if langs.empty { spawn { langs = board.ask("langs"); regions = board.ask("regions") } }; leaf("Language & Region", "general") {
+    group("Language") { for l in langs { setting(l.name, onTap: { put("lang", l.id) }) { if conf.lang == l.id { symbol("check.bold", 16).color(.accent) } } } }
+    group { setting("Region", symbol: "globe-hemisphere-west.fill", color: hue.blue) { picker(regions, conf.region) { v in put("region", v) } } }
+    small("Open apps use the new setting after you reopen them.").padding(4, 0)
+} }
+component clock() { if zones.empty { spawn { zones = board.ask("zones") } }; let here = zones.find { it.id == conf.zone }; leaf("Date & Time", "general") {
+    group { column(gap: 2, align: .center) { text(when(now(), as: conf.h24 ? "HH:mm" : "h:mm a"), 46).weight(300).digits(); small(when(now(), as: "EEEE d MMMM yyyy")) }.padding(16).fillWidth() }
+    group { setting("24-hour clock", symbol: "clock.fill", color: hue.blue) { toggle(conf.h24) { v in put("h24", v) } }; setting("Set automatically", symbol: "cloud-check.fill", color: hue.green, sub: "Time is set from the internet") { symbol("check.bold", 16).color(.accent) } }
+    group("Time zone") {
+        setting(here?.city ?? conf.zone, sub: conf.zone, symbol: "map-pin.fill", color: hue.rose) { }
+        row { search($findZone, hint: "City") }.padding(10)
+        for z in zones.filter({ z in not findZone.trim().empty and (z.city.like(findZone) or z.id.like(findZone)) }).slice(0, 7) { setting(z.city, sub: z.id, onTap: { try { board.root("zone", z.id); put("zone", z.id); put("city", z.city); put("place", z.place); board.ask("sky"); findZone = "" } catch e { alert("Something went wrong", e) } }) { if z.id == conf.zone { symbol("check.bold", 16).color(.accent) } } }
+    }
+} }

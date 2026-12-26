@@ -1,0 +1,9 @@
+astraOS is open source now, and its versions start again at 27.0. This one is newer than 27.5.2.
+
+Updates come from the releases of the project on GitHub from now on, signed as before.
+A calmer look: a new typeface in windows and apps, cleaner controls, coloured symbols in Settings and clearer texts in every language. The glass and the lively animations have stayed.
+The clock of the lock screen has twelve typefaces to choose from, Poppins among them, and a slider for their weight.
+New pages for About this computer, Updates and astraID, and a greeting made of glass when a computer is set up.
+The buttons of a window show what they do.
+Important news from the makers of astraOS arrives as a notification if you use an astraID.
+Fixed: the lock screen no longer tries an empty password when you press Enter.

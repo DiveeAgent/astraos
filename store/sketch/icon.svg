@@ -1,0 +1,9 @@
+<svg width="344" height="344" viewBox="0 0 344 344" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="343.04" height="343.04" rx="120" fill="#FF9F0A"/>
+<path d="M70 214 C92 150 128 132 138 162 C148 192 116 226 142 236 C164 244 178 214 194 200" stroke="white" stroke-opacity="0.62" stroke-width="19" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M186 222 L194 184 L262 92 Q273 78 288 89 Q302 100 291 114 L223 206 Z" fill="url(#w)" transform="translate(-6 -4)"/>
+<path d="M180 218 L184 198 L198 208 Z" fill="#C96F00"/>
+<defs>
+<linearGradient id="w" x1="0" y1="60" x2="0" y2="290" gradientUnits="userSpaceOnUse"><stop stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0.72"/></linearGradient>
+</defs>
+</svg>

@@ -1,0 +1,390 @@
+//! The same pictures, drawn by the graphics card (OpenGL ES 3).
+//!
+//! It takes the same lists as the processor's renderer and follows the same
+//! rules: only what has changed, in the same order, glass taken where it lies.
+//! Every shape is one rectangle with numbers; what is seen of it is worked out
+//! for each pixel by one small program, so a whole screen is a few calls.
+//!
+//! One thread owns the card (`start`). A picture whose pixels live there is
+//! fetched back when somebody asks for them.
+use crate::geom::*;
+use crate::image::{Image, FAR, HERE, NEAR};
+use crate::list::*;
+use crate::path::Mask;
+use crate::shape::Shape;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::ffi::{c_char, c_void, CStr, CString};
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use std::sync::{Arc, Mutex};
+
+macro_rules! api { ($($n:ident $s:literal ($($a:ident: $t:ty),*) $(-> $r:ty)?;)*) => {
+    #[allow(non_snake_case)] pub struct Api { $($n: unsafe extern "C" fn($($t),*) $(-> $r)?,)* ext: Option<unsafe extern "C" fn(u32, *mut c_void)> }
+    #[allow(clippy::missing_transmute_annotations, clippy::too_many_arguments)]
+    impl Api {
+        fn load(f: &dyn Fn(&CStr) -> *const c_void) -> Result<Api, String> { unsafe { Ok(Api { $($n: { let p = f($s); if p.is_null() { return Err(format!("no {:?}", $s)); } std::mem::transmute(p) },)* ext: { let p = f(c"glEGLImageTargetTexture2DOES"); if p.is_null() { None } else { Some(std::mem::transmute(p)) } } }) } }
+        $(fn $n(&self, $($a: $t),*) $(-> $r)? { unsafe { (self.$n)($($a),*) } })*
+    } } }
+api! {
+    active c"glActiveTexture" (t: u32); attach c"glAttachShader" (p: u32, s: u32); bind_attr c"glBindAttribLocation" (p: u32, i: u32, n: *const c_char);
+    bind_buf c"glBindBuffer" (t: u32, b: u32); bind_fbo c"glBindFramebuffer" (t: u32, f: u32); bind_tex c"glBindTexture" (t: u32, i: u32); bind_vao c"glBindVertexArray" (v: u32);
+    blend_func c"glBlendFunc" (a: u32, b: u32); buf_data c"glBufferData" (t: u32, n: isize, p: *const c_void, u: u32);
+    clear c"glClear" (m: u32); clear_color c"glClearColor" (r: f32, g: f32, b: f32, a: f32); compile c"glCompileShader" (s: u32); new_prog c"glCreateProgram" () -> u32; new_shader c"glCreateShader" (t: u32) -> u32;
+    del_fbo c"glDeleteFramebuffers" (n: i32, f: *const u32); del_tex c"glDeleteTextures" (n: i32, t: *const u32);
+    disable c"glDisable" (c: u32); enable c"glEnable" (c: u32); draw c"glDrawArrays" (m: u32, f: i32, n: i32); draw_many c"glDrawArraysInstanced" (m: u32, f: i32, n: i32, k: i32); attr_on c"glEnableVertexAttribArray" (i: u32);
+    finish c"glFinish" (); flush c"glFlush" (); fbo_tex c"glFramebufferTexture2D" (t: u32, a: u32, tt: u32, i: u32, l: i32); gen_bufs c"glGenBuffers" (n: i32, b: *mut u32); gen_fbos c"glGenFramebuffers" (n: i32, b: *mut u32); gen_texs c"glGenTextures" (n: i32, b: *mut u32); gen_vaos c"glGenVertexArrays" (n: i32, b: *mut u32); mipmap c"glGenerateMipmap" (t: u32);
+    fbo_ok c"glCheckFramebufferStatus" (t: u32) -> u32; error c"glGetError" () -> u32; get_int c"glGetIntegerv" (n: u32, v: *mut i32); prog_log c"glGetProgramInfoLog" (p: u32, n: i32, l: *mut i32, b: *mut c_char); prog_get c"glGetProgramiv" (p: u32, n: u32, v: *mut i32); shader_log c"glGetShaderInfoLog" (p: u32, n: i32, l: *mut i32, b: *mut c_char); shader_get c"glGetShaderiv" (p: u32, n: u32, v: *mut i32); get_str c"glGetString" (n: u32) -> *const u8; uniform_at c"glGetUniformLocation" (p: u32, n: *const c_char) -> i32;
+    link c"glLinkProgram" (p: u32); pixel_store c"glPixelStorei" (n: u32, v: i32); read c"glReadPixels" (x: i32, y: i32, w: i32, h: i32, f: u32, t: u32, p: *mut c_void); scissor c"glScissor" (x: i32, y: i32, w: i32, h: i32); source c"glShaderSource" (s: u32, n: i32, p: *const *const c_char, l: *const i32);
+    tex_image c"glTexImage2D" (t: u32, l: i32, i: i32, w: i32, h: i32, b: i32, f: u32, ty: u32, p: *const c_void); tex_param c"glTexParameteri" (t: u32, n: u32, v: i32); tex_sub c"glTexSubImage2D" (t: u32, l: i32, x: i32, y: i32, w: i32, h: i32, f: u32, ty: u32, p: *const c_void);
+    uni_i c"glUniform1i" (l: i32, v: i32); uni_2f c"glUniform2f" (l: i32, a: f32, b: f32); uni_4f c"glUniform4f" (l: i32, a: f32, b: f32, c: f32, d: f32); uni_2fv c"glUniform2fv" (l: i32, n: i32, p: *const f32); use_prog c"glUseProgram" (p: u32); attr_div c"glVertexAttribDivisor" (i: u32, d: u32); attr_ptr c"glVertexAttribPointer" (i: u32, n: i32, t: u32, z: u8, s: i32, p: *const c_void); viewport c"glViewport" (x: i32, y: i32, w: i32, h: i32);
+}
+const TEX: u32 = 0x0DE1; const FBO: u32 = 0x8D40; const ARR: u32 = 0x8892; const SCISSOR: u32 = 0x0C11; const BLEND: u32 = 0x0BE2; const RGBA: u32 = 0x1908; const RED: u32 = 0x1903; const BYTE: u32 = 0x1401;
+
+/// A picture on the card.
+pub struct Tex { id: u32, fbo: u32, w: i32, h: i32, /// smaller copies: 0 = has no room for them, 1 = old, 2 = fresh
+    mips: u8, /// the room for the smaller copies is there: it is made when one is asked for the first time
+    full: bool, /// its bytes are in the order of our memory (they were sent, not drawn)
+    raw: bool, round: u32, seen: u32 }
+static ROUND: AtomicU32 = AtomicU32::new(0);
+static DEAD: Mutex<Vec<(u32, u32, u32)>> = Mutex::new(vec![]);
+/// Pictures that were let go somewhere else.
+static LOST: Mutex<Vec<u64>> = Mutex::new(vec![]);
+pub(crate) fn lost(id: u64) { LOST.lock().unwrap().push(id); }
+impl Drop for Tex { fn drop(&mut self) { DEAD.lock().unwrap().push((self.round, self.id, self.fbo)); } }
+
+/// What lies below a piece of glass, on the card.
+pub struct Under { raw: Tex, side: Tex, pub out: Tex }
+
+/// Many small masks side by side, each with an empty edge. They are gathered in
+/// memory and handed over together.
+struct Page { t: Tex, x: i32, y: i32, row: i32, at: HashMap<usize, (i32, i32, Arc<Mask>)>, a: Vec<u8>, new: IRect }
+impl Page {
+    fn put(&mut self, m: &Mask) -> Option<(i32, i32)> {
+        let z = self.t.w; let (w, h) = (m.w + 2, m.h + 2); if self.x + w > z { self.x = 0; self.y += self.row; self.row = 0; } if self.y + h > z || w > z { return None; } let (x, y) = (self.x, self.y); self.x += w; self.row = self.row.max(h);
+        for r in 0..h { let l = &mut self.a[((y + r) * z + x) as usize..][..w as usize]; l.fill(0); if r > 0 && r < h - 1 { l[1..w as usize - 1].copy_from_slice(&m.a[((r - 1) * m.w) as usize..][..m.w as usize]); } } self.new = self.new.or(&irect(x, y, x + w, y + h)); Some((x + 1, y + 1))
+    }
+    fn send(&mut self, a: &Api) { let r = std::mem::take(&mut self.new); if r.is_empty() { return; } a.active(0x84C1); a.bind_tex(TEX, self.t.id); a.pixel_store(0x0CF2, self.t.w); a.tex_sub(TEX, 0, r.x0, r.y0, r.w(), r.h(), RED, BYTE, self.a[(r.y0 * self.t.w + r.x0) as usize..].as_ptr() as _); a.pixel_store(0x0CF2, 0); }
+}
+struct Prog { id: u32, u: [i32; 6] }
+pub struct Gl { a: Api, round: u32, many: Prog, down: Prog, blur: Prog, vao: u32, bare: u32, buf: u32, pics: HashMap<u64, Tex>, fixed: Page, brief: Page, big: Vec<(usize, Tex, Arc<Mask>)>, lut: Tex, rows: HashMap<u64, i32>, v: Vec<f32>, on: [u32; 2], size: (i32, i32), most: i32, frame: u32, /// calls for the last picture
+    pub calls: u32 }
+thread_local! { static GL: RefCell<Option<Box<Gl>>> = const { RefCell::new(None) }; }
+
+const VERT: &str = r#"
+in vec4 aB, aS, aSr, aC, aCr, aI, aIr, aP, aM, aK;
+uniform vec2 uSize;
+flat out highp vec4 vS, vSq, vSn, vC, vCq, vCn, vI, vIq, vIn, vP, vM, vK;
+// a corner: how far it reaches, and how gently it bends
+void corners(vec4 r, vec4 rad, out vec4 q, out vec4 n) {
+    float half_ = max(min(r.z, r.w) * 0.5, 0.0); vec4 c = clamp(rad, 0.0, half_); vec4 k = clamp((half_ - c) / max(0.4 * c, 1e-4), 0.0, 1.0);
+    vec4 on = step(0.01, c); q = c * (1.0 + 0.4 * k) * on; n = 2.0 + k * on;
+}
+void main() {
+    vec2 u = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)); vec2 p = mix(aB.xy, aB.zw, u);
+    vS = aS; corners(aS, aSr, vSq, vSn); vC = aC; corners(aC, aCr, vCq, vCn); vI = aI; corners(aI, aIr, vIq, vIn); vP = aP; vM = aM; vK = aK;
+    gl_Position = vec4(p / uSize * 2.0 - 1.0, 0.0, 1.0);
+}"#;
+const FRAG: &str = r#"
+flat in highp vec4 vS, vSq, vSn, vC, vCq, vCn, vI, vIq, vIn, vP, vM, vK;
+uniform sampler2D uPic, uMask, uLut;
+out vec4 o;
+float cov(vec4 r, vec4 q4, vec4 n4, vec2 p) {
+    float l = p.x - r.x, e = r.x + r.z - p.x, t = p.y - r.y, b = r.y + r.w - p.y;
+    float cy = clamp(min(t + 0.5, 1.0) + min(b + 0.5, 1.0) - 1.0, 0.0, 1.0); float k = min(min(l + 0.5, e + 0.5), cy); float h = min(l, e), v = min(t, b);
+    vec2 c = t < b ? (l < e ? vec2(q4.x, n4.x) : vec2(q4.y, n4.y)) : (l < e ? vec2(q4.w, n4.w) : vec2(q4.z, n4.z)); float q = c.x, n = c.y;
+    if (h < q && v < q) {
+        float u = (q - h) / q, w = (q - v) / q, d;
+        if (n < 2.001) d = q - q * sqrt(u * u + w * w);
+        else { float pu, pw; if (n > 2.999) { pu = u * u; pw = w * w; } else { pu = pow(u, n - 1.0); pw = pow(w, n - 1.0); }
+            float f = max(pu * u + pw * w, 1e-9), f1 = pow(f, 1.0 / n); d = q * (1.0 - f1) * (f / max(f1, 1e-6)) / max(sqrt(pu * pu + pw * pw), 1e-6); }
+        k = min(k, d + 0.5);
+    }
+    return clamp(k, 0.0, 1.0);
+}
+vec4 ink(vec2 p) {
+    int k = int(vK.y); if (k == 0) return vP; float t;
+    if (k == 1) t = clamp(p.x * vP.x + p.y * vP.y + vP.z, 0.0, 1.0);
+    else if (k == 2) t = clamp(length((p - vP.xy) * vP.zw), 0.0, 1.0);
+    else t = fract(atan(p.y - vP.y, p.x - vP.x) / 6.28318530718 + vP.z);
+    return textureLod(uLut, vec2((t * 255.0 + 0.5) / 256.0, (vK.z + 0.5) / 256.0), 0.0);
+}
+vec2 erf2(vec2 x) { vec2 s = sign(x), a = abs(x); x = 1.0 + (0.278393 + (0.230389 + 0.078108 * (a * a)) * a) * a; x *= x; return s - s / (x * x); }
+// the shadow of a rectangle with round corners: exact along x, in steps along y
+float shade(vec2 p, vec4 r, float rad, float sg) {
+    vec2 h = r.zw * 0.5; p -= r.xy + h; float lo = p.y - h.y, hi = p.y + h.y; float a = clamp(-3.0 * sg, lo, hi), b = clamp(3.0 * sg, lo, hi); float st = (b - a) / 8.0, y = a + st * 0.5, v = 0.0;
+    for (int i = 0; i < 8; i++) { float d = min(h.y - rad - abs(p.y - y), 0.0); float c = h.x - rad + sqrt(max(0.0, rad * rad - d * d)); vec2 g = 0.5 + 0.5 * erf2((p.x + vec2(-c, c)) * (0.70710678 / sg)); v += (g.y - g.x) * exp(-y * y / (2.0 * sg * sg)) / (2.50662827 * sg) * st; y += st; }
+    return clamp(v, 0.0, 1.0);
+}
+float bayer(vec2 p) {
+    uvec2 i = uvec2(floor(p)); uint x = i.x ^ i.y, y = i.y; uint m = ((x & 1u) << 5) | ((y & 1u) << 4) | ((x & 2u) << 2) | ((y & 2u) << 1) | ((x & 4u) >> 1) | ((y & 4u) >> 2);
+    return (float(m) + 0.5) / 64.0;
+}
+void main() {
+    vec2 p = gl_FragCoord.xy; int k = int(vK.x); vec4 c; float a = 1.0;
+    if (k == 0) { c = ink(p); a = cov(vS, vSq, vSn, p); }
+    else if (k == 1) { a = cov(vS, vSq, vSn, p); if (vI.z > 0.0 && vI.w > 0.0) a = max(a - cov(vI, vIq, vIn, p), 0.0); c = ink(p); }
+    else if (k == 2) { c = vP; a = shade(p, vS, vM.y, vM.x); if (vI.z > 0.0) a *= 1.0 - cov(vI, vIq, vIn, p); }
+    else if (k == 3) {
+        vec2 z = vec2(textureSize(uPic, 0)); vec2 u = p * vM.xz + vM.yw;
+        if (vK.z >= 0.0 && vM.x > 1.001) { vec2 d = vM.xz * 0.25, e = vec2(d.x, -d.y); c = (textureLod(uPic, (u - d) / z, vK.z) + textureLod(uPic, (u + d) / z, vK.z) + textureLod(uPic, (u - e) / z, vK.z) + textureLod(uPic, (u + e) / z, vK.z)) * 0.25; }
+        else if (vK.z >= 0.0) c = textureLod(uPic, u / z, vK.z);
+        else { int n = int(-vK.z); c = vec4(0.0); for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) c += textureLod(uPic, (u + ((vec2(float(i), float(j)) + 0.5) / float(n) - 0.5) * vM.xz) / z, 0.0); c /= float(n * n); }
+        if (vK.y == 1.0) c = vP * c.a; else if (vK.y == 2.0) c = vec4(c.rgb, 1.0); a = vK.w * cov(vS, vSq, vSn, p);
+    }
+    else if (k == 4) { a = vK.w == 0.0 ? texelFetch(uMask, ivec2(floor(p) + vM.xy), 0).r : textureLod(uMask, clamp(p * vM.z + vM.xy, vS.xy, vS.xy + vS.zw) / vec2(textureSize(uMask, 0)), 0.0).r; a += a * (1.0 - a) * vM.w; c = ink(p); }
+    else {
+        c = textureLod(uPic, (p * vM.x - vM.yz) / vec2(textureSize(uPic, 0)), 0.0);
+        // an uneven rounding that the eye does not see: smooth light without steps
+        c = vec4(floor(c.rgb * 255.0 + bayer(p)) / 255.0, 1.0); a = vK.w * (vP.z > 0.0 ? texelFetch(uMask, ivec2(floor(p) + vP.xy), 0).r : cov(vS, vSq, vSn, p));
+    }
+    if (vC.z > 0.0) a *= cov(vC, vCq, vCn, p);
+    o = c * a; if (k == 2 || k != 3 && k != 5 && vK.y > 0.0) o.rgb += (bayer(p) - 0.5) / 255.0 * step(1e-5, a * c.a);
+}"#;
+const FLAT: &str = r#"
+void main() { vec2 u = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(u * 2.0 - 1.0, 0.0, 1.0); }"#;
+/// Smaller: the mean of `uK.x` by `uK.x` pixels.
+const DOWN: &str = r#"
+uniform sampler2D uPic; uniform vec4 uK; out vec4 o;
+void main() {
+    float f = uK.x; vec2 z = vec2(textureSize(uPic, 0)); vec2 c = (floor(gl_FragCoord.xy) + uK.yz) * f;
+    if (f < 1.5) { o = vec4(textureLod(uPic, (c + 0.5) / z, 0.0).rgb, 1.0); return; }
+    int n = int(f) / 2; vec3 s = vec3(0.0); for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) s += textureLod(uPic, (c + vec2(float(i), float(j)) * 2.0 + 1.0) / z, 0.0).rgb; o = vec4(s / float(n * n), 1.0);
+}"#;
+/// One way of a blur; the second way changes the light as well.
+const BLUR: &str = r#"
+uniform sampler2D uPic; uniform vec2 uDir; uniform vec2 uTap[24]; uniform int uN; uniform vec4 uLook; uniform vec4 uTint; out vec4 o;
+void main() {
+    vec2 z = vec2(textureSize(uPic, 0)); vec2 p = gl_FragCoord.xy; vec3 s = textureLod(uPic, p / z, 0.0).rgb * uTap[0].y;
+    for (int i = 1; i < uN; i++) { vec2 d = uDir * uTap[i].x; s += (textureLod(uPic, (p + d) / z, 0.0).rgb + textureLod(uPic, (p - d) / z, 0.0).rgb) * uTap[i].y; }
+    if (uLook.x > 1.5) { vec4 v = vec4(s, 1.0); s = vec3(dot(vec4(uTap[4], uTap[5]), v), dot(vec4(uTap[6], uTap[7]), v), dot(vec4(uTap[8], uTap[9]), v)); }
+    else if (uLook.x > 0.0) { float y = dot(s, vec3(0.3, 0.59, 0.11)); s = (y + (s - y) * uLook.y) * uLook.z; s = mix(s, uTint.rgb, uTint.a); }
+    o = vec4(clamp(s, 0.0, 1.0), 1.0);
+}"#;
+
+impl Api {
+    fn program(&self, head: &str, v: &str, f: &str, attrs: &[&CStr], names: [&CStr; 6]) -> Result<Prog, String> {
+        let p = self.new_prog();
+        for (t, s) in [(0x8B31u32, v), (0x8B30, f)] {
+            let h = self.new_shader(t); let s = CString::new(format!("{head}{s}")).unwrap(); let q = s.as_ptr(); self.source(h, 1, &q, std::ptr::null()); self.compile(h);
+            let mut ok = 0; self.shader_get(h, 0x8B81, &mut ok); if ok == 0 { let mut b = [0u8; 1500]; self.shader_log(h, 1499, std::ptr::null_mut(), b.as_mut_ptr() as _); return Err(CStr::from_bytes_until_nul(&b).unwrap_or(c"").to_string_lossy().into_owned()); } self.attach(p, h);
+        }
+        for (i, n) in attrs.iter().enumerate() { self.bind_attr(p, i as u32, n.as_ptr()); }
+        self.link(p); let mut ok = 0; self.prog_get(p, 0x8B82, &mut ok); if ok == 0 { let mut b = [0u8; 1500]; self.prog_log(p, 1499, std::ptr::null_mut(), b.as_mut_ptr() as _); return Err(CStr::from_bytes_until_nul(&b).unwrap_or(c"").to_string_lossy().into_owned()); }
+        Ok(Prog { id: p, u: names.map(|n| self.uniform_at(p, n.as_ptr())) })
+    }
+    fn tex(&self, w: i32, h: i32, kind: u8, mips: bool) -> Tex {
+        let mut id = 0; self.gen_texs(1, &mut id); self.bind_tex(TEX, id); let (i, f, t) = match kind { 0 => (0x8058, RGBA, BYTE), 1 => (0x8229, RED, BYTE), 3 => (0x881A, RGBA, 0x1406), _ => (0x8059, RGBA, 0x8368) };
+        self.tex_image(TEX, 0, i, w.max(1), h.max(1), 0, f, t, std::ptr::null());
+        for (k, v) in [(0x2801, 0x2601), (0x2800, 0x2601), (0x2802, 0x812F), (0x2803, 0x812F), (0x813D, 0)] { self.tex_param(TEX, k, v); }
+        Tex { id, fbo: 0, w, h, mips: mips as u8, full: false, raw: false, round: ROUND.load(Relaxed), seen: 0 }
+    }
+    fn target(&self, t: &mut Tex) -> bool { if t.fbo != 0 { self.bind_fbo(FBO, t.fbo); return true; } self.gen_fbos(1, &mut t.fbo); self.bind_fbo(FBO, t.fbo); self.fbo_tex(FBO, 0x8CE0, TEX, t.id, 0); self.fbo_ok(FBO) == 0x8CD5 }
+}
+
+/// Is the card drawing? (only for the thread that owns it)
+pub fn on() -> bool { GL.with(|g| g.try_borrow().map_or(true, |g| g.is_some())) }
+/// Begin with the context that is current here. The name of the card is returned.
+pub fn start(load: &dyn Fn(&CStr) -> *const c_void, es: bool) -> Result<String, String> {
+    let a = Api::load(load)?; let name = |n: u32| { let p = a.get_str(n); if p.is_null() { String::new() } else { unsafe { CStr::from_ptr(p as _) }.to_string_lossy().into_owned() } }; let card = format!("{}, {}", name(0x1F01), name(0x1F02));
+    let head = if es { "#version 300 es\nprecision highp float; precision highp int; precision highp sampler2D;\n" } else { "#version 410 core\n" }; let round = ROUND.fetch_add(1, Relaxed) + 1;
+    let many = a.program(head, VERT, FRAG, &[c"aB", c"aS", c"aSr", c"aC", c"aCr", c"aI", c"aIr", c"aP", c"aM", c"aK"], [c"uSize", c"uPic", c"uMask", c"uLut", c"", c""])?; let down = a.program(head, FLAT, DOWN, &[], [c"uK", c"uPic", c"", c"", c"", c""])?; let blur = a.program(head, FLAT, BLUR, &[], [c"uDir", c"uPic", c"uTap", c"uN", c"uLook", c"uTint"])?;
+    for (i, u) in [1, 2, 3].into_iter().enumerate() { a.use_prog(many.id); a.uni_i(many.u[u], i as i32); }
+    let (mut vao, mut bare, mut buf) = (0, 0, 0); a.gen_vaos(1, &mut vao); a.gen_vaos(1, &mut bare); a.gen_bufs(1, &mut buf); a.bind_vao(vao); a.bind_buf(ARR, buf); for i in 0..10 { a.attr_on(i); a.attr_ptr(i, 4, 0x1406, 0, 160, (i as usize * 16) as _); a.attr_div(i, 1); }
+    a.pixel_store(0x0CF5, 1); a.pixel_store(0x0D05, 1); a.disable(0x0BD0); a.disable(0x0B71); a.disable(0x0B44); a.blend_func(1, 0x0303);
+    let mut most = 0; a.get_int(0x0D33, &mut most); let page = |z: i32, a: &Api| Page { t: a.tex(z, z, 1, false), x: 0, y: 0, row: 0, at: HashMap::new(), a: vec![0; (z * z) as usize], new: irect(0, 0, z, z) }; let (fixed, brief) = (page(2048, &a), page(1024, &a)); let lut = a.tex(256, 256, 3, false); let e = a.error(); if e != 0 { return Err(format!("error {e:#x}")); }
+    let g = Gl { a, round, many, down, blur, vao, bare, buf, pics: HashMap::new(), fixed, brief, big: vec![], lut, rows: HashMap::new(), v: Vec::with_capacity(40 * 512), on: [0; 2], size: (0, 0), most: most.max(2048), frame: 0, calls: 0 };
+    GL.with(|c| *c.borrow_mut() = Some(Box::new(g))); Ok(card)
+}
+/// Give the card back. Pictures that lived there are lost and have to be drawn anew.
+pub fn stop() { GL.with(|c| *c.borrow_mut() = None); ROUND.fetch_add(1, Relaxed); DEAD.lock().unwrap().clear(); }
+fn with<R>(f: impl FnOnce(&mut Gl) -> R) -> Option<R> { GL.with(|c| c.try_borrow_mut().ok().and_then(|mut g| g.as_mut().map(|g| f(g)))) }
+/// Wait until everything is on the picture, or only tell the card to begin.
+pub fn done(wait: bool) { with(|g| if wait { g.a.finish() } else { g.a.flush() }); }
+/// Did the card complain since the last time?
+pub fn fault() -> Option<u32> { with(|g| { let mut f = 0; for _ in 0..8 { let e = g.a.error(); if e == 0 { break; } f = e; } f }).filter(|e| *e != 0) }
+/// Memory of the card (an EGLImage) as a picture: to be shown, or drawn on.
+pub fn outside(image: *mut c_void, w: i32, h: i32, opaque: bool) -> Option<Arc<Image>> {
+    with(|g| {
+        let f = g.a.ext?; let mut id = 0; g.a.gen_texs(1, &mut id); g.a.active(0x84C0); g.a.bind_tex(TEX, id); while g.a.error() != 0 {} unsafe { f(TEX, image); } for (k, v) in [(0x2801, 0x2601), (0x2800, 0x2601), (0x2802, 0x812F), (0x2803, 0x812F)] { g.a.tex_param(TEX, k, v); }
+        let t = Tex { id, fbo: 0, w, h, mips: 0, full: false, raw: false, round: g.round, seen: g.frame }; if g.a.error() != 0 { return None; } let i = Image::elsewhere(w, h, opaque); g.pics.insert(i.id, t); Some(i)
+    }).flatten()
+}
+/// A picture that is on the card alone; others send it what is new in it (`send`).
+pub fn hollow(w: i32, h: i32, opaque: bool) -> Option<Arc<Image>> {
+    with(|g| { if w < 1 || h < 1 || w > g.most || h > g.most { return None; } g.a.active(0x84C0); let t = g.a.tex(w, h, 0, true); let i = Image::elsewhere(w, h, opaque); g.pics.insert(i.id, t); Some(i) }).flatten()
+}
+/// Rows of dots from somebody's memory straight to the card. `turned`: red comes first in them.
+/// # Safety
+/// `from` has `stride` bytes for each row of the picture.
+pub unsafe fn send(i: &Image, from: *const u8, stride: usize, turned: bool, r: &Region) -> bool {
+    with(|g| {
+        let Some(t) = g.pics.get_mut(&i.id) else { return false }; let a = &g.a; a.active(0x84C0); a.bind_tex(TEX, t.id); a.pixel_store(0x0CF2, (stride / 4) as i32); let (x, z) = if turned { (0x1903, 0x1905) } else { (0x1905, 0x1903) };
+        for (k, v) in [(0x8E42, x), (0x8E43, 0x1904), (0x8E44, z), (0x8E45, if i.opaque { 1 } else { 0x1906 })] { a.tex_param(TEX, k, v); } t.raw = !turned;
+        for r in &r.0 { let r = r.and(&i.rect()); if r.is_empty() { continue; } a.tex_sub(TEX, 0, r.x0, r.y0, r.w(), r.h(), RGBA, BYTE, unsafe { from.add(r.y0 as usize * stride + r.x0 as usize * 4) } as _); } a.pixel_store(0x0CF2, 0); if t.mips == 2 { t.mips = 1; } true
+    }).unwrap_or(false)
+}
+/// Has the card this picture?
+pub(crate) fn has(id: u64) -> bool { with(|g| g.pics.contains_key(&id)).unwrap_or(false) }
+/// How many pictures the card holds for us, and in how many bytes.
+pub fn held() -> (usize, usize) { with(|g| (g.pics.len(), g.pics.values().map(|t| { let n = (t.w * t.h) as usize * 4; if t.full { n + n / 3 } else { n } }).sum())).unwrap_or_default() }
+/// The largest of them: width, height, whether with smaller copies.
+pub fn largest(n: usize) -> Vec<(i32, i32, bool)> { with(|g| { let mut v: Vec<_> = g.pics.values().map(|t| (t.w, t.h, t.full)).collect(); v.sort_by_key(|t| -t.0 * t.1); v.truncate(n); v }).unwrap_or_default() }
+/// The pixels of a picture that lives on the card.
+pub(crate) fn fetch(i: &Image) -> bool {
+    with(|g| {
+        let Some(t) = g.pics.get_mut(&i.id) else { return false }; if !g.a.target(t) { return false; } let px = unsafe { i.px_mut() }; if px.len() < (t.w * t.h) as usize { return false; }
+        g.a.read(0, 0, t.w, t.h, RGBA, BYTE, px.as_mut_ptr() as _); if !t.raw { for p in px.iter_mut() { *p = *p & 0xff00ff00 | (*p & 255) << 16 | *p >> 16 & 255; } } if i.opaque { for p in px.iter_mut() { *p |= 0xff000000; } } true
+    }).unwrap_or(false)
+}
+/// Draw a list just so, everything of it within `r`; what was there stays below.
+pub fn paint(dst: &Image, l: &List, r: &Region) -> bool {
+    with(|g| { g.begin(); if !g.aim(dst) { return false; } let r = r.clip(&dst.rect()); g.items(&l.items, &r, &HashMap::new()); g.flush(); g.a.bind_fbo(FBO, 0); true }).unwrap_or(false)
+}
+/// What `Renderer::draw` does, once it is known where: `c`.
+pub(crate) fn draw(l: &List, dst: &Image, c: &Region, below: &mut HashMap<u64, crate::render::Below>, clear: bool) -> bool {
+    with(|g| {
+        g.begin(); if !g.aim(dst) { return false; } let n = l.items.len();
+        if clear { g.a.enable(SCISSOR); g.a.clear_color(0.0, 0.0, 0.0, 0.0); for r in &c.0 { g.a.scissor(r.x0, r.y0, r.w(), r.h()); g.a.clear(0x4000); } g.a.disable(SCISSOR); }
+        let glass = |b: &HashMap<u64, crate::render::Below>, i: usize| matches!(&l.items[i].op, Op::Glass { id, .. } if b.get(id).is_some_and(|b| b.new)); let mut from = 0;
+        while from < n {
+            if glass(below, from) { if let Op::Glass { id, .. } = &l.items[from].op { g.take(dst, below.get_mut(id).unwrap(), c); g.aim(dst); } }
+            let to = (from + 1..n).find(|i| glass(below, *i)).unwrap_or(n); g.items(&l.items[from..to], c, below); g.flush(); from = to;
+        }
+        g.a.bind_fbo(FBO, 0); dst.set_place(FAR); true
+    }).unwrap_or(false)
+}
+
+/// Where a mask lies on its page, up to the middle of its empty edge: whoever
+/// reads beyond that gets something of a neighbour (specks beside the letters).
+fn own(m: &Mask, x: i32, y: i32) -> Shape { Shape::rect(rect(x as f32 - 0.5, y as f32 - 0.5, m.w as f32 + 1.0, m.h as f32 + 1.0)) }
+fn more(c: u32) -> f32 { crate::pixels::lift(c) as f32 / 256.0 }
+fn sign_of(i: &Ink, sign: bool) -> f32 { match i { Ink::One(c) if sign => more(*c), _ => 0.0 } }
+fn four(c: u32) -> [f32; 4] { let q = |s: u32| (c >> s & 255) as f32 / 255.0; [q(16), q(8), q(0), q(24)] }
+/// `b` without `hole`, in up to four pieces.
+fn around(b: &IRect, hole: IRect) -> [IRect; 4] { let h = hole.and(b); let no = IRect::default(); if h.is_empty() || h.area() < 4096 { return [*b, no, no, no]; } [irect(b.x0, b.y0, b.x1, h.y0), irect(b.x0, h.y1, b.x1, b.y1), irect(b.x0, h.y0, h.x0, h.y1), irect(h.x1, h.y0, b.x1, h.y1)] }
+
+impl Gl {
+    fn begin(&mut self) {
+        self.calls = 0; self.frame = self.frame.wrapping_add(1); for i in std::mem::take(&mut *LOST.lock().unwrap()) { self.pics.remove(&i); }
+        for (r, t, f) in std::mem::take(&mut *DEAD.lock().unwrap()) { if r != self.round { continue; } if f != 0 { self.a.del_fbo(1, &f); } self.a.del_tex(1, &t); }
+        let now = self.frame; self.big.retain(|b| now.wrapping_sub(b.1.seen) < 90);
+    }
+    /// From now on everything goes to this picture.
+    fn aim(&mut self, dst: &Image) -> bool {
+        if !self.pics.contains_key(&dst.id) { let keep = dst.place() == HERE && dst.shown(); let t = self.a.tex(dst.w, dst.h, 0, true); self.pics.insert(dst.id, t); dst.used(); if keep { /* (what the processor drew before) */ let mut t = self.pics.remove(&dst.id).unwrap(); self.load(dst, &mut t, &Region(vec![dst.rect()])); self.pics.insert(dst.id, t); } }
+        let t = self.pics.get_mut(&dst.id).unwrap(); if t.mips == 2 { t.mips = 1; } if !self.a.target(t) { return false; } self.size = (t.w, t.h); self.a.viewport(0, 0, t.w, t.h); true
+    }
+    fn load(&mut self, i: &Image, t: &mut Tex, r: &Region) {
+        self.a.active(0x84C0); self.a.bind_tex(TEX, t.id); self.a.pixel_store(0x0CF2, i.w); let px = i.px();
+        // red and blue have changed places in our memory; the card turns them back when it reads
+        for (k, v) in [(0x8E42, 0x1905), (0x8E43, 0x1904), (0x8E44, 0x1903), (0x8E45, if i.opaque { 1 } else { 0x1906 })] { self.a.tex_param(TEX, k, v); }
+        for r in &r.0 { let r = r.and(&i.rect()); if r.is_empty() { continue; } self.a.tex_sub(TEX, 0, r.x0, r.y0, r.w(), r.h(), RGBA, BYTE, px[(r.y0 * i.w + r.x0) as usize..].as_ptr() as _); } self.a.pixel_store(0x0CF2, 0); t.raw = true; if t.mips == 2 { t.mips = 1; }
+    }
+    /// A picture ready to be read; its number and which of its sizes.
+    fn pic(&mut self, i: &Arc<Image>, k: f32) -> Option<(u32, f32)> {
+        if i.w > self.most || i.h > self.most { return None; }
+        let mut t = match self.pics.remove(&i.id) { Some(t) => t, None => { if i.place() != HERE { return None; } let t = self.a.tex(i.w, i.h, 0, true); i.used(); let mut t = t; i.news(); self.load(i, &mut t, &Region(vec![i.rect()])); t } };
+        if i.place() == HERE { if let Some(n) = i.news() { self.load(i, &mut t, &n); } }
+        let mut lod = 0.0; if k < 0.75 && i.w >= 4 && i.h >= 4 {
+            let n = ((1.0 / k).log2() + 0.15).floor(); if t.mips == 0 { lod = -(1.0 / k).ceil().clamp(1.0, 6.0); } else if n > 0.0 { lod = n; if t.mips == 1 {
+                self.a.active(0x84C0); self.a.bind_tex(TEX, t.id);
+                // (it is another piece of memory from now on: what drew on the old one is made anew)
+                if !t.full { let z = 32 - (t.w.max(t.h) as u32).leading_zeros() as i32; self.a.tex_param(TEX, 0x813D, z - 1); self.a.tex_param(TEX, 0x2801, 0x2701); t.full = true; if t.fbo != 0 { self.a.del_fbo(1, &t.fbo); t.fbo = 0; } }
+                self.a.mipmap(TEX); t.mips = 2; } }
+        }
+        t.seen = self.frame; let id = t.id; self.pics.insert(i.id, t); Some((id, lod))
+    }
+    /// Coverage of letters and drawings: where it lies on which page.
+    fn mask(&mut self, m: &Arc<Mask>, stays: bool) -> Option<(u32, i32, i32)> {
+        let key = Arc::as_ptr(m) as usize; let (w, h) = (m.w, m.h); if w <= 0 || h <= 0 || m.a.len() < (w * h) as usize { return None; }
+        if stays { if let Some(q) = self.fixed.at.get(&key) { return Some((self.fixed.t.id, q.0, q.1)); } }
+        if w > 700 || h > 500 {
+            if let Some(b) = self.big.iter_mut().find(|b| b.0 == key) { b.1.seen = self.frame; return Some((b.1.id, 1, 1)); }
+            self.a.active(0x84C1); let mut t = self.a.tex(w + 2, h + 2, 1, false); t.seen = self.frame; let mut p = Page { t, x: 0, y: 0, row: 0, at: HashMap::new(), a: vec![0; ((w + 2) * (h + 2)) as usize], new: IRect::default() };
+            for r in 0..h { p.a[((r + 1) * (w + 2) + 1) as usize..][..w as usize].copy_from_slice(&m.a[(r * w) as usize..][..w as usize]); } p.new = irect(0, 0, w + 2, h + 2); p.send(&self.a); let t = p.t; let id = t.id; self.big.push((key, t, m.clone())); return Some((id, 1, 1));
+        }
+        for _ in 0..2 {
+            let p = if stays { &mut self.fixed } else { &mut self.brief }; if let Some((x, y)) = p.put(m) { if stays { p.at.insert(key, (x, y, m.clone())); } return Some((p.t.id, x, y)); }
+            self.flush(); let p = if stays { &mut self.fixed } else { &mut self.brief }; p.x = 0; p.y = 0; p.row = 0; p.at.clear();
+        } None
+    }
+    fn ink(&mut self, i: &Ink) -> ([f32; 4], f32, f32) {
+        match i {
+            Ink::One(c) => (four(*c), 0.0, 0.0),
+            Ink::Grad(g) => {
+                let row = match self.rows.get(&g.h) { Some(r) => *r, None => { if self.rows.len() >= 256 { self.flush(); self.rows.clear(); } let r = self.rows.len() as i32; self.rows.insert(g.h, r); let px: Vec<f32> = g.lut.iter().flatten().map(|v| v / 255.0).collect(); self.a.active(0x84C2); self.a.bind_tex(TEX, self.lut.id); self.a.tex_sub(TEX, 0, 0, r, 256, 1, RGBA, 0x1406, px.as_ptr() as _); r } } as f32;
+                match g.kind { Kind::Linear(a, b, c) => ([a, b, c, 0.0], 1.0, row), Kind::Radial(a, b, c, d) => ([a, b, c, d], 2.0, row), Kind::Conic(a, b, c) => ([a, b, c, 0.0], 3.0, row) }
+            }
+        }
+    }
+    /// This picture or this page from now on; what waits for another one is drawn first.
+    fn bind(&mut self, unit: usize, t: u32) { if self.on[unit] != t { if self.on[unit] != 0 { self.flush(); } self.on[unit] = t; } }
+    #[allow(clippy::too_many_arguments)]
+    fn put(&mut self, b: &IRect, s: Option<&Shape>, clip: Option<&Shape>, two: Option<&Shape>, p: [f32; 4], m: [f32; 4], k: [f32; 4]) {
+        if b.is_empty() { return; } let v = &mut self.v; v.extend([b.x0 as f32, b.y0 as f32, b.x1 as f32, b.y1 as f32]); for s in [s, clip, two] { match s { Some(s) => { v.extend(s.r.arr()); v.extend(s.rad); } None => v.extend([0.0; 8]) } } v.extend(p); v.extend(m); v.extend(k);
+    }
+    fn items(&mut self, items: &[Item], c: &Region, below: &HashMap<u64, crate::render::Below>) {
+        for r in &c.0 {
+            let start = items.iter().rposition(|i| crate::render::hides(i, r)).unwrap_or(0);
+            for i in &items[start..] {
+                let b = i.b.and(r); if b.is_empty() { continue; } let q = i.round.as_deref(); const NO: [f32; 4] = [0.0; 4];
+                match &i.op {
+                    Op::Fill(s, ink) => { let (p, k, row) = self.ink(ink); self.put(&b, Some(s), q, None, p, NO, [0.0, k, row, 0.0]); }
+                    Op::Ring(s, n, ink) => { let (p, k, row) = self.ink(ink); for b in around(&b, n.solid()) { self.put(&b, Some(s), q, Some(n), p, NO, [1.0, k, row, 0.0]); } }
+                    Op::Shadow { s, sg, c, cut, .. } => { let hole = cut.as_ref().map_or(IRect::default(), |c| c.solid()); for b in around(&b, hole) { self.put(&b, Some(s), q, cut.as_ref(), four(*c), [*sg, s.rad[0], 0.0, 0.0], [2.0, 0.0, 0.0, 0.0]); } }
+                    Op::Pic { i: pic, s, m, k, a, tint, whole } => { let Some((t, lod)) = self.pic(pic, if *whole { 1.0 } else { *k }) else { continue }; self.bind(0, t); let kind = if tint.is_some() { 1.0 } else if pic.opaque { 2.0 } else { 0.0 }; self.put(&b, Some(s), q, None, tint.map_or(NO, four), *m, [3.0, kind, lod, *a as f32 / 255.0]); }
+                    Op::Text { run, x, y, inks, free } => for g in &run.glyphs {
+                        if let Some(f) = free {
+                            let w = g.m.rect().shift(g.x, g.y); let to = rect(f[0] + w.x0 as f32 * f[2], f[1] + w.y0 as f32 * f[2], w.w() as f32 * f[2], w.h() as f32 * f[2]); let b = to.out().grow(1).and(&b); if b.is_empty() { continue; } let z = 1.0 / f[2];
+                            match &g.pic {
+                                Some(i) => { let Some((t, _)) = self.pic(i, 1.0) else { continue }; self.bind(0, t); let s = Shape::rect(to); let a = inks.first().map_or(255, |c| c >> 24) as f32 / 255.0; self.put(&b, Some(&s), q, None, NO, [z, -to.x * z, z, -to.y * z], [3.0, 0.0, 0.0, a]); }
+                                None => { let Some((t, mx, my)) = self.mask(&g.m, true) else { continue }; self.bind(1, t); let c = *inks.get(g.ink as usize).or(inks.first()).unwrap_or(&0); self.put(&b, Some(&own(&g.m, mx, my)), q, None, four(c), [mx as f32 - to.x * z, my as f32 - to.y * z, z, more(c)], [4.0, 0.0, 0.0, 1.0]); }
+                            } continue;
+                        }
+                        let w = g.m.rect().shift(x + g.x, y + g.y); let b = w.and(&b); if b.is_empty() { continue; }
+                        match &g.pic {
+                            Some(i) => { let Some((t, _)) = self.pic(i, 1.0) else { continue }; self.bind(0, t); let s = Shape::rect(rect(w.x0 as f32, w.y0 as f32, w.w() as f32, w.h() as f32)); let a = inks.first().map_or(255, |c| c >> 24) as f32 / 255.0; self.put(&b, Some(&s), q, None, NO, [1.0, -w.x0 as f32, 1.0, -w.y0 as f32], [3.0, 0.0, 0.0, a]); }
+                            None => { let Some((t, mx, my)) = self.mask(&g.m, true) else { continue }; self.bind(1, t); let c = *inks.get(g.ink as usize).or(inks.first()).unwrap_or(&0); self.put(&b, None, q, None, four(c), [(mx - w.x0) as f32, (my - w.y0) as f32, 0.0, more(c)], [4.0, 0.0, 0.0, 0.0]); }
+                        }
+                    },
+                    Op::Mask { m, ink, free: Some(f), sign, .. } => { let r = m.rect(); let z = 1.0 / f[2]; let (p, k, row) = self.ink(ink); let Some((t, mx, my)) = self.mask(m, true) else { continue }; self.bind(1, t); self.put(&b, Some(&own(m, mx, my)), q, None, p, [mx as f32 - (f[0] + r.x0 as f32 * f[2]) * z, my as f32 - (f[1] + r.y0 as f32 * f[2]) * z, z, sign_of(ink, *sign)], [4.0, k, row, 1.0]); }
+                    Op::Mask { m, x, y, ink, sign, .. } => { let w = m.rect().shift(*x, *y); let (p, k, row) = self.ink(ink); let Some((t, mx, my)) = self.mask(m, Arc::strong_count(m) > 1) else { continue }; self.bind(1, t); self.put(&b, None, q, None, p, [(mx - w.x0) as f32, (my - w.y0) as f32, 0.0, sign_of(ink, *sign)], [4.0, k, row, 0.0]); }
+                    Op::Keep(s, ink) => { self.flush(); let (p, k, row) = self.ink(ink); self.put(&b, Some(s), q, None, p, NO, [0.0, k, row, 0.0]); self.a.blend_func(0, 0x0302); self.flush(); self.a.blend_func(1, 0x0303); }
+                    Op::Glass { s, id, a, cut, .. } => { let Some(g) = below.get(id) else { continue }; let Some(u) = &g.far else { continue }; let t = u.out.id; let mut off = NO; if let Some(m) = cut { let Some((t, mx, my)) = self.mask(m, false) else { continue }; self.bind(1, t); off = [(mx - m.x) as f32, (my - m.y) as f32, 1.0, 0.0]; } self.bind(0, t); self.put(&b, Some(s), q, None, off, [1.0 / g.f as f32, g.x as f32, g.y as f32, 0.0], [5.0, 0.0, 0.0, *a as f32 / 255.0]); }
+                }
+            }
+        }
+    }
+    fn flush(&mut self) {
+        if self.v.is_empty() { return; } self.fixed.send(&self.a); self.brief.send(&self.a); let a = &self.a; a.use_prog(self.many.id); a.uni_2f(self.many.u[0], self.size.0 as f32, self.size.1 as f32); for (u, t) in [(0, self.on[0]), (1, self.on[1]), (2, self.lut.id)] { a.active(0x84C0 + u); a.bind_tex(TEX, if t == 0 { self.lut.id } else { t }); }
+        a.bind_vao(self.vao); a.bind_buf(ARR, self.buf); a.buf_data(ARR, (self.v.len() * 4) as isize, self.v.as_ptr() as _, 0x88E0); a.enable(BLEND); a.draw_many(5, 0, 4, (self.v.len() / 40) as i32); self.v.clear(); self.on = [0; 2]; self.calls += 1;
+    }
+    /// Take the light that falls on a piece of glass: small, blurred, changed.
+    fn take(&mut self, from: &Image, b: &mut crate::render::Below, c: &Region) {
+        let (w, h) = (b.w as i32, b.h as i32); let a = &self.a; let f = b.f; a.active(0x84C0);
+        if b.far.as_ref().is_none_or(|u| u.out.round != self.round) { let (p, q) = if b.look.matrix().is_some() { (1, 1) } else { (w, h) }; b.far = Some(Under { raw: a.tex(p, q, 2, false), side: a.tex(p, q, 2, false), out: a.tex(w, h, 2, false) }); } let u = b.far.as_mut().unwrap(); let Some(src) = self.pics.get(&from.id) else { return };
+        a.disable(BLEND); a.enable(SCISSOR); a.bind_vao(self.bare); a.viewport(0, 0, w, h);
+        if let Some(m) = b.look.matrix() {
+            // (other colours, no blur: straight from the picture, and only what is new)
+            let mut tap = vec![0.0; 20]; tap[1] = 1.0; for (i, r) in m.iter().enumerate() { tap[8 + i * 4..12 + i * 4].copy_from_slice(r); } let k = &self.blur; a.use_prog(k.id); a.uni_i(k.u[1], 0); a.uni_2fv(k.u[2], 10, tap.as_ptr()); a.uni_i(k.u[3], 1); a.uni_2f(k.u[0], 0.0, 0.0); a.uni_4f(k.u[4], 2.0, 0.0, 0.0, 0.0);
+            a.target(&mut u.out); a.bind_tex(TEX, src.id); for r in &c.0 { let r = r.and(&irect(b.x, b.y, b.x + w, b.y + h)); if r.is_empty() { continue; } a.scissor(r.x0 - b.x, r.y0 - b.y, r.w(), r.h()); a.draw(4, 0, 3); self.calls += 1; } a.disable(SCISSOR); return;
+        }
+        a.target(&mut u.raw); a.bind_tex(TEX, src.id); a.use_prog(self.down.id); a.uni_i(self.down.u[1], 0); a.uni_4f(self.down.u[0], f as f32, b.x as f32, b.y as f32, 0.0); let mine = irect(b.x * f, b.y * f, (b.x + w) * f, (b.y + h) * f);
+        for r in &c.0 { let r = r.and(&mine); if r.is_empty() { continue; } let (x0, y0, x1, y1) = (r.x0 / f - b.x, r.y0 / f - b.y, (r.x1 + f - 1) / f - b.x, (r.y1 + f - 1) / f - b.y); a.scissor(x0, y0, x1 - x0, y1 - y0); a.draw(4, 0, 3); }
+        // (only the part that is seen through the glass has to be right)
+        let at = irect((b.at.x0 / f - b.x - 1).max(0), (b.at.y0 / f - b.y - 1).max(0), ((b.at.x1 + f - 1) / f - b.x + 1).min(w), ((b.at.y1 + f - 1) / f - b.y + 1).min(h));
+        let sg = (b.look.blur / f as f32).max(0.01); let n = ((sg * 3.0).ceil() as i32).clamp(1, 44); let g = |i: i32| (-(i * i) as f32 / (2.0 * sg * sg)).exp(); let all = g(0) + 2.0 * (1..=n).map(g).sum::<f32>(); let mut tap = vec![0.0, g(0) / all]; let mut i = 1; while i <= n { let (p, q) = (g(i), if i < n { g(i + 1) } else { 0.0 }); let s = p + q; if s > 0.0 { tap.extend([(i as f32 * p + (i + 1) as f32 * q) / s, s / all]); } i += 2; }
+        let k = &self.blur; a.use_prog(k.id); a.uni_i(k.u[1], 0); a.uni_2fv(k.u[2], (tap.len() / 2) as i32, tap.as_ptr()); a.uni_i(k.u[3], (tap.len() / 2) as i32); let l = b.look; let t = l.tint.0;
+        a.target(&mut u.side); a.bind_tex(TEX, u.raw.id); a.scissor(at.x0, 0, at.w(), h); a.uni_2f(k.u[0], 1.0, 0.0); a.uni_4f(k.u[4], 0.0, 0.0, 0.0, 0.0); a.draw(4, 0, 3);
+        a.target(&mut u.out); a.bind_tex(TEX, u.side.id); a.scissor(at.x0, at.y0, at.w(), at.h()); a.uni_2f(k.u[0], 0.0, 1.0); a.uni_4f(k.u[4], 1.0, l.sat, l.gain, 0.0); a.uni_4f(k.u[5], t[0], t[1], t[2], t[3]); a.draw(4, 0, 3);
+        a.disable(SCISSOR); self.calls += 3;
+    }
+}
+
+/// A context without a window, to try all this on a Mac.
+#[cfg(target_os = "macos")]
+pub fn try_here() -> Result<String, String> {
+    #[link(name = "OpenGL", kind = "framework")] unsafe extern "C" { fn CGLChoosePixelFormat(a: *const u32, p: *mut *mut c_void, n: *mut i32) -> i32; fn CGLCreateContext(p: *mut c_void, s: *mut c_void, c: *mut *mut c_void) -> i32; fn CGLSetCurrentContext(c: *mut c_void) -> i32; fn dlsym(h: *mut c_void, n: *const c_char) -> *const c_void; }
+    unsafe { let (mut p, mut n, mut c) = (std::ptr::null_mut(), 0, std::ptr::null_mut()); if CGLChoosePixelFormat([99u32, 0x4100, 73, 0].as_ptr(), &mut p, &mut n) != 0 || p.is_null() { return Err("no format".into()); } if CGLCreateContext(p, std::ptr::null_mut(), &mut c) != 0 { return Err("no context".into()); } CGLSetCurrentContext(c); start(&|n| dlsym(-2isize as *mut c_void, n.as_ptr()), false) }
+}
+#[allow(unused_imports)] use NEAR as _;

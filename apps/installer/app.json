@@ -1,0 +1,5 @@
+{
+  "id": "installer", "name": "Installer", "names": { "it": "Installazione", "es": "Instalador", "fr": "Installation", "de": "Installation", "pt": "Instalador" },
+  "version": "27.0", "author": "astraOS", "about": "Installs apps from outside the Market and opens programs made for Windows and Linux.", "icon": "installer", "category": "system", "hidden": true,
+  "opens": ["apkg", "exe", "msi", "deb", "appimage", "flatpak"], "allow": ["files", "programs", "network", "system"]
+}

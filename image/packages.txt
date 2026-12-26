@@ -1,0 +1,29 @@
+# What the system of astraOS is made of beside our own programs: packages of
+# universev2 (their dependencies come by themselves).
+
+# the ground
+curl ca-certificates ca-certificates-bundle openssl ncurses-terminfo-base dash-binsh
+iwx-firmware wifi-firmware bsd-firmware bt-firmware sof-firmware
+fprintd libfprint dbus fontconfig shared-mime-info desktop-file-utils gsettings-desktop-schemas xkeyboard-config
+
+# the screen: drivers of Intel, AMD and NVIDIA (nouveau; NVIDIA's own on demand)
+i915-firmware xe-firmware radeon-firmware amdgpu-firmware
+mesa-dri-gallium mesa-gl mesa-egl mesa-gles mesa-gbm mesa-vulkan-intel mesa-vulkan-ati mesa-vulkan-swrast mesa-va-gallium mesa-utils intel-media-driver vulkan-loader
+xwayland
+
+# sound, films, pictures, papers
+pipewire wireplumber pipewire-pulse pipewire-alsa pipewire-spa-bluez pipewire-tools alsa-utils
+mpv ffmpeg poppler-utils libheif-tools
+
+# the networks: nmcli speaks to our own tnu-nmd (NetworkManager itself does not run)
+networkmanager-cli
+
+# disks and archives
+e2fsprogs dosfstools exfatprogs ntfs-3g ntfs-3g-progs zip unzip 7zip squashfs-tools
+
+# the engine of our Browser (dressed by apps/browser/src, see build.py)
+firefox
+
+# programs for Linux: letters, the looks of their windows, containers
+font-noto font-noto-emoji font-dejavu adwaita-icon-theme
+flatpak xdg-desktop-portal xdg-desktop-portal-gtk xdg-utils xdg-user-dirs bubblewrap

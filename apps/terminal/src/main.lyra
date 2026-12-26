@@ -1,0 +1,37 @@
+app "Terminal"
+
+save look = [size: 13, theme: "astra"]
+let THEMES = [astra: [#17131a, "Astra"], night: [#0c0c10, "Night"], sea: [#0b2230, "Sea"], wood: [#14210f, "Wood"], paper: [#fbf7ef, "Paper"]]
+state wins = [:]           // number of the window → [tabs, at]
+state n = 0
+
+on open(l) { if l.count > 1 and l[0] == "--" { fresh(l.slice(1)) } else if l.empty { fresh(none) } else { fresh(none, files.info(l[0])?.dir ? l[0] : l[0].folder) } }
+on start { if wins.empty { sleep(0.05); if wins.empty { fresh(none) } } }
+on reopen { fresh(none) }
+func shell() { let s = app.env("SHELL") ?? ""; return files.exists(s) ? [s, "-l"] : ["/bin/sh", "-l"] }
+func tab(cmd, dir) { let x = [id: uuid(), over: false, own: cmd != none]; x.term = process.terminal(cmd ?? shell(), in: dir ?? files.path("~"), onEnd: { code in x.over = true; if not x.own { shut(x) } }); return x }
+func fresh(cmd, dir = none) { n += 1; let k = str(n); wins[k] = [tabs: [tab(cmd, dir)], at: 0]; open("term", k) }
+func shut(x) { for k, w in wins { let i = w.tabs.findIndex { it.id == x.id }; if i >= 0 { try x.term.stop(); w.tabs.removeAt(i); if w.tabs.empty { let id = w.win; wins.remove(k); if id != none { win.close(id) } } else { w.at = min(w.at, w.tabs.count - 1) } } } }
+
+window term "Terminal", width: 760, height: 480, minWidth: 380, minHeight: 200, onClose: { for k, w in wins { if w.win == win.id { for x in w.tabs { try x.term.stop() }; wins.remove(k) } }; win.close() } { k in
+    let w = wins[k]; if w == none { gap() } else { w.win = win.id; let c = THEMES[look.theme][0]
+    column(gap: 0, align: .fill) {
+        row(gap: 4) {
+            gap(76)
+            for i, x in w.tabs { let on = i == w.at; let name = x.term.title.empty ? t("Terminal") : x.term.title.afterLast("/").slice(0, 40)
+                row(gap: 6) { gap(); if x.term.busy and not on { stack { gap() }.size(7, 7).round(3.5).background(.accent) }; text(name, 12).weight(on ? 600 : 400).lines(1).color(on ? .text : .text2); gap(); if w.tabs.count > 1 { iconButton("x", tip: "Close") { shut(x) }.scale(0.72) } }.height(30).padding(8, 0).round(7).background(on and w.tabs.count > 1 ? .press : .clear).fillWidth().onTap { w.at = i }.press(0.98).id(x.id).enter(.grow).exit(.fade).context { command("New Tab", symbol: "plus") { w.tabs.add(tab(none, none)); w.at = w.tabs.count - 1 }; command("Close Tab", symbol: "x") { shut(x) }; command("Close Others", disabled: w.tabs.count < 2) { for y in w.tabs.copy() { if y.id != x.id { shut(y) } } } } }
+            iconButton("plus", tip: "New Tab") { w.tabs.add(tab(none, none)); w.at = w.tabs.count - 1 }
+        }.height(52).padding(right: 8)
+        let x = w.tabs[w.at]; if x != none { terminal(x.term, size: look.size).padding(12, 4).id("t" + x.id).focus().fill().context {
+            command("Copy", symbol: "copy", keys: "cmd+shift+c", disabled: (x.term.selected ?? "") == "") { clip.set(x.term.selected) }; command("Paste", symbol: "clipboard-text", keys: "cmd+shift+v") { x.term.send(clip.get()) }; command("Clear", symbol: "eraser", keys: "cmd+k") { x.term.clear() }; line()
+            command("New Tab", symbol: "plus", keys: "cmd+t") { w.tabs.add(tab(none, none)); w.at = w.tabs.count - 1 }; command("New Window", symbol: "app-window", keys: "cmd+n") { fresh(none) }; command("Close Tab", symbol: "x") { shut(x) }
+        } }
+        if x?.over { row { small("The program has ended."); gap(); button("Close") { shut(x) } }.padding(14, 8).background(.card) }
+    }.fill().background(c) }
+}
+func front() { for k, w in wins { if w.win == focus_ { return w } }; return wins.values()[0] }
+state focus_ = 0
+on active { focus_ = win.id }
+menu "File" { command("New Window", symbol: "app-window", keys: "cmd+n") { fresh(none) }; command("New Tab", symbol: "plus", keys: "cmd+t") { let w = front(); if w != none { w.tabs.add(tab(none, none)); w.at = w.tabs.count - 1 } }; line(); command("Close Tab", symbol: "x", keys: "cmd+w") { let w = front(); if w != none { shut(w.tabs[w.at]) } } }
+menu "Edit" { command("Copy", symbol: "copy", keys: "cmd+shift+c") { let w = front(); if w != none { clip.set(w.tabs[w.at].term.selected) } }; command("Paste", symbol: "clipboard-text", keys: "cmd+shift+v") { let w = front(); if w != none { w.tabs[w.at].term.send(clip.get()) } }; command("Clear", symbol: "eraser", keys: "cmd+k") { let w = front(); if w != none { w.tabs[w.at].term.clear() } } }
+menu "View" { command("Bigger", keys: "cmd+plus") { look.size = min(28, look.size + 1) }; command("Smaller", keys: "cmd+minus") { look.size = max(8, look.size - 1) }; line(); for k, v in THEMES { command(v[1], on: look.theme == k) { look.theme = k } }; line(); command("Next Tab", keys: "cmd+tab") { let w = front(); if w != none { w.at = (w.at + 1) % w.tabs.count } } }

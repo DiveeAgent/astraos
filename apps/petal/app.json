@@ -1,0 +1,5 @@
+{
+  "id": "petal", "name": "PetalDrop",
+  "version": "27.3", "author": "astraOS", "about": "Share files, photos and text with nearby devices.", "icon": "petal", "category": "tools", "hidden": true,
+  "words": ["airdrop", "share", "send", "drop", "nearby", "condividi", "invia", "vicino", "quick share"], "allow": ["programs", "system"]
+}

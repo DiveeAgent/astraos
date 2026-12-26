@@ -1,0 +1,65 @@
+// Is this computer activated? And who may open the developer options.
+state device = [:]             // what the system knows: state, why, until, ban, may
+state looks_ = false           // the server is being asked
+state told = false             // the owner has said that a ban is wrong
+state saidMail = ""; state saidText = ""
+let WHY = [
+    accounts: "An unusual number of accounts was created on this computer.", evasion: "Several suspended accounts were used on this computer.",
+    guessing: "Too many incorrect passwords were entered on this computer.", crowd: "Too many computers were activated from this network today. Try again tomorrow.",
+]
+func look_() { looks_ = true; try { device = board.ask("device", [do: "check"]) } catch e { alert("The server cannot be reached", e) }; looks_ = false }
+component active() { leaf("Activation", "general") {
+    let no = device.state == "refused"; let yes = device.state == "active"
+    group { row(gap: 14) { symbol(yes ? "seal-check" : no ? "shield-warning" : "cloud-slash", 34).color(yes ? .green : no ? .orange : .text2)
+        column(gap: 3) { text(yes ? "This computer is activated" : no ? "This computer was refused" : "This computer is not activated yet", 17).weight(600); text(yes ? "astraID, the Market and all other astra Services work." : no ? (WHY[device.why] ?? "The server did not accept this computer.") : "Activation completes automatically when the server can be reached.", 12.5).color(.text2) }.fillWidth()
+        if looks_ { ring(none, 20) } else { button("Check again") { look_() } }
+    }.padding(14) }
+    if no {
+        group { setting("Until", symbol: "calendar-blank.fill", color: hue.red) { small(when(device.until, as: "d MMMM yyyy")) }; setting("Unavailable services", symbol: "cloud-slash.fill", color: hue.grey, sub: "astraID, the Market, cloud music and PetalDrop. Your files, apps and system updates are not affected.") }
+        if (device.ban ?? "") != "" { group("Request a Review") {
+            if told { row(gap: 12) { symbol("check-circle.fill", 22).color(#30d158); text("Your request was sent. You will receive an answer by email.", 13.5) }.padding(14) }
+            else { column(gap: 10, align: .fill) {
+                text("Bans are applied automatically according to the terms of use. If you think this is a mistake, you can request a review.", 13).color(.text2)
+                field($saidMail, hint: "Your mail address")
+                field($saidText, hint: "What happened?")
+                row { gap(); button("Send", style: .main, disabled: saidMail.trim().empty or saidText.trim().empty) { try { board.ask("id", [do: "plea", with: [ban: device.ban, mail: saidMail, text: saidText]]); told = true } catch e { alert("It could not be sent", e) } } }
+            }.padding(14) }
+        } }
+    }
+    group { if (device.checked ?? 0) > 0 { setting("Last checked", symbol: "clock.fill", color: hue.blue) { small(ago(device.checked)) } }; setting("Computer ID", symbol: "fingerprint.bold", color: hue.indigo, sub: "Derived from the hardware and a unique key. It contains no personal information.") { small(device.id ?? "").mono() } }
+    small("astraOS is activated once per computer and verified once a day. Without a connection, activation remains valid for 30 days.").padding(4, 0)
+} }
+
+state wName = ""; state wSite = ""; state wWhy = ""; state wTerms = false // the request that is being written
+func maker() { return things?.me?.maker }
+component developer() { leaf("Developer options", "apps") {
+    intro("For app developers: Terminal, Astra Code and administrator rights.")
+    let m = maker()
+    if id.me == none { group { setting("An astraID with developer access is required", symbol: "user-circle.fill", color: hue.pink, sub: "Sign in with your astraID first. Then ask for it here.") { button("Sign In…", style: .main) { page = "id" } } } }
+    else if things?.me == none { row { gap(); if things?.error != none { small(things.error) } else { ring(none, 22) }; gap() }.padding(20) }
+    else if m?.state == "yes" {
+        group { setting("Developer options", symbol: "terminal-window.fill", color: hue.ink, sub: "On this computer") { if looks_ { ring(none, 18) }; toggle(conf.developer) { v in turnDev(v) } } }
+        if conf.developer {
+            group { setting("Terminal", symbol: "terminal-window.fill", color: hue.ink, onTap: { board.launch("terminal", []) }) { symbol("caret-right", 14).color(.text3) }; setting("Astra Code", symbol: "brackets-curly.bold", color: hue.blue, onTap: { board.launch("code", []) }) { symbol("caret-right", 14).color(.text3) } }
+            group("Linux Apps") { packages() }
+            small("Use “sudo” in Terminal to run commands as administrator. Your password is required.").padding(4, 0)
+        }
+    }
+    else if m?.state == "wait" { group { setting("Your request is being reviewed", symbol: "hourglass-medium.fill", color: hue.orange, sub: "Your request is being reviewed. The answer is sent by email and shown here.") { button("Check Again") { things_() } } } }
+    else {
+        if m?.state == "no" { group { setting("Your request was not accepted", symbol: "x-circle.fill", color: hue.red, sub: m.answer) } }
+        group("Request Developer Access") { column(gap: 10, align: .fill) {
+            text("astraOS does not grant administrator rights by default. Developers can request them, and can then publish apps in the Market.", 13).color(.text2)
+            field($wName, hint: "Display name"); field($wSite, hint: "Website (optional)"); field($wWhy, hint: "New Project")
+            row(gap: 10) { check($wTerms); text("I understand the risks", 13).fillWidth(); button("Send the request", style: .main, disabled: not wTerms or wWhy.trim().count < 10 or wName.trim().empty) { askSend() } }
+        }.padding(14) }
+    }
+} }
+func askSend() { try { link("call", [how: "POST", path: "/api/make/me", body: [name: wName, site: wSite, why: wWhy, terms: true]]); wWhy = ""; things_() } catch e { alert("It could not be sent", e) } }
+/// The server writes down whose options these are; then the system opens them.
+func turnDev(on) {
+    if on and not confirm("Turn on the developer options?", "Software from other sources is not reviewed. It can read and change your files and, with administrator rights, the system.", yes: "Turn On") { return }
+    looks_ = true
+    try { link("call", [how: "POST", path: "/api/device/developer", body: [on: on]]); if admin("developer", [on: on], on ? "To turn on the developer options." : "To turn off the developer options.") != none { put("developer", on); board.ask("refresh") } } catch e { alert("Something went wrong", e) }
+    looks_ = false
+}

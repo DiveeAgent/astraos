@@ -1,0 +1,114 @@
+app "Weather"
+// The numbers come from open-meteo.com, which asks for no account; it is told
+// the place, rounded to a few kilometres, and nothing else.
+
+save cities = []           // [name, sub, lat, lon]
+save units = [f: false, mph: false]
+state skies = [:]          // what is known of each
+state at = 0
+state adding = false
+state find = ""
+state found = []
+state looking = false
+
+on start { let c = try board.ask("conf") ?? none; if c != none and c.city != none { let h = [name: c.city, sub: "", lat: c.place[0], lon: c.place[1], here: true]; if cities.empty { cities = [h] } else if cities[0].here { cities[0] = h } }; look() }
+on active { look() }
+every 900 { look() }
+
+func key(c) { return "\(c.lat.round(to: 2)),\(c.lon.round(to: 2))" }
+func look() { for c in cities { spawn { let s = skies[key(c)]; if s == none or now() - s.got > 600 { fetch(c) } } } }
+func fetch(c) {
+    let r = { v in (v * 20).round() / 20 }
+    let v = try http.json("https://api.open-meteo.com/v1/forecast?latitude=\(r(c.lat))&longitude=\(r(c.lon))&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m,surface_pressure,cloud_cover,visibility&hourly=temperature_2m,weather_code,is_day,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_sum,precipitation_probability_max&timezone=auto&forecast_days=10") ?? none
+    if v == none or v.current == none { if skies[key(c)] == none { skies[key(c)] = [bad: true, got: 0] }; return }
+    let n = v.current; let h = v.hourly; let d = v.daily; let hour = n.time.slice(0, 13); let i = max(0, h.time.findIndex { it.starts(hour) })
+    skies[key(c)] = [got: now(), temp: n.temperature_2m, feels: n.apparent_temperature, wet: n.relative_humidity_2m, code: n.weather_code, day: n.is_day == 1, wind: n.wind_speed_10m, from: n.wind_direction_10m, gust: n.wind_gusts_10m, press: n.surface_pressure, clouds: n.cloud_cover, sees: n.visibility, time: n.time.slice(11, 16),
+        hours: (0..26).map({ k in i + k }).filter({ k in k < h.time.count }).map({ k in [t: h.time[k].slice(11, 13), temp: h.temperature_2m[k], code: h.weather_code[k], day: h.is_day[k] == 1, rain: h.precipitation_probability[k] ?? 0] }),
+        days: d.time.map({ t, k in [t: t, code: d.weather_code[k], hi: d.temperature_2m_max[k], lo: d.temperature_2m_min[k], up: d.sunrise[k].slice(11, 16), down: d.sunset[k].slice(11, 16), uv: d.uv_index_max[k] ?? 0, wet: d.precipitation_sum[k] ?? 0, rain: d.precipitation_probability_max[k] ?? 0] })]
+}
+func search_() { let q = find.trim(); if q.count < 2 { found = []; return }; looking = true; sleep(0.3); if q != find.trim() { return }; let r = try http.json("https://geocoding-api.open-meteo.com/v1/search?name=\(q.url())&count=8&language=\(app.lang)") ?? [:]; if q == find.trim() { found = (r.results ?? []).map { x in [name: x.name, sub: [x.admin1, x.country].filter({ it != none }).join(", "), lat: x.latitude, lon: x.longitude, here: false] }; looking = false } }
+func add(c) { let i = cities.findIndex { key(it) == key(c) }; if i == none { cities.add(c); at = cities.count - 1; look() } else { at = i }; adding = false; find = ""; found = [] }
+
+func hour_(h) { return when(time(2026, 1, 5, h.number(), 0, 0), as: "HH:mm").replace(":00 ", " ").replace(":00", "") }
+func deg(t) { return str((units.f ? t * 1.8 + 32 : t).round()) + "°" }
+func speed(v) { return units.mph ? str((v / 1.609).round()) + " mph" : str(v.round()) + " km/h" }
+func word(c) { return c == 0 ? "Clear sky" : c == 1 ? "Mostly clear" : c == 2 ? "Partly cloudy" : c == 3 ? "Cloudy" : c in [45, 48] ? "Fog" : c < 58 ? "Drizzle" : c < 70 ? "Rain" : c < 78 or c in [85, 86] ? "Snow" : c < 83 ? "Showers" : "Thunderstorm" }
+func colors(s) { let c = s.code; return not s.day ? (c < 3 ? [#111a3a, #3d4577] : [#151b2c, #434a66]) : c < 3 ? [#3a7bc8, #8dbbe3] : c >= 95 ? [#2a2d44, #5d5a86] : c in [45, 48] ? [#7a8798, #b9c3cf] : c >= 71 and c < 78 ? [#7f9cc0, #d5e2f0] : c >= 51 ? [#3c5a80, #7f9cba] : [#587599, #a3b9cd] }
+component icon(c, day, z) {
+    if c == 0 { symbol(day ? "sun.fill" : "moon.fill", z).color(day ? #ffd84a : #e4e0ff) }
+    else if c < 3 { stack { symbol(day ? "sun.fill" : "moon.fill", z * 0.72).color(day ? #ffd84a : #e4e0ff).at(1, 0); symbol("cloud.fill", z * 0.86).color(#ffffff).at(0, 1) }.frame(z * 1.12, z) }
+    else { symbol(c == 3 ? "cloud.fill" : c < 50 ? "cloud-fog.fill" : c >= 95 ? "cloud-lightning.fill" : c >= 71 and c < 78 or c in [85, 86] ? "cloud-snow.fill" : "cloud-rain.fill", z).color(#ffffff) }
+}
+
+window "Weather", width: 940, height: 640, minWidth: 700, minHeight: 480 {
+    let c = cities[at] ?? none; let s = c == none ? none : skies[key(c)]
+    split {
+        sidebar(width: 238) {
+            for i, x in cities { let k = skies[key(x)]; let on = i == at; let l = k == none or k.bad ? [#4a5568, #718096] : colors(k)
+                row(gap: 8) {
+                    column(gap: 1) { text(x.name, 15).weight(600).color(#ffffff).lines(1); text(x.here ? t("Here") : k == none or k.bad ? x.sub : k.time, 11.5).color(#ffffffcc).lines(1); gap(6); text(k == none or k.bad ? "–" : t(word(k.code)), 11.5).color(#ffffffdd).lines(1) }.fillWidth()
+                    column(gap: 0, align: .end) { text(k == none or k.bad ? "–" : deg(k.temp), 27).weight(400).color(#ffffff); if k != none and not k.bad { text(deg(k.days[0].lo) + " / " + deg(k.days[0].hi), 11).color(#ffffffcc) } }
+                }.padding(13, 10).round(10).background(gradient(l[0], l[1])).border(on ? #ffffffb0 : #ffffff18, on ? 2 : 1).onTap { at = i }.press(0.96).id(key(x)).enter(.grow).exit(.left).drag(str(i)).onDrop { from in cities.move(from.number(), i); at = i }
+                .context { command("Remove", symbol: "trash", red: true, disabled: cities.count < 2) { cities.removeAt(i); at = min(at, cities.count - 1) } }
+            }
+            sideItem("Add a city", symbol: "plus") { adding = true }
+        }
+        if s == none { column { ring(none, 34) }.center().fill() } else if s.bad { nothing("cloud-slash", "The weather cannot be reached", "Check your internet connection.") } else { sky(c, s).id(key(c)).enter(.fade).exit(.fade) }
+    }
+    if adding { sheet(close: { adding = false }, width: 400) {
+        search($find, hint: "City", onChange: { search_() }).focus()
+        column(gap: 2, align: .fill) { if looking and found.empty { row { gap(); ring(none, 22); gap() }.height(90) } else if found.empty { nothing("map-pin", find.count < 2 ? "Enter a city" : "No Results", "").height(150) }
+            for x in found { row(gap: 10) { symbol("map-pin.fill", 19).color(.text2); column(gap: 0) { label(x.name); small(x.sub).lines(1) }.fillWidth() }.padding(10, 7).round(8).hover().onTap { add(x) } } }
+    } }
+}
+component box(sign, name, inside) { column(gap: 7, align: .fill) { row(gap: 6) { symbol(sign, 14).color(#ffffffb0); text(name, 11.5).weight(600).color(#ffffffb0).lines(1) }; inside() }.padding(14).round(12).background(#ffffff1f).border(#ffffff20) }
+component big(s) { text(s, 25).weight(500).color(#ffffff).lines(1) }
+component say(s) { text(s, 12).color(#ffffffd0) }
+
+component sky(c, s) {
+    let l = colors(s); let lows = s.days.map({ it.lo }).min(); let highs = s.days.map({ it.hi }).max(); let d = s.days[0]; let w = win.width - 239 - 44
+    stack {
+        stack { gap() }.fill().background(gradient(l[0], l[1]))
+        if s.day and s.code < 3 { stack { gap() }.size(420, 420).round(210).background(gradient(#fff3b060, #fff3b000, kind: "round")).at(1, 0).offset(110, -130) }
+        scroll { column(gap: 14, align: .fill) {
+            column(gap: 0, align: .center) {
+                text(c.name, 25).weight(500).color(#ffffff)
+                row(gap: 14) { icon(s.code, s.day, 62); text(deg(s.temp), 84).weight(300).color(#ffffff).tracking(-0.03).roll() }
+                text(t(word(s.code)), 17).weight(500).color(#ffffff); text("↑ " + deg(d.hi) + "   ↓ " + deg(d.lo), 14).color(#ffffffd8)
+            }.padding(top: 6, bottom: 8)
+            box("clock", "Hourly forecast") {
+                let lo = s.hours.map({ it.temp }).min(); let hi = s.hours.map({ it.temp }).max(); let y = { v in 34 - (v - lo) / max(1, hi - lo) * 26 }
+                scroll(across: true) { stack {
+                    canvas(s.hours.count * 54, 44) { line(s.hours.map({ h, i in [i * 54 + 27, y(h.temp)] }), 2.5, #ffffff90); for i, h in s.hours { circle(i * 54 + 27, y(h.temp), i == 0 ? 4.5 : 2.6, #ffffff) } }.at(0, 0).offset(0, 58)
+                    row(gap: 0) { for i, h in s.hours { column(gap: 6, align: .center) { text(i == 0 ? t("Now") : hour_(h.t), 12).lines(1, fit: true).weight(i == 0 ? 600 : 500).color(#ffffffd8); stack { icon(h.code, h.day, 22) }.height(26); gap(44); text(deg(h.temp), 13.5).weight(600).color(#ffffff); if s.hours.some({ it.rain >= 20 }) { text(h.rain >= 20 ? str(h.rain) + "%" : " ", 11).weight(600).color(#a8e0ff) } }.width(54) } }
+                } }
+            }
+            box("calendar-blank", t("{}-day forecast", s.days.count)) {
+                for i, x in s.days { let p = x.t.split("-").map({ it.number() })
+                    if i > 0 { stack { gap() }.height(1).fillWidth().background(#ffffff20) }
+                    row(gap: 12) {
+                        text(i == 0 ? t("Today") : dayName(date(time(p[0], p[1], p[2])).weekday).cap(), 14).weight(500).color(#ffffff).width(104).lines(1)
+                        stack { icon(x.code, true, 21) }.width(30); text(x.rain >= 20 ? str(x.rain) + "%" : "", 11.5).weight(600).color(#a8e0ff).width(34)
+                        text(deg(x.lo), 14).color(#ffffffa8).width(36).align(.end)
+                        stack { let a = (x.lo - lows) / max(1, highs - lows); let b = (x.hi - lows) / max(1, highs - lows); let n = max(60, w - 330)
+                            stack { gap() }.height(5).width(n).round(2.5).background(#00000030); stack { gap() }.height(5).width(max(8, (b - a) * n)).round(2.5).background(gradient(#7fd3ff, #ffe082, #ff9e57, kind: "across")).at(0, 0.5).offset(a * n, 0) }.fillWidth()
+                        text(deg(x.hi), 14).weight(600).color(#ffffff).width(36)
+                    }.height(32)
+                }
+            }
+            grid(min: 170, gap: 12) {
+                box("thermometer-simple", "Feels like") { big(deg(s.feels)); say(abs(s.feels - s.temp) < 2 ? "Similar to the actual temperature." : s.feels < s.temp ? "Wind is making it feel colder." : "Humidity is making it feel warmer.") }
+                box("wind", "Wind") { row { column(gap: 5) { big(speed(s.wind)); say(t("Gusts up to {}", speed(s.gust))) }.fillWidth(); canvas(58, 58) { circle(29, 29, 27, #ffffff40, line: 1.5); for k in 0..4 { write(["N", "E", "S", "W"][k], 29 + sin(k * pi / 2) * 20, 29 - cos(k * pi / 2) * 20 - 7, 9, align: .center, color: #ffffffa0) }; let a = s.from * pi / 180; line([[29 + sin(a) * 13, 29 - cos(a) * 13], [29 - sin(a) * 13, 29 + cos(a) * 13]], 2.5, #ffffff); circle(29 - sin(a) * 13, 29 + cos(a) * 13, 4, #ffffff) } } }
+                box("drop", "Humidity") { big(str(s.wet) + "%"); progress(s.wet / 100).color(#a8e0ff) }
+                box("sun-dim", "Ultraviolet") { big(str(d.uv.round())); stack { stack { gap() }.height(5).fillWidth().round(2.5).background(gradient(#30d158, #ffd60a, #ff9f0a, #ff375f, #bf5af2, kind: "across")); stack { gap() }.size(9, 9).round(4.5).background(#ffffff).at(min(1, d.uv / 11), 0.5) }; say(d.uv < 3 ? "Low" : d.uv < 6 ? "Moderate" : "High") }
+                box("sun-horizon", "Sunrise and sunset") { let m = { q in q.slice(0, 2).number() * 60 + q.slice(3, 5).number() }; let k = (m(s.time) - m(d.up)) / max(1, m(d.down) - m(d.up)); canvas(146, 44) { let q = (0..25).map({ i in [3 + i * 5.8, 40 - sin(i / 24 * pi) * 34] }); line(q, 2, #ffffff50); if k > 0 and k < 1 { circle(3 + k * 139, 40 - sin(k * pi) * 34, 6, #ffd84a) } }; say("↑ " + d.up + "    ↓ " + d.down) }
+                box("cloud-rain", "Rain today") { big(d.wet.text(1) + " mm"); say(d.rain < 15 ? "No umbrella needed." : t("{}% likely", d.rain)) }
+                box("eye", "Visibility") { big(units.mph ? (s.sees / 1609).round() + " mi" : (s.sees / 1000).round() + " km"); say(s.sees > 9000 ? "Good visibility." : "Reduced visibility.") }
+                box("gauge", "Pressure") { big(str(s.press.round()) + " hPa"); say(s.press > 1016 ? "High" : s.press < 1005 ? "Low" : "Average") }
+            }
+            row { gap(); text(t("Weather data by Open-Meteo.com"), 11).color(#ffffff90); gap() }.onTap { board.ask("url", "https://open-meteo.com/") }
+        }.padding(22) }.fill()
+    }.fill().clip()
+}
+menu "File" { command("Add a city…", symbol: "plus", keys: "cmd+n") { adding = true }; command("Refresh", symbol: "arrow-clockwise", keys: "cmd+r") { for k in skies.keys() { if skies[k].got != none { skies[k].got = 0 } }; look() } }
+menu "View" { command("Celsius", on: not units.f) { units.f = false }; command("Fahrenheit", on: units.f) { units.f = true }; line(); command("Kilometres", on: not units.mph) { units.mph = false }; command("Miles", on: units.mph) { units.mph = true } }

@@ -1,0 +1,5 @@
+{
+  "id": "files", "name": "Files", "names": { "it": "File", "es": "Archivos", "fr": "Fichiers", "de": "Dateien", "pt": "Ficheiros" },
+  "version": "27.0", "author": "astraOS", "about": "All your files in one place.", "icon": "filemanager", "category": "system",
+  "words": ["finder", "folder", "documents", "cartella", "documenti", "disk", "usb", "trash", "cestino"], "opens": [], "allow": ["files", "programs", "system"]
+}

@@ -1,0 +1,368 @@
+# The language
+app "Name"	The first line of every app
+window "Title", width: 600, height: 400 { }	A window and what is in it; its place and size are kept, with keep: name for each of several
+state x = 0	A value: the windows that use it are drawn again when it changes
+save x = 0	Like state, and it is there again at the next start
+let x = 0	A value that does not change its name
+var x = 0	A value that changes, and nothing is drawn for it
+func name(a, b = 0) { }	Something the app can do
+component name(a) { }	A piece of a window with a name of its own
+struct Name { field = 0 }	A kind of thing, with fields and functions
+menu "File" { command("New", keys: "cmd+n") { } }	A menu of the bar at the top
+on start { }	When the app starts; also open(files), active, reopen, quit
+every 1 { }	Again and again, with this many seconds between
+if x { } else { }	One way or the other
+for x in list { }	For each; also: for i, x in list, for k, v in table, for n in 0..10
+while x { }	As long as it is true
+match x { "a" { } else { } }	One of many ways
+try { } catch e { }	What may go wrong
+spawn { }	Goes on by itself, and nobody waits
+return x	The answer of a function
+$name	The value itself, so that a control can change it
+"\(x)"	A value inside a text
+# Views
+column(gap:, align:) { }	One below the other
+row(gap:, align:) { }	One beside the other
+stack { }	One above the other
+grid(min:, columns:, gap:) { }	As many columns as there is room for
+scroll(across:, end:, to:, onEnd:) { }	More than there is room for; to: goes to the part with this id, onEnd: { x in } hears whether the end is in sight
+split { }	Parts beside each other, with a side that can be pulled
+sidebar(width) { }	The side of a window
+header(title) { }	The top of a window
+tools { }	Buttons in the header
+group(title) { }	A card with rows
+setting(title, sub, symbol:, icon:) { }	A row of a group, with a control at its end
+section(title)	A small title above what follows
+card { }	A raised piece
+sheet(close:, width:) { }	Above the window, until it is answered
+qr("https://…", 160)	A code for the camera of a phone
+canvas(width, height) { }	To draw: rect, circle, line, shape, arc, path, write
+gap(size)	Empty room; without a size it takes all there is
+divider()	A thin line
+nothing(symbol, title, text) { }	What is shown when there is nothing to show; "app" is the icon of this app
+text(words, size)	Words
+title(words)	Very large words
+heading(words)	Large words
+label(words)	The name of a control
+small(words)	A remark
+rich(bits, size:, onLink:)	Words of many kinds: [[text: "a", bold: true, link: "https://…"]]; also italic, mono, strike and color
+symbol(name, size)	A symbol: "heart", "heart.fill", "heart.bold"
+image(name)	A picture of the app, of the web or of the disk
+photo(path)	A picture that fills its place
+appIcon(name, size)	The icon of an app; appIcon(size: 96) is that of this one
+avatar(name, size)	The round picture of a person
+tile(symbol, color, size)	A symbol on a coloured tile
+badge(text)	A small coloured mark
+button(title, style:, symbol:) { }	A button: .main .soft .plain .red .tint .glass
+iconButton(symbol, tip:) { }	A button that is only a symbol
+sideItem(title, symbol:, selected:, badge:) { }	An entry of a sidebar
+toggle($on)	On and off
+check($on, round:)	A box with a tick
+slider($value, from:, to:, step:)	A value between two others
+segment(["a", "b"], $which)	A few choices beside each other
+picker(["a", "b"], $which)	Many choices in a menu
+field($words, hint:, secret:, onEnter:)	One line to write in
+search($words, hint:, onEnter:)	A field to look for things
+editor($words, lang:, numbers:)	Many lines to write in
+composer($words, hint:, lines:, onEnter:)	A message: it grows with what is written, Enter sends it, Shift and Enter begin a line
+terminal(process)	A program of the terminal
+progress(value)	How far it is, from 0 to 1
+ring(value, size)	The same as a ring; ring(none, 20) turns
+waves(level)	Waves that follow a voice
+drift(["a.png"], size, rows)	Rows of pictures that pass by slowly
+command(title, symbol:, color:, keys:, on:, disabled:, red:) { }	An entry of a menu
+submenu(title) { }	A menu in a menu
+line()	A line between entries of a menu
+# To draw
+rect(x, y, w, h, color, round:)	A box, inside a canvas
+circle(x, y, r, color)	A disc
+shape(points, color)	A shape with corners
+arc(x, y, r, from:, to:, width:, color:)	A piece of a ring
+path(d, color, scale:, x:, y:)	A path written as in SVG
+write(words, x, y, size, color:, align:)	Words at a place
+drawSymbol(name, x, y, size, color:)	A symbol at a place
+drawImage(name, x, y, w, h)	A picture at a place
+gradient(a, b, kind:)	A colour that becomes another
+rgb(r, g, b, a)	A colour from its parts
+hsv(h, s, v)	A colour from its hue
+# How it looks
+.size(w, h)	How large; of words: how high
+.frame(w, h)	Exactly so large
+.width(n)	Exactly so wide
+.height(n)	Exactly so high
+.minWidth(n)	Never narrower
+.minHeight(n)	Never lower
+.maxWidth(n)	Never wider
+.maxHeight(n)	Never higher
+.fill()	All the room there is
+.fillWidth()	All the width there is
+.fillHeight()	All the height there is
+.hug()	Only as large as needed
+.padding(all)	Room around the inside: .padding(12, 8), .padding(left: 4)
+.background(color)	What is behind: .card .field .window .accent #ff0084
+.color(color)	The colour of words and symbols
+.border(color, width)	A line around
+.round(n)	Round corners
+.shadow(blur, down)	A shadow below
+.glass(kind)	Glass: what is behind shines through
+.clip()	Nothing goes beyond the edge
+.opacity(n)	From 0 to 1
+.scale(n)	Larger or smaller
+.offset(x, y)	Moved from its place
+.at(x, y)	Where in a stack: 0 to 1
+.over { }	Something above it
+.align(where)	.start .center .end .fill
+.spread()	With room between
+.center()	In the middle
+.weight(n)	How thick words are: 400, 600, 700
+.bold()	Thick words
+.font(name)	One of the fonts of the clock: "Poppins", "Unbounded"
+.italic()	Leaning words
+.mono()	Every letter as wide as the others
+.digits()	Numbers that do not jump
+.lines(n)	At most so many lines
+.tracking(n)	Room between letters
+.leading(n)	Room between lines
+.mark(words)	These words stand out
+.roll()	A change is shown letter by letter
+.fit()	A picture is seen whole
+.cover()	A picture fills its place
+.stretch()	A picture is pulled
+.hover(color)	Under the pointer
+.press(n)	Gives way when it is pressed
+.light()	The light of the pointer
+.cursor(kind)	.hand .cross .across .up
+.enter(how)	How it comes: .fade .pop .slide
+.exit(how)	How it goes
+.transition(how)	How it changes places
+.spring(n)	How bouncy it moves
+.delay(n)	A moment later
+.still()	It does not move by itself, nor does what is in it: for lists that change all the time
+.disabled(x)	It cannot be used now
+.focus()	Words go here
+.id(x)	Who it is, also after it moved
+.tip(words)	A remark under the pointer
+.selected(x)	It is chosen
+# What happens
+.onTap { }	It was pressed; .onTap { p in } hears where: p.x p.y
+.onDouble { }	It was pressed twice
+.onAlt { }	It was pressed with the other button; .onAlt { p in } hears where
+.onHover { over in }	The pointer came or went
+.onMove { p in }	The pointer moved over it
+.onDrag { d in }	It is pulled: d.x d.y is where, d.dx d.dy how far, d.start and d.end when
+.onDrop { s in }	Something was let go above it
+.onWheel { d in }	The wheel, or two fingers: d.x d.y is where, d.dx d.dy how far
+.onShow { }	It came into sight, by scrolling too: the sign to load more
+.onKey { k in }	A key was pressed; .onKey("any") { k in } hears of each: a letter or a space as it is, others by name ("enter", "left")
+.drag(what)	It can be taken along
+.key("cmd+s") { }	A key for it
+.menu { }	A menu when it is pressed
+.context { }	A menu for the other button
+# The app
+app.quit()	The app ends
+app.stay(on)	It stays when its last window closes
+app.live(kind, title, sub, image:, on:, at:, of:)	What it is doing now: "music" and "video" get the player, everything else a line with how far it is
+app.dark	true when it is dark
+app.lang	The language: "en", "it"…
+app.user	Who uses the computer
+app.accent	The colour chosen by the person
+app.id	The id of the app
+app.name	The name of the app
+app.version	The version of the app
+app.fits(version)	Whether this astraOS is as new as that: app.fits("27.1")
+app.site(part)	Where astraOS is on the web: app.site(), or app.site("market") for one of its parts
+app.system	Where it runs: "astraos", or "macos", "windows", "linux" when Astra Code shows it there
+app.env(name)	A value from outside
+app.type(words)	Puts words where one writes, as if they were typed
+app.program(name)	Where a program is that came with the app (bin/linux-x86_64/name, or bin/name), ready for process.start
+app.open(path)	Opens a file with the app that is for it
+open(window, args)	Opens another window
+win.close()	This window closes
+win.width	How wide this window is
+win.height	How high this window is
+win.active	true when it is in front
+win.resize(w, h)	Another size
+win.full(on)	The whole screen
+win.focus(id)	Words go to this part
+win.above(on, id:)	This window stays over the others
+win.little(w, h)	Small, in the corner and over the others; without numbers, back as it was
+win.raise(id)	This window comes to the front
+win.id	The number of this window
+notify(title, text, symbol:, buttons:) { }	A notification
+alert(title, text)	A message that waits
+confirm(title, text, yes:, red:, no:)	A question: true or false
+board.badge(n)	A number on the icon in the dock
+board.due(list)	Notifications for later, also when the app is closed
+board.ask(what, with)	A question to the desktop
+board.launch(id, files)	Starts another app
+board.root(what, with)	A question to the system
+clip.set(text)	Copies
+clip.get()	What was copied
+emoji.pick()	The person chooses an emoji: that one, or none
+emoji.type()	Opens the emoji; the one that is chosen goes where one writes
+secret.set(name, words)	Kept where no other app can read it
+secret.get(name)	What was kept
+gate()	A place to wait: .wait() and .open(value)
+sleep(seconds)	Waits; the windows go on
+print(x)	Tells it to the console
+# Files
+files.read(path)	The words in a file
+files.write(path, text)	Writes a file
+files.append(path, text)	Writes at its end
+files.list(folder)	What is in a folder: name path size time dir ext
+files.info(path)	About one file, or none
+files.exists(path)	Whether it is there
+files.pick(kinds:, many:, folder:)	The person chooses
+files.save(name)	The person says where to save
+files.copy(from, to)	Copies
+files.move(from, to)	Moves, or gives another name
+files.delete(path)	Deletes for ever
+files.trash(path)	Into the trash
+files.make(folder)	A new folder
+files.find(words, in:)	Looks for names
+files.size(path)	How large it is, with all inside
+files.space(path)	How much room there is
+files.folder(name)	"Pictures", "Music", "Documents"… of the person
+files.free(path)	A name that is not taken
+files.open(path)	Opens it with the app that is for it
+files.own(path)	A file that came with the app
+files.path(path)	Where it really is: "~", "app:"
+fileIcon(file)	The icon of a file
+fileKind(ext)	"image", "audio", "video"…
+# The web and other programs
+http.get(url, headers:, wait:)	Reads an address
+http.json(url, body:, form:, headers:)	Reads an address that answers in JSON; with a body it sends to it
+http.post(url, body:, form:, headers:)	Sends to an address: a table goes as JSON
+http.save(url, to:) { part in }	Downloads into a file
+socket(path) { line in }	Talks with another program
+process.run([program, …])	Runs a program: ok code text error
+process.start([program, …]) { line in }	Starts a program and hears it
+process.has(name)	Whether there is this program
+process.terminal([program, …])	A program that wants a terminal
+# Pictures and sounds
+pictures.about(path)	How large, when, where it was taken
+pictures.edit(path, to:, turn:, crop:, light:, look:)	Changes a picture
+sound.record(path)	Records: .pause() .stop()
+sound.level(path)	How loud it is now
+sound.peaks(path, n)	The shape of a sound
+Player()	Plays: .load(path) .toggle() .seek(s) .stop()
+media.engine()	The player from near
+clockText(seconds)	"3:25"
+# Words
+.count	How many
+.upper()	LARGE
+.lower()	small
+.cap()	Its first letter large
+.trim()	Without the empty ends
+.split(by)	Cut into a list
+.words()	The words in it
+.letters()	The letters of it
+.replace(what, with)	Everywhere
+.slice(from, to)	A piece
+.has(x)	Whether it is in it
+.starts(x)	Whether it begins so
+.ends(x)	Whether it ends so
+.like(x)	The same but for large letters and accents
+.before(x)	What is before it
+.after(x)	What is after it
+.beforeLast(x)	What is before the last one
+.afterLast(x)	What is after the last one
+.index(x)	Where it is, or none
+.lastIndex(x)	Where the last one is, or none
+.repeat(n)	Many times
+.pad(n, with)	As long as this
+.number()	As a number, or none
+.url()	As it is written in an address
+.unurl()	As it was before
+.base64()	As letters that go everywhere
+.json()	Of words: what they say; of a value: written down
+.code()	The number of the letter
+.name	The name of a path
+.folder	The folder of a path
+.ext	The ending of a path
+.stem	The name of a path without its ending
+# Lists and tables
+.add(x)	At the end
+.insert(i, x)	At a place
+.addAll(list)	All of these at the end
+.remove(x)	Takes it away
+.removeAt(i)	Takes away the one at this place
+.removeWhere { it }	Takes away those for which it is true
+.pop()	Takes away the last one
+.shift()	Takes away the first one
+.clear()	Takes away all
+.swap(a, b)	They change places
+.first	The first one
+.last	The last one
+.empty	Whether there is nothing
+.map { it }	Something else for each
+.flatMap { [it] }	Lists for each, put together
+.filter { it }	Only those for which it is true
+.find { it }	The first for which it is true, or none
+.findIndex { it }	Where it is, or none
+.all { it }	True for all
+.some { it }	True for one at least
+.any { it }	True for one at least
+.each { x, i in }	Something with each
+.tally { it }	For how many it is true
+.total { it }	All added up
+.reduce(start) { a, b in }	One from all
+.sortBy { it }	In order of this
+.sorted()	In order
+.group { it }	A table of lists
+.unique()	Every one once
+.shuffled()	In no order
+.reversed()	The other way round
+.random()	One of them
+.chunks(n)	Lists of so many
+.take(n)	The first ones
+.drop(n)	Without the first ones
+.join(with)	One text of all
+.sum()	All added up
+.max()	The largest
+.min()	The smallest
+.keys()	The names in a table
+.values()	What is in a table
+.get(k, or)	What is there, or else this
+.merge(table)	Both together
+.within(range)	Whether it is in it
+.fade(n)	A colour that lets through
+# Numbers and time
+now()	The seconds since 1970
+date(t)	Its parts: year month day hour minute second weekday
+time(y, m, d, h, min)	The seconds of a moment
+when(t, as:)	Written for people; as: "time", "date", "d MMMM"
+ahead(t)	How far from Greenwich it is here
+monthDays(y, m)	How long a month is
+dayName(n)	"Monday"…
+monthName(n)	"January"…
+random()	Between 0 and 1; random(1, 6) a whole one
+round(x, to:)	To the nearest; to: 1 keeps one digit after the point
+floor(x)	Down
+ceil(x)	Up
+abs(x)	Without its sign
+min(a, b)	The smaller
+max(a, b)	The larger
+sqrt(x)	The root
+pow(a, b)	To the power
+sin(x)	Sine
+cos(x)	Cosine
+tan(x)	Tangent
+asin(x)	Which angle has this sine
+acos(x)	Which angle has this cosine
+atan(x)	Which angle has this tangent
+atan2(y, x)	The angle of a point
+exp(x)	e to the power
+ln(x)	The logarithm
+log2(x)	The logarithm of 2
+log10(x)	The logarithm of 10
+sinh(x)	Hyperbolic sine
+cosh(x)	Hyperbolic cosine
+tanh(x)	Hyperbolic tangent
+pi	3.14159…
+num(x)	As a number
+str(x)	As words
+kind(x)	What it is: "text", "number", "list"…
+json(x, line:)	Written down as JSON; line: true puts all of it on one line
+t(words, …)	In the language of the person; {} is filled
+uuid()	A name that nobody else has

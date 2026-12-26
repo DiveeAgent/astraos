@@ -1,0 +1,104 @@
+app "Settings"
+
+state page = "general"
+state conf = [:]           // what was chosen
+state sys = [:]            // how the computer is
+state find = ""
+state wide = 0
+/// The colours of the signs: one family, equally strong, on light and on dark.
+let hue = [pink: #ff0084, rose: #ea4c74, red: #e5534b, ember: #ef6c33, orange: #ef9330, green: #37ad68, teal: #22a9a6, sky: #2fa3d8, blue: #3b82ec, indigo: #6466e0, violet: #7f63e8, purple: #a463e0, grey: #868c99, ink: #565c6b]
+let PAGES = [
+    [id: "account", name: "Account", symbol: "user-circle.fill", color: "grey", words: "password user picture face name login users fingerprint finger unlock"],
+    [id: "id", name: "astraID", symbol: "cloud-check.fill", color: "pink", words: "account sync backup devices sign in register phone cloud"],
+    [id: "wifi", name: "Wi-Fi", symbol: "wifi-high.bold", color: "blue", words: "network internet password cable ethernet"],
+    [id: "bluetooth", name: "Bluetooth", symbol: "bluetooth.bold", color: "blue", words: "headphones mouse keyboard pair"],
+    [id: "notifications", name: "Notifications", symbol: "bell.fill", color: "rose", words: "focus disturb quiet"],
+    [id: "usage", name: "Screen Time", symbol: "hourglass-medium.fill", color: "indigo", words: "usage limits apps hours time children how long"],
+    [id: "sound", name: "Sound", symbol: "speaker-high.fill", color: "rose", words: "volume microphone speakers output input"],
+    [id: "general", name: "General", symbol: "gear-six.fill", color: "grey", words: "about storage language region date time update activation licence"],
+    [id: "look", name: "Appearance", symbol: "circle-half.fill", color: "ink", words: "dark light accent colour animations transparency"],
+    [id: "wallpaper", name: "Wallpaper", symbol: "image.fill", color: "sky", words: "background picture"],
+    [id: "lock", name: "Lock Screen", symbol: "lock-simple.fill", color: "violet", words: "clock font letters weight password unlock time"],
+    [id: "dock", name: "Desktop & Dock", symbol: "app-window.fill", color: "indigo", words: "widgets corners size icons hide files stacks sort"],
+    [id: "display", name: "Display", symbol: "sun.fill", color: "orange", words: "resolution brightness night scale monitor"],
+    [id: "battery", name: "Energy & Sleep", symbol: "battery-charging.fill", color: "green", words: "battery sleep lock saver power screen off lid button suspend energy"],
+    [id: "access", name: "Accessibility", symbol: "person-arms-spread.fill", color: "teal", words: "zoom magnifier pointer colour blind filter contrast sticky keys read aloud speech eyes ears"],
+    [id: "keyboard", name: "Keyboard", symbol: "keyboard.fill", color: "grey", words: "layout shortcuts keys"],
+    [id: "pointer", name: "Mouse & Touchpad", symbol: "mouse.fill", color: "grey", words: "scroll tap click speed trackpad gestures"],
+    [id: "miria", name: "Miria", symbol: "sparkle.fill", color: "purple", words: "assistant voice dictation artificial intelligence model search"],
+    [id: "apps", name: "Apps", symbol: "squares-four.fill", color: "blue", words: "remove open with default developer linux"],
+]
+/// Pages that are reached from another one.
+let INSIDE = [active: "general", about: "general", update: "general", storage: "general", language: "general", time: "general", developer: "apps", openers: "apps", users: "account", finger: "account", widgets: "dock"]
+
+func put(k, v) { conf[k] = v; board.ask("set", [k: k, v: v]) }
+func ask() { if page in ["active", "developer", "id"] { device = try board.ask("device") ?? device }; if page == "developer" { idLook(); if id.me != none and things == none { spawn { things_() } } }; if page == "id" { idLook(); if id.me != none and things == none { spawn { things_() } } }; if page == "account" { idLook() }; sys = board.ask("sys"); if conf.empty { conf = board.ask("conf") } }
+on start { conf = board.ask("conf"); ask(); if app.lang == "" { } }
+on open(l) { for f in l { if f.starts("page:") { go(f.after("page:")) } } }
+on active { conf = board.ask("conf"); ask() }
+on news(k) { if k == "conf" { conf = board.ask("conf") }; if k == "face" { stamp += 1 } }
+every 1.5 { if win.id >= 0 { ask() } }
+func go(p) { page = p == "brightness" ? "display" : p == "updates" ? "update" : p; find = "" }
+
+window "Settings", width: 860, height: 620, minWidth: 720, minHeight: 440 {
+    split {
+        sidebar(width: 226) {
+            search($find, onEnter: { let q = find.trim(); let p = PAGES.filter({ p in not q.empty and (p.name.t().like(q) or p.words.like(q) or p.words.t().like(q)) }); if not p.empty { go(p[0].id) } })
+            if find.trim().empty {
+                row(gap: 11) { avatar(faceOf(), 38); column(gap: 0) { text(sys.full_name ?? "", 13).weight(600).lines(1).color(.text); small("Account").color(.text2) }.fillWidth() }.padding(9).round(8).background(page == "account" ? .press : .clear).hover().onTap { page = "account" }
+            }
+            scroll(to: INSIDE[page] ?? page) { column(gap: 2, align: .fill) {
+                let q = find.trim()
+                for p in PAGES.filter({ p in q.empty and p.id != "account" or not q.empty and (p.name.t().like(q) or p.words.like(q) or p.words.t().like(q)) }) {
+                    let on = page == p.id or INSIDE[page] == p.id
+                    sideItem(p.name, symbol: tile(p.symbol, hue[p.color], 22).scale(on ? 1.1 : 1).spring("bouncy"), selected: on) { go(p.id) }.id(p.id)
+                    if p.id in ["id", "sound", "battery"] { gap(10) }
+                }
+            } }.fill()
+        }
+        stack { shown().id(page).enter(.fade).exit(.none) }.clip().fill()
+    }
+    if card != none { cardSheet() }
+    if form != none { formSheet() }
+    if joining != none { joinSheet() }
+    if adding != none and asks == none { fingerSheet() }
+    if asks != none { wordSheet() }
+}
+component shown() {
+    match page {
+        "account" { account() } "id" { astraid() } "users" { users() } "finger" { fingers() } "wifi" { wifi() } "bluetooth" { bluetooth() } "notifications" { notes() } "sound" { sounds() } "look" { looks() } "wallpaper" { wallpaper() } "lock" { lockPage() }
+        "dock" { dock() } "widgets" { widgets() } "display" { display() } "battery" { battery() } "keyboard" { keyboard() } "access" { access() } "usage" { usage() } "pointer" { pointer() } "miria" { miria() } "apps" { appsPage() } "openers" { openers() } "developer" { developer() }
+        "active" { active() } "about" { about() } "update" { update() } "storage" { storage() } "language" { language() } "time" { clock() } else { general() }
+    }
+}
+/// A page: its name, the way back, and what is in it.
+component leaf(name, back, inside) {
+    column(gap: 0, align: .fill) {
+        row(gap: 6) { if back != none { iconButton("caret-left.bold", tip: "Back") { page = back } }; text(name, 16).weight(600); gap() }.height(52).padding(left: back == none ? 24 : 12, right: 20)
+        scroll { column(gap: 16, align: .fill) { inside() }.padding(left: 22, right: 22, top: 2, bottom: 26) }.fill()
+    }.fill()
+}
+component more(name, sign, c, to, value = "") { setting(name, symbol: sign, color: c, onTap: { page = to }) { small(value).lines(1); symbol("caret-right", 12).color(.text3) } }
+/// What a page is for, in a sentence.
+component intro(words) { text(words, 12.5).color(.text2).padding(left: 12, right: 12, top: 0, bottom: 2) }
+
+// ---- a password, when something is only for whoever owns the computer
+state asks = none
+func word(why) { let g = gate(); asks = [why: why, g: g, v: "", wrong: false]; return g.wait() }
+/// Something astrad does; asks for the password until it is right.
+func admin(do_, with, why) {
+    while true { let w = word(why); if w == none { asks = none; return none }; asks.busy = true
+        try { with.word = w; let r = board.root(do_, with); asks = none; return r ?? true } catch e { if e.lower().has("wrong") { asks.wrong = true; asks.busy = false; continue }; asks = none; alert("Something went wrong", e, symbol: "warning.fill"); return none } }
+}
+component wordSheet() {
+    let a = asks; let ok = { if not a.busy { a.g.open(a.v) } }
+    sheet(close: { a.g.open(none) }, width: 360) {
+        row { gap(); symbol("lock-key", 36).color(.text2); gap() }
+        text("Your password is needed", 16).weight(600).center(); text(a.why, 13).color(.text2).center()
+        field($a.v, hint: "Password", secret: true, center: true, onEnter: ok).focus()
+        if a.wrong { text("Incorrect password.", 12.5).color(.red).center() }
+        row(gap: 8) { button("Cancel") { a.g.open(none) }.fillWidth(); button("OK", style: .main, action: ok, disabled: a.busy).fillWidth() }
+    }
+}
+menu "View" { for i, p in PAGES { command(p.name, symbol: p.symbol, on: page == p.id) { go(p.id) } } }
+menu "File" { command("Search", symbol: "magnifying-glass", keys: "cmd+f") { win.focus("search") } }

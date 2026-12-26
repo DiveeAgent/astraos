@@ -1,0 +1,158 @@
+app "Astra Code"
+
+save recent = []
+save look = [size: 14, live: true, side: true]
+save maker = ""
+state projects = [:]
+state n = 0
+state front_ = 0
+state words_ = []
+state new_ = none
+var hall = none
+var desk = none
+
+struct Project {
+    id = ""; path = ""; code = []; man = [:]; files = []; shut = [:]; tabs = []; at = ""; texts = [:]
+    side = "files"; faults = []; turn = 0; tidy = true; said = []; run = none; began = 0; below = false; book = false
+    find = ""; hits = []; versions = []; seen = none; changes = []; keep = none; q = ""; part = ""; sheet = none; name = ""; win = 0; busy = ""; raw = false
+}
+
+on open(l) { for f in l { enter(f) }; if projects.empty { hello() }; if words_.empty { words_ = code.words() } }
+on reopen { if projects.empty { hello() }; if words_.empty { words_ = code.words() } }
+on active { front_ = win.id }
+
+func hello() { if hall == none { hall = num(open("welcome")) } else { win.raise(hall) } }
+func home_() { return files.path("~/Documents/Projects") }
+/// The folder with app.json, from a folder or a file in it.
+func root(f) { let d = f; for i in 0..6 { if files.exists(d + "/app.json") { return d }; if d.has("/") { d = d.beforeLast("/") } else { return none } }; return none }
+func enter(f) {
+    let d = root(f); if d == none { alert("This is not an app", "A project is a folder with “app.json” in it."); return false }
+    for k, p in projects { if p.path == d { win.raise(p.win); return true } }
+    n += 1; let p = Project(id: str(n), path: d); if not reread(p) { return false }
+    projects[p.id] = p; recent = ([d] + recent.filter { it != d }).slice(0, 12); let first = f.ends(".lyra") ? f.slice(d.count + 1) : "src/main.lyra"
+    if files.exists(d + "/" + first) { show(p, first) }; p.versions = code.versions(d); open("project", p.id); if hall != none { win.close(hall); hall = none }; spawn { prove(p) }; return true
+}
+/// What is in the folder, and app.json.
+func reread(p) {
+    try { p.man = files.read(p.path + "/app.json").json() } catch e { alert("app.json cannot be read", e); return false }
+    let l = []; walk(p.path, "", 0, l); p.files = l; return true
+}
+func walk(d, at, deep, o) { if deep > 6 { return }; let l = files.list(d + (at == "" ? "" : "/" + at)).sortBy { (it.dir ? "0" : "1") + it.name.lower() }; for f in l { let r = at == "" ? f.name : at + "/" + f.name; if deep == 0 and f.name == "build" { continue }; o.add([path: r, name: f.name, dir: f.dir, deep: deep, ext: f.ext, size: f.size]); if f.dir { walk(d, r, deep + 1, o) } } }
+let WORDS = ["lyra", "json", "txt", "md", "xml", "svg", "csv", "toml", "yaml", "html", "css", "js", "py", "sh", "c", "h", "rs"]
+let PICTURES = ["png", "jpg", "jpeg", "webp", "gif", "svg"]
+
+func show(p, f, line = 0) {
+    p.seen = none
+    if not (f in p.tabs) { p.tabs.add(f) }
+    if p.texts[f] == none and f.ext in WORDS { let s = ""; try { s = files.read(p.path + "/" + f) } catch e { p.tabs.remove(f); alert("The file could not be opened", e); return }; p.texts[f] = [text: s, saved: s, line: 0] }
+    p.at = f; if line > 0 and p.texts[f] != none { p.texts[f].line = line + (floor(p.texts[f].line / 1000000) + 1) % 1000 * 1000000; if f == "app.json" { p.raw = true } }
+}
+func shut(p, f) {
+    let x = p.texts[f]; if x != none and x.text != x.saved { let r = confirm(t("Save the changes in “{}”?", f.name), "Otherwise they will be lost.", yes: "Save", no: "Don't Save", symbol: "floppy-disk"); if r == false { return false }; if r == true and not store(p, f) { return false } }
+    let i = p.tabs.index(f) ?? 0; p.tabs.remove(f); p.texts.remove(f); if p.at == f { p.at = p.tabs.empty ? "" : p.tabs[min(i, p.tabs.count - 1)] }; return true
+}
+func store(p, f) { let x = p.texts[f]; if x == none or x.text == x.saved { return true }; try { files.write(p.path + "/" + f, x.text) } catch e { alert("The file could not be saved", e); return false }; x.saved = x.text; if f == "app.json" { reread(p) }; return true }
+func saveAll(p) { for f, x in p.texts { if not store(p, f) { return false } }; return true }
+func save_(p) { if saveAll(p) and look.live and p.run != none and p.faults.empty { prove(p); if p.faults.empty { start_(p) } } }
+func typed(p, f, s) { p.texts[f].text = s; if f.ext == "lyra" { prove(p) } }
+/// Reads the code as it is in the windows, saved or not.
+func prove(p) {
+    p.turn += 1; let me = p.turn; let l = []; for f in p.files { if f.ext == "lyra" and f.path.starts("src/") { let s = p.texts[f.path]?.text; if s == none { s = try files.read(p.path + "/" + f.path) ?? "" }; l.add([f.path, s]) } }; p.code = l
+    l = l.sortBy { it[0] == "src/main.lyra" ? "" : it[0] }; let r = l.empty ? [[file: "src/main.lyra", line: 1, col: 1, what: t("There is no code in “src”")]] : code.check(l); if p.turn == me { p.faults = r }; return r
+}
+func first(p) { let f = p.faults[0]; p.side = "faults"; show(p, f.file, f.line) }
+
+func start_(p) {
+    if not saveAll(p) { return }; stop_(p); prove(p); if not p.faults.empty { first(p); return }
+    p.said = []; let me = now(); p.began = me
+    p.run = process.start([code.runner(), p.path], in: p.path, onEnd: { c in if p.began == me { p.run = none; if c != 0 and c != none { say(p, t("The app ended with an error ({})", c), "bad") } } }) { l in if p.began == me { say(p, l, l.lower().has("error") or l.starts("src/") ? "bad" : "") } }
+}
+func stop_(p) { if p.run != none { p.began = 0; p.run.stop(); p.run = none; sleep(0.15) } }
+func say(p, s, kind = "") { if s == "" and p.said.empty { return }; p.said.add([s, kind]); if p.said.count > 2000 { p.said.shift() }; if kind == "bad" { p.below = true } }
+
+func build(p) {
+    if not saveAll(p) { return none }; prove(p); if not p.faults.empty { first(p); return none }
+    p.busy = "Building…"; files.make(p.path + "/build"); let to = p.path + "/build/" + p.man.name + ".apkg"; let r = none; try { r = code.pack(p.path, to) } catch e { alert("The app could not be built", e) }; p.busy = ""; return r
+}
+func install(p) { let f = build(p); if f == none { return }; let d = files.path("~/Applications"); if not files.exists(d) { files.make(d) }; let to = d + "/" + p.man.name + ".apkg"; if files.exists(to) { files.delete(to) }; files.copy(f, to); board.ask("refresh"); notify(t("“{}” is ready", p.man.name), "It has been added to your apps.", symbol: "check-circle.fill") { board.launch(p.man.id) } }
+func export_(p) { let f = build(p); if f == none { return }; let to = files.save(p.man.name + ".apkg", title: "Export"); if to != none { if files.exists(to) { files.delete(to) }; files.copy(f, to) } }
+
+/// 1.4.2 → the next one: 0 = 2.0.0, 1 = 1.5.0, 2 = 1.4.3
+func bump(v, k) { let l = (v ?? "1.0.0").split(".").map { it.number() ?? 0 }; while l.count < 3 { l.add(0) }; l[k] += 1; for i in (k + 1)..3 { l[i] = 0 }; return l.map { str(it) }.join(".") }
+func keep_(p) {
+    let k = p.keep; if not saveAll(p) { return }; if k.next != p.man.version { p.man.version = k.next; writeMan(p) }
+    try { code.keep(p.path, k.note.trim()); p.keep = none; p.versions = code.versions(p.path) } catch e { alert("The version could not be kept", e) }
+}
+func seeing(p, v) { p.seen = v; p.at = ""; let i = v == "now" ? -1 : p.versions.findIndex { it.id == v.id }; p.changes = v == "now" ? code.changes(p.path, p.versions[0]?.id) : code.changes(p.path, p.versions[i + 1]?.id, v.id) }
+func back(p, v) {
+    if not confirm(t("Restore version {}?", v.version), "The current state is saved as a version first.", yes: "Go Back", symbol: "clock-counter-clockwise") { return }
+    if not saveAll(p) { return }; try { code.keep(p.path, t("Before reverting to {}", v.version)) } catch e { }; try { code.back(p.path, v.id) } catch e { alert("The version could not be restored", e); return }
+    p.versions = code.versions(p.path); again(p); p.seen = none; p.side = "files"
+}
+/// The files changed on the disk: read them again.
+func again(p) { reread(p); for f in p.tabs.copy() { if not files.exists(p.path + "/" + f) { p.tabs.remove(f); p.texts.remove(f) } else if p.texts[f] != none { let s = files.read(p.path + "/" + f); p.texts[f].text = s; p.texts[f].saved = s } }; if not (p.at in p.tabs) { p.at = p.tabs[0] ?? "" }; prove(p) }
+func writeMan(p) { let s = p.man.json(true) + "\n"; files.write(p.path + "/app.json", s); if p.texts["app.json"] != none { p.texts["app.json"].text = s; p.texts["app.json"].saved = s } }
+
+func look_(p) {
+    let q = p.find.trim().lower(); p.hits = []; if q.count < 2 { return }; let o = []
+    for f in p.files { if f.dir or not (f.ext in WORDS) or f.size > 1000000 { continue }; let s = p.texts[f.path]?.text ?? (try files.read(p.path + "/" + f.path) ?? ""); for i, l in s.lines() { if l.lower().has(q) { o.add([file: f.path, line: i + 1, text: l.trim().slice(0, 160)]); if o.count >= 300 { p.hits = o; return } } } }
+    p.hits = o
+}
+/// The names of the other files, for what can be written next.
+func names(p, but) { let o = []; for f in p.code ?? [] { if f[0] != but { for l in f[1].lines() { let w = l.trim().words(); if w.count > 1 and w[0] in ["func", "state", "save", "let", "var", "component", "struct"] { let x = w[1].split("(")[0]; if not (x in o) { o.add(x) } } } } }; return o }
+
+func create(k) {
+    let name = k.name.trim(); if name.empty { return }; let id = k.id.trim(); let d = k.in + "/" + name; if files.exists(d) { alert("A folder with this name already exists", d); return }
+    try {
+        files.make(d); files.make(d + "/src"); let s = files.own("templates/" + k.kind + "/src/main.lyra").replace("NAME", name.replace("\"", "'")); files.write(d + "/src/main.lyra", s)
+        files.write(d + "/app.json", [id: id, name: name, version: "1.0.0", author: k.author, about: k.about, icon: k.icon, category: k.cat, words: [], opens: [], allow: k.kind == "web" ? ["network"] : []].json(true) + "\n")
+        maker = k.author; code.keep(d, t("First version"))
+    } catch e { alert("The project could not be made", e); return }
+    if desk != none { win.close(desk); desk = none }; enter(d)
+}
+func pick() { let f = files.pick(folder: true, title: "Open a Project", from: files.exists(home_()) ? home_() : none); if f != none { enter(f) } }
+func cur() { for k, p in projects { if p.win == front_ { return p } }; return projects.values()[0] }
+func fresh() { new_ = [kind: "hello", name: "", id: "", own: false, author: maker == "" ? app.user : maker, about: "", icon: "app", cat: "tools", in: home_()]; if desk == none { desk = num(open("new")) } else { win.raise(desk) } }
+
+menu "File" {
+    let p = cur()
+    command("New Project…", symbol: "folder-plus", keys: "cmd+shift+n") { fresh() }
+    command("Open…", symbol: "folder-open", keys: "cmd+o") { pick() }
+    submenu("Open Recent") { for f in recent { command(f.name) { enter(f) } } }
+    line()
+    command("New File…", symbol: "file-plus", keys: "cmd+n", disabled: p == none) { p.sheet = "file"; p.name = "" }
+    command("Add Files…", symbol: "plus", disabled: p == none) { addFiles(p) }
+    line()
+    command("Save", symbol: "floppy-disk", keys: "cmd+s", disabled: p == none) { save_(p) }
+    command("Close File", keys: "cmd+w", disabled: p == none or p.at == "") { shut(p, p.at) }
+}
+menu "Product" {
+    let p = cur()
+    command("Run", symbol: "play", keys: "cmd+r", disabled: p == none) { start_(p) }
+    command("Stop", symbol: "stop", keys: "cmd+.", disabled: p?.run == none) { stop_(p) }
+    command("Build", symbol: "hammer", keys: "cmd+b", disabled: p == none) { let f = build(p); if f != none { notify(t("“{}” is built", p.man.name), f.name, symbol: "hammer.fill") { app.open(f.folder) } } }
+    line()
+    if app.system == "astraos" { command("Add to My Apps", symbol: "download-simple", disabled: p == none) { install(p) } }
+    command("Export…", symbol: "export", disabled: p == none) { export_(p) }
+    command("Send to the Market…", symbol: "storefront", disabled: p == none) { let f = build(p); if f != none { board.launch("market", ["send:" + f]) } }
+    line()
+    command("Keep a Version…", symbol: "git-commit", keys: "cmd+shift+s", disabled: p == none) { p.keep = [note: "", next: p.man.version] }
+}
+menu "View" {
+    let p = cur()
+    command("Files", symbol: "folder", keys: "cmd+1", disabled: p == none) { p.side = "files"; look.side = true }
+    command("Search", symbol: "magnifying-glass", keys: "cmd+shift+f", disabled: p == none) { p.side = "find"; look.side = true }
+    command("Problems", symbol: "warning", keys: "cmd+3", disabled: p == none) { p.side = "faults"; look.side = true }
+    command("Versions", symbol: "git-branch", keys: "cmd+4", disabled: p == none) { p.side = "versions"; look.side = true }
+    line()
+    command("Library", symbol: "books", keys: "cmd+shift+l", disabled: p == none) { p.book = not p.book }
+    command("Console", symbol: "terminal-window", keys: "cmd+shift+c", disabled: p == none) { p.below = not p.below }
+    line()
+    command("Larger", keys: "cmd+=") { look.size = min(look.size + 1, 28) }
+    command("Smaller", keys: "cmd+-") { look.size = max(look.size - 1, 9) }
+    command("Run Again After Saving", symbol: look.live ? "check" : "") { look.live = not look.live }
+}
+func addFiles(p) { let l = files.pick(many: true, title: "Add Files"); for f in l ?? [] { let d = p.path + (f.ext == "lyra" ? "/src/" : "/"); if not files.exists(d + f.name) { files.copy(f, d + f.name) } }; again(p) }
+func newFile(p) { let s = p.name.trim(); if s.empty { return }; if s.ext == "" { s += ".lyra" }; let f = s.has("/") ? s : s.ext == "lyra" ? "src/" + s : s; if f.split("/").has("..") { return }; if files.exists(p.path + "/" + f) { alert("A file with this name already exists"); return }; try { if f.has("/") { files.make((p.path + "/" + f).folder) }; files.write(p.path + "/" + f, "") } catch e { alert("The file could not be made", e); return }; p.sheet = none; reread(p); show(p, f) }
+func remove_(p, f) { if not confirm(t("Move “{}” to the trash?", f.name), "", yes: "Move to Trash", red: true) { return }; files.trash(p.path + "/" + f.path); for x in p.tabs.copy() { if x == f.path or x.starts(f.path + "/") { p.tabs.remove(x); p.texts.remove(x) } }; again(p) }
+func rename_(p) { let f = p.sheet.file; let s = p.name.trim(); if s.empty or s.has("/") { return }; let to = (f.path.has("/") ? f.path.beforeLast("/") + "/" : "") + s; if to != f.path { saveAll(p); try { files.move(p.path + "/" + f.path, p.path + "/" + to) } catch e { alert("The name could not be changed", e); return }; let i = p.tabs.index(f.path); if i != none { p.tabs[i] = to; p.texts[to] = p.texts[f.path]; p.texts.remove(f.path); if p.at == f.path { p.at = to } }; again(p) }; p.sheet = none }

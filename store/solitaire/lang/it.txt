@@ -1,0 +1,11 @@
+Solitaire = Solitario
+{} moves = Mosse: {}
+Finish = Completa
+Your best time! = Il tuo tempo migliore!
+You won! = Hai vinto!
+{} · {} moves = {} · Mosse: {}
+{} games won of {} = Partite vinte: {} su {}
+Put away what fits = Metti via quello che si può
+Turn three cards = Gira tre carte
+Rose = Rosa
+Sun = Sole

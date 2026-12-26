@@ -1,0 +1,11 @@
+Mines = Buscaminas
+Your best time! = ¡Tu mejor tiempo!
+The field is clear! = ¡El campo está limpio!
+That was a mine = Era una mina
+Try again: nobody saw it. = Inténtalo otra vez: nadie lo ha visto.
+Best: {} = Mejor: {}
+A press digs, the other button or F sets a flag. = Un clic excava, el botón derecho o F pone una bandera.
+Small = Pequeño
+Large = Grande
+Dig = Excavar
+Flag = Bandera

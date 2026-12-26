@@ -1,0 +1,95 @@
+app "Solitaire"
+
+// A card is a number: its suit is c / 13 (spade, heart, club, diamond), its worth c % 13.
+let SUIT = ["spade.fill", "heart.fill", "club.fill", "diamond.fill"]; let FACE = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"]
+let BACKS = [rose: ["Rose", #ff0084, #7a2bff], sea: ["Sea", #0a84ff, #12b8a6], sun: ["Sun", #ff9f0a, #ff375f], night: ["Night", #3a3f55, #16181f]]
+save game = none              // [stock, waste, home (4 lists), piles (7 of [down, cards]), time, moves, done]
+save look = [three: false, back: "rose"]
+save best = [played: 0, won: 0, time: none]
+state past = []; state held = none; state running = false; state record = false
+var front = true
+
+on start { if game == none { begin() } }
+every 1 { if game != none and not game.done and game.moves > 0 and front { game.time += 1 } }
+
+func begin() {
+    let l = []; for c in 0..52 { l.add(c) }; l = l.shuffled(); let piles = []
+    for i in 0..7 { piles.add([down: i, cards: l.take(i + 1)]); l = l.drop(i + 1) }
+    past = []; held = none; running = false; record = false; game = [stock: l, waste: [], home: [[], [], [], []], piles: piles, time: 0, moves: 0, done: false]; best.played += 1
+}
+func keep() { past.add([stock: game.stock.map({ it }), waste: game.waste.map({ it }), home: game.home.map({ h in h.map({ it }) }), piles: game.piles.map({ p in [down: p.down, cards: p.cards.map({ it })] })]); if past.count > 400 { past.shift() } }
+func back() { if past.empty or game.done or running { return }; let p = past.pop(); game.stock = p.stock; game.waste = p.waste; game.home = p.home; game.piles = p.piles; game.moves += 1 }
+func red(c) { return floor(c / 13) % 2 == 1 }
+func deal() {
+    if game.done or running { return }; if game.stock.empty and game.waste.empty { return }; keep(); game.moves += 1
+    if game.stock.empty { game.stock = game.waste.reversed(); game.waste = [] } else { for i in 0..(look.three ? 3 : 1) { if not game.stock.empty { game.waste.add(game.stock.pop()) } } }
+}
+/// Where a card lies: ["waste"], ["home", which], ["pile", which, how deep] or none.
+func find_(c) {
+    if game.waste.last == c { return ["waste", 0, 0] }; for i, h in game.home { if h.last == c { return ["home", i, 0] } }
+    for i, p in game.piles { let k = p.cards.index(c); if k != none and k >= p.down { return ["pile", i, k] } }; return none
+}
+func goesHome(c) { return game.home[floor(c / 13)].count == c % 13 }
+func goesOn(c, i) { let p = game.piles[i]; if p.cards.empty { return c % 13 == 12 }; let t = p.cards.last; return p.down < p.cards.count and red(t) != red(c) and t % 13 == c % 13 + 1 }
+func lift(w) { if w[0] == "waste" { return [game.waste.pop()] }; if w[0] == "home" { return [game.home[w[1]].pop()] }; let p = game.piles[w[1]]; let l = p.cards.drop(w[2]); p.cards = p.cards.take(w[2]); if p.down > 0 and p.down == p.cards.count { p.down -= 1 }; return l }
+func toHome(c) { let w = find_(c); if w == none or w[0] == "home" or not goesHome(c) or w[0] == "pile" and game.piles[w[1]].cards.last != c { return false }; keep(); game.home[floor(c / 13)].addAll(lift(w)); after_(); return true }
+func toPile(c, i) { let w = find_(c); if w == none or w[0] == "pile" and w[1] == i or not goesOn(c, i) { return false }; keep(); let l = lift(w); game.piles[i].cards.addAll(l); after_(); return true }
+func after_() {
+    game.moves += 1; if game.home.all({ it.count == 13 }) { game.done = true; running = false; best.won += 1; record = best.time == none or game.time < best.time; if record { best.time = game.time }; board.ask("sound", "done") }
+}
+func tap(c) {
+    if game.done or running { return }; if toHome(c) { return }; let w = find_(c); if w == none or w[0] == "home" { return }
+    for i in 0..7 { if not game.piles[i].cards.empty and toPile(c, i) { return } }; if c % 13 == 12 and not (w[0] == "pile" and w[2] == 0) { for i in 0..7 { if toPile(c, i) { return } } }
+}
+func open_() { return not game.done and game.stock.empty and game.waste.count < 2 and game.piles.all({ it.down == 0 }) }
+func finish() { running = true; while running and not game.done { let some_ = false; for c in game.piles.map({ it.cards.last }).addAll([game.waste.last]) { if c != none and goesHome(c) { some_ = toHome(c); break } }; if not some_ { running = false }; sleep(0.09) } }
+/// Every card that can go to its suit at once.
+func tidy() { let more = true; while more { more = false; for c in game.piles.map({ it.cards.last }).addAll([game.waste.last]) { if c != none and goesHome(c) { more = toHome(c); sleep(0.12); break } } } }
+
+/// The table: what size a card has, and where each lies.
+func size_() { let w = min((win.width - 48) / (7 + 6 * 0.16), (win.height - 90) / 4.6); return floor(max(46, w)) }
+func left_(cw) { return (win.width - cw * 7.96) / 2 }
+func gapOf(p, ch) { let n = p.cards.count - p.down; let room = win.height - 74 - ch * 1.18 - ch - 20; let d = ch * 0.11; let u = ch * 0.27; let need = p.down * d + max(0, n - 1) * u; let k = need > room ? room / need : 1; return [d * k, u * k] }
+func pull(c, d, x, y) {
+    if game.done or running { return }
+    if held == none { let w = find_(c); if w == none { return }; held = [cards: w[0] == "pile" ? game.piles[w[1]].cards.drop(w[2]) : [c], dx: 0, dy: 0, x: x, y: y] }
+    held.dx = d.dx; held.dy = d.dy; if not d.end { return }
+    let cw = size_(); let ch = cw * 1.42; let mx = x + d.dx + cw / 2; let my = y + d.dy + ch / 2; let col = floor((mx - left_(cw) + cw * 0.08) / (cw * 1.16)); held = none
+    if abs(d.dx) + abs(d.dy) < 6 { return }
+    if my < 64 + ch * 1.16 { toHome(c) } else if col >= 0 and col < 7 { toPile(c, col) }
+}
+
+component face(c, cw) {
+    let ch = cw * 1.42; let col = red(c) ? #e8264f : #22222c; let v = c % 13; let s = SUIT[floor(c / 13)]
+    stack {
+        row(gap: cw * 0.04) { text(FACE[v], cw * 0.27).weight(750).color(col); symbol(s, cw * 0.2).color(col) }.at(0, 0).offset(cw * 0.09, cw * 0.05)
+        if v > 9 { stack { symbol(["shield-chevron.fill", "crown-simple.fill", "crown.fill"][v - 10], cw * 0.46).color(col) }.size(cw * 0.76, cw * 0.76).round(cw * 0.2).background(col.fade(0.1)).at(0.5, 0.74) } else { symbol(s, v == 0 ? cw * 0.66 : cw * 0.5).color(col).at(0.5, 0.72) }
+    }.size(cw, ch).round(cw * 0.12).background(#fdfbfc).border(#00000024, 1)
+}
+component rear(cw) { let b = BACKS[look.back]; stack { stack { symbol("star-four.fill", cw * 0.4).color(#ffffffd0) }.size(cw * 0.82, cw * 1.24).round(cw * 0.08).border(#ffffff50, 1.5) }.size(cw, cw * 1.42).round(cw * 0.12).background(gradient(b[1], b[2])).border(#ffffff30, 1) }
+component place(cw, sign) { stack { if sign != "" { symbol(sign, cw * 0.42).color(#ffffff38) } }.size(cw, cw * 1.42).round(cw * 0.12).background(#ffffff12).border(#ffffff20, 1) }
+
+window "Solitaire", width: 900, height: 700, minWidth: 560, minHeight: 480 {
+    front = win.active
+    if game != none {
+        let cw = size_(); let ch = cw * 1.42; let x0 = left_(cw); let xs = { i in x0 + i * cw * 1.16 }; let y1 = 56; let y2 = y1 + ch * 1.18; let all = []
+        for i, c in game.stock { if i >= game.stock.count - 3 { all.add([c: c, x: xs(0), y: y1 - (i - game.stock.count + 3) * 1.5, up: false, tap: "deal"]) } }
+        let fan = look.three ? min(3, game.waste.count) : 1; for i, c in game.waste { let k = max(0, i - game.waste.count + fan); if i >= game.waste.count - fan - 1 { all.add([c: c, x: xs(1) + k * cw * 0.26, y: y1, up: true, tap: i == game.waste.count - 1 ? "card" : ""]) } }
+        for i, h in game.home { for k, c in h { if k >= h.count - 2 { all.add([c: c, x: xs(3 + i), y: y1, up: true, tap: k == h.count - 1 ? "card" : ""]) } } }
+        for i, p in game.piles { let g = gapOf(p, ch); for k, c in p.cards { all.add([c: c, x: xs(i), y: y2 + min(k, p.down) * g[0] + max(0, k - p.down) * g[1], up: k >= p.down, tap: k >= p.down ? "card" : ""]) } }
+        if held != none { let l = held.cards; for a in all { let k = l.index(a.c); if k != none { a.held = true } }; all = all.filter({ it.held != true }).addAll(all.filter({ it.held == true })) }
+        stack {
+            place(cw, "arrow-clockwise").at(0, 0).offset(xs(0), y1).onTap { deal() }.press(0.97)
+            for i in 0..4 { place(cw, SUIT[i]).at(0, 0).offset(xs(3 + i), y1) }
+            for i in 0..7 { place(cw, "").at(0, 0).offset(xs(i), y2) }
+            for a in all {
+                let c = a.c; let on_ = a.held == true; let v = (a.up ? face(c, cw) : rear(cw)).at(0, 0).offset(a.x + (on_ ? held.dx : 0), a.y + (on_ ? held.dy : 0)).shadow(on_ ? 26 : 7, on_ ? 12 : 2, on_ ? #00000070 : #00000038).id("c" + c)
+                if a.tap == "deal" { v.onTap { deal() }.press(0.97) } else if a.tap == "card" { let w = v.onTap { tap(c) }.press(1).onDrag { d in pull(c, d, a.x, a.y) }; if on_ { w.still() } else { w } } else { v }
+            }
+            row(gap: 14) { gap(78); text(clockText(game.time), 14).weight(600).digits().color(#ffffffc0); text(t("{} moves", game.moves), 14).color(#ffffff90).digits(); gap(); if open_() { button("Finish", style: .main, symbol: "magic-wand") { finish() }.disabled(running) }; iconButton("arrow-counter-clockwise", tip: "Undo") { back() }.color(#ffffffe0).disabled(past.empty); iconButton("plus", tip: "New Game") { begin() }.color(#ffffffe0) }.height(48).fillWidth().padding(right: 14).at(0, 0)
+            if game.done { column(gap: 8, align: .center) { symbol("trophy.fill", 52).color(#ffd60a); text(record ? "Your best time!" : "You won!", 24).weight(600); small(t("{} · {} moves", clockText(game.time), game.moves)); small(t("{} games won of {}", best.won, best.played)); gap(6); button("New Game", style: .main) { begin() }.key("enter") }.padding(34, 24).round(14).glass(.panel).shadow(50, 18).at(0.5, 0.5).enter(.pop) }
+        }.fill().background(gradient(#12543f, #0b2f33, kind: "down"))
+    }
+}
+menu "Game" { command("New Game", symbol: "plus", keys: "cmd+n") { begin() }; command("Undo", symbol: "arrow-counter-clockwise", keys: "cmd+z", disabled: past.empty) { back() }; command("Put away what fits", symbol: "magic-wand", keys: "cmd+e") { tidy() }; line(); command("Turn three cards", on: look.three) { look.three = not look.three } }
+menu "View" { for k, b in BACKS { command(b[0], on: look.back == k) { look.back = k } } }

@@ -1,0 +1,89 @@
+app "Sudoku"
+
+let ALL = files.own("puzzles.json").json()
+let LEVELS = [easy: "Easy", medium: "Medium", hard: "Hard", expert: "Expert", master: "Master"]
+save game = none              // [level, given, goal, put, notes, time, slips, helps, done]
+save best = [:]               // level: [played, time]
+save look = [tell: true, light: true, tidy: true]
+state at = 40; state pencil = false; state level = "easy"; state asking = false; state fresh = false; state past = []
+var front = true
+
+on start { if game == none { asking = true } else { level = game.level } }
+every 1 { if game != none and not game.done and not asking and front { game.time += 1 } }
+
+/// A game of the package in another dress: other numbers, rows and columns in another order.
+func deal(l) {
+    let p = ALL[l].random(); let d = [1, 2, 3, 4, 5, 6, 7, 8, 9].shuffled(); let turn = random() < 0.5
+    let r = mixed(); let c = mixed(); let given = []; let goal = []
+    for i in 0..81 { let y = r[floor(i / 9)]; let x = c[i % 9]; let k = turn ? x * 9 + y : y * 9 + x; let a = p[0].slice(k, k + 1).number(); given.add(a == 0 ? 0 : d[a - 1]); goal.add(d[p[1].slice(k, k + 1).number() - 1]) }
+    game = [level: l, given: given, goal: goal, put: given.map({ it }), notes: given.map({ [] }), time: 0, slips: 0, helps: 0, done: false]
+    past = []; pencil = false; fresh = false; asking = false; at = given.findIndex({ it == 0 }) ?? 40
+}
+func mixed() { return [0, 1, 2].shuffled().flatMap({ b in [0, 1, 2].shuffled().map({ x in b * 3 + x }) }) }
+func box(i) { return floor(i / 27) * 3 + floor(i % 9 / 3) }
+func near(a, b) { return floor(a / 9) == floor(b / 9) or a % 9 == b % 9 or box(a) == box(b) }
+func keep() { past.add([put: game.put.map({ it }), notes: game.notes.map({ it }), at: at]); if past.count > 300 { past.shift() } }
+func back() { if past.empty or game.done { return }; let p = past.pop(); game.put = p.put; game.notes = p.notes; at = p.at }
+func free() { return game != none and not game.done and game.given[at] == 0 }
+func write_(n) {
+    if not free() { return }
+    if pencil and game.put[at] == 0 { keep(); let l = game.notes[at]; game.notes[at] = n in l ? l.filter({ it != n }) : l.map({ it }).addAll([n]).sorted(); return }
+    keep(); if game.put[at] == n { game.put[at] = 0; return }
+    set(at, n); if n != game.goal[at] { game.slips += 1; if look.tell { board.ask("sound", "error") } }
+}
+func set(i, n) { game.put[i] = n; game.notes[i] = []; if look.tidy and n == game.goal[i] { for k in 0..81 { if n in game.notes[k] and near(i, k) { game.notes[k] = game.notes[k].filter({ it != n }) } } }; finish() }
+func wipe() { if free() and (game.put[at] != 0 or not game.notes[at].empty) { keep(); game.put[at] = 0; game.notes[at] = [] } }
+func help_() {
+    if game == none or game.done { return }; let i = at
+    if game.put[i] == game.goal[i] { let l = []; for k in 0..81 { if game.put[k] != game.goal[k] { l.add(k) } }; i = l.sortBy({ k in [1, 2, 3, 4, 5, 6, 7, 8, 9].tally({ n in open_(k, n) }) }).first; at = i }
+    keep(); game.helps += 1; set(i, game.goal[i])
+}
+func open_(k, n) { for j in 0..81 { if j != k and game.put[j] == n and near(j, k) { return false } }; return true }
+func finish() {
+    if game.put != game.goal { return }; game.done = true; let b = best.get(game.level, [played: 0, time: none]); fresh = game.helps == 0 and (b.time == none or game.time < b.time)
+    best[game.level] = [played: b.played + 1, time: fresh ? game.time : b.time]; board.ask("sound", "done")
+}
+func go(dx, dy) { let x = (at % 9 + dx + 9) % 9; let y = (floor(at / 9) + dy + 9) % 9; at = y * 9 + x }
+func key_(k) {
+    if game == none or asking { return }
+    if k in "123456789" and k.count == 1 { write_(k.number()) } else if k in ["0", "backspace", "delete"] { wipe() } else if k == "left" { go(-1, 0) } else if k == "right" { go(1, 0) } else if k == "up" { go(0, -1) } else if k == "down" { go(0, 1) } else if k == "n" { pencil = not pencil } else if k == "h" { help_() }
+}
+
+component cell(i, q) {
+    let v = game.put[i]; let mine = game.given[i] == 0; let wrong = look.tell and v != 0 and v != game.goal[i]; let same = v != 0 and v == game.put[at] and look.light
+    stack {
+        if v != 0 { text(str(v), q * 0.56).weight(mine ? 500 : 650).digits().color(wrong ? .red : mine ? .accent : .text).enter(.pop) }
+        else if not game.notes[i].empty { let s = q * 0.24; canvas(q, q) { for n in game.notes[i] { write(str(n), q * ((n - 1) % 3 * 2 + 1) / 6, q * (floor((n - 1) / 3) * 2 + 1) / 6, s, align: .center, color: look.light and n == game.put[at] ? .accent : .text2) } } }
+    }.size(q, q).background(i == at ? app.accent.fade(0.34) : wrong ? #ff3b3030 : same ? app.accent.fade(0.18) : look.light and near(i, at) ? .field : .clear).at(0, 0).offset(i % 9 * q, floor(i / 9) * q).onTap { at = i }.press(1).id("c" + i)
+}
+component tool_(name, sign, on, tap) { column(gap: 5, align: .center) { stack { symbol(sign, 20).color(on ? #ffffff : .text) }.size(46, 46).round(23).background(on ? .accent : .field); text(name, 11).color(.text2).lines(1) }.width(58).onTap { tap() }.press(0.9) }
+component fact(name, value) { column(gap: 1, align: .start) { small(name); text(value, 17).weight(600).digits().lines(1) }.fillWidth() }
+
+window "Sudoku", width: 880, height: 640, minWidth: 700, minHeight: 520 {
+    front = win.active; let q = floor(min(win.height - 84, win.width - 316) / 9)
+    if game == none { nothing("app", "Sudoku", "Nine numbers, one place for each.") } else {
+        row(gap: 0, align: .fill) {
+            column(gap: 0, align: .center) { gap(); stack {
+                canvas(q * 9, q * 9) { for k in 1..9 { let w = k % 3 == 0 ? 2 : 0.7; let c = k % 3 == 0 ? .text3 : .line; rect(k * q - w / 2, 0, w, q * 9, c); rect(0, k * q - w / 2, q * 9, w, c) } }
+                for i in 0..81 { cell(i, q) }
+            }.size(q * 9, q * 9).round(10).background(.card).clip().shadow(24, 10); gap() }.fillWidth().padding(24, 0)
+            column(gap: 14, align: .fill) { gap(26)
+                row(gap: 8) { fact(LEVELS[game.level], clockText(game.time)); if look.tell { fact("Mistakes", str(game.slips)) }; iconButton("plus", tip: "New Game") { asking = true } }
+                if game.done {
+                    column(gap: 10, align: .center) { symbol("trophy.fill", 46).color(#ffd60a).enter(.pop); text(fresh ? "Your best time!" : "Solved!", 21).weight(600); small(t("{} · Mistakes: {} · Hints: {}", clockText(game.time), game.slips, game.helps)).center(); gap(4); button("New Game", style: .main) { asking = true }.fillWidth() }.padding(20).round(12).background(.card).enter(.pop)
+                } else {
+                    row(gap: 0) { tool_("Undo", "arrow-counter-clockwise", false, back); gap(); tool_("Erase", "eraser", false, wipe); gap(); tool_("Notes", "pencil-simple", pencil, { pencil = not pencil }); gap(); tool_("Hint", "lightbulb", false, help_) }
+                    grid(columns: 3, gap: 8) { for n in 1..10 { let left = 9 - game.put.tally({ it == n }); stack { text(str(n), 27).weight(500).digits().color(left <= 0 ? .text3 : pencil ? .text : .accent).at(0.5, 0.36); text(left > 0 ? str(left) : "✓", 11).digits().color(.text3).at(0.5, 0.86) }.height(66).fillWidth().round(10).background(.field).onTap { write_(n) }.press(0.92).disabled(left <= 0) } }
+                }
+                gap(); small("Arrows choose a cell, N writes notes.").center(); gap(14)
+            }.padding(right: 20, left: 16).width(276).background(.side)
+        }.focus().onKey("any") { k in key_(k) }
+    }
+    if asking { sheet(close: game == none ? none : { asking = false }, width: 360) {
+        text("New Game", 20).weight(600).center()
+        for k, name in LEVELS { let b = best.get(k, none); row(gap: 10) { check(level == k, round: true) { level = k }; label(name); gap(); if b != none { small(b.time == none ? t("{} played", b.played) : t("Best: {}", clockText(b.time))) } }.padding(12, 9).round(8).background(level == k ? app.accent.fade(0.16) : .field).fillWidth().onTap { level = k }.onDouble { deal(k) } }
+        button("Play", style: .main) { deal(level) }
+    } }
+}
+menu "Game" { command("New Game…", symbol: "plus", keys: "cmd+n") { asking = true }; command("Undo", symbol: "arrow-counter-clockwise", keys: "cmd+z") { back() }; line(); command("Notes", symbol: "pencil-simple", keys: "cmd+e", on: pencil) { pencil = not pencil }; command("Show me a number", symbol: "lightbulb", keys: "cmd+h") { help_() } }
+menu "View" { command("Show mistakes", on: look.tell) { look.tell = not look.tell }; command("Light up what belongs together", on: look.light) { look.light = not look.light }; command("Tidy up notes automatically", on: look.tidy) { look.tidy = not look.tidy } }

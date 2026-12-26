@@ -1,0 +1,67 @@
+save alarms = []
+state draft = none
+state ringing = none
+let days = [0, 1, 2, 3, 4, 5, 6]
+
+/// The board keeps the time, so that an alarm rings while this app is closed.
+func tellBoard() {
+    let l = []
+    for a in alarms.filter({ it.on }) { l.add([id: a.id, at: a.days.empty ? next(a) : 0, days: a.days, h: a.h, m: a.m, title: a.name.empty ? t("Alarm") : a.name, ring: true, symbol: "alarm.fill"]) }
+    if snooze != none { l.add([id: snooze.id, at: snooze.at, days: [], h: 0, m: 0, title: snooze.name, ring: true, symbol: "alarm.fill"]) }
+    board.due(l)
+}
+save snooze = none
+func next(a) { let d = date(now()); let s = time(d.year, d.month, d.day, a.h, a.m, 0); return s > now() ? s : time(d.year, d.month, d.day + 1, a.h, a.m, 0) }
+func newAlarm(h, m) { draft = [id: "", h: h, m: m, name: "", days: [], on: true] }
+func keep() {
+    if draft.id.empty { draft.id = uuid(); alarms.add(draft) } else { let i = alarms.findIndex { it.id == draft.id }; if i != none { alarms[i] = draft } }
+    draft.on = true; alarms = alarms.sortBy { it.h * 60 + it.m }; draft = none; tellBoard()
+}
+func goOff(id) {
+    let a = alarms.find { it.id == id } ?? (snooze != none and snooze.id == id ? snooze : none)
+    if a == none { return }
+    ringing = [id: id, name: a.name, since: now()]; if a.days != none and a.days.empty { a.on = false }; snooze = none; tellBoard(); open("bell")
+    while ringing != none and now() - ringing.since < 300 { try board.ask("sound", "alarm"); sleep(2.2) }
+}
+func hush(later) { let r = ringing; ringing = none; if later { snooze = [id: r.id + "+", name: r.name, at: now() + 540]; tellBoard() } }
+
+window bell "Alarm", width: 380, height: 330, fixed: true, frame: false, remember: false {
+    if ringing == none { spawn { win.close() } }
+    column(gap: 12, align: .center, spread: .center) {
+        symbol("alarm.fill", 56).color(.accent).scale(1 + 0.08 * sin(t0 * 6.28))
+        text(date(t0).hour.pad(2) + ":" + date(t0).minute.pad(2), 64).weight(300).digits()
+        heading(ringing == none or ringing.name.empty ? "Alarm" : ringing.name)
+        row(gap: 10) { button("Snooze", style: .soft) { hush(true) }; button("Stop", style: .main) { hush(false) } }.padding(0, 6)
+    }.fill().glass(.panel).round(14).key("escape") { hush(false) }.key("space") { hush(true) }
+}
+component dayRow(l, change = none) { row(gap: 5) { for d in days { let on = d in l; text(dayName(d).slice(0, 1).upper(), 11).weight(600).center().color(on ? .onAccent : .text2).frame(26, 24).padding(0, 4).round(12).background(on ? .accent : .field).onTap { if change != none { change(d) } } } } }
+component alarmList() {
+    if alarms.empty { nothing("alarm", "No Alarms", "Alarms sound even when this app is closed.") }
+    scroll { column(gap: 10, align: .fill) {
+        for a in alarms {
+            row(gap: 14) {
+                column(gap: 2) { text(a.h.pad(2) + ":" + a.m.pad(2), 40).weight(300).digits(); small((a.name.empty ? t("Alarm") : a.name) + (a.days.empty ? "" : a.days.count == 7 ? " · " + t("every day") : " · " + a.days.map { dayName(it).slice(0, 3) }.join(", "))) }.opacity(a.on ? 1 : 0.45)
+                gap()
+                toggle(a.on) { on in a.on = on; tellBoard() }
+            }.padding(18, 12).background(.card).round(12).border().hover().id(a.id).enter(.up).exit(.fade).onTap { draft = a.copy() }.context { command("Edit…", symbol: "pencil-simple") { draft = a.copy() }; command("Remove", symbol: "trash", red: true) { alarms.remove(a); tellBoard() } }
+        }
+        row { gap(); button("New Alarm", symbol: "plus", style: .main) { newAlarm(7, 0) }; gap() }.padding(0, 8)
+    }.padding(left: 24, right: 24, top: 8, bottom: 24) }
+}
+component wheel_(v, top, change) {
+    column(gap: 4, align: .center) {
+        iconButton("caret-up") { change((v + 1) % top) }
+        text(v.pad(2), 54).weight(300).digits().roll().width(86).center()
+        iconButton("caret-down") { change((v + top - 1) % top) }
+    }
+}
+component alarmSheet() {
+    let d = draft
+    sheet(close: { draft = none }, width: 340) {
+        heading(d.id.empty ? "New Alarm" : "Edit Alarm").center()
+        row(gap: 6) { gap(); wheel_(d.h, 24, { v in d.h = v }); text(":", 46).weight(300); wheel_(d.m, 60, { v in d.m = v }); gap() }
+        row { gap(); dayRow(d.days, { x in if x in d.days { d.days.remove(x) } else { d.days.add(x); d.days = d.days.sorted() } }); gap() }
+        field(d.name, hint: "Label", onEnter: { keep() }) { v in d.name = v }
+        row { if not d.id.empty { button("Remove", style: .red) { alarms = alarms.filter { it.id != d.id }; draft = none; tellBoard() } }; gap(); button("Cancel") { draft = none }; button("Save", style: .main) { keep() } }
+    }.key("enter") { keep() }
+}

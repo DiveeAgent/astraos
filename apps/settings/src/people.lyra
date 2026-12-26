@@ -1,0 +1,33 @@
+state faces = []; state stamp = 0; state form = none; state who = []
+func faceOf(u = none) { let p = "/var/lib/astra/faces/" + (u ?? sys.user ?? ""); let h = files.path("~/.face"); return files.exists(p) ? p + "?" + stamp : u == none and files.exists(h) ? h + "?" + stamp : "faces/daisy.jpg" }
+component account() { if faces.empty { faces = ["aurora", "balloon", "beach", "cat", "daisy", "forest", "game", "guitar", "headphones", "lotus", "mountain", "rocket", "rose", "sunflower", "tulip"] }; leaf("Account", none) {
+    column(gap: 8, align: .center) { avatar(faceOf(), 96); text(sys.full_name ?? "", 21).weight(600); small(sys.user ?? "") }.padding(6)
+    group("Picture") { column(gap: 12, align: .fill) { grid(min: 54, gap: 10) { for f in faces { stack { photo("faces/" + f + ".jpg").size(54, 54).round(27).clip() }.onTap { face("faces/" + f + ".jpg") }.press(0.86) } }; row { gap(); button("Choose a picture…", symbol: "image") { let f = files.pick(kinds: ["png", "jpg", "jpeg", "webp"]); if f != none { face(f) } }; gap() }; if id.me != none { small("Also used for your astraID on all your devices.").center().fillWidth() } }.padding(14) }
+    group {
+        setting("Name", symbol: "identification-card.fill", color: hue.blue) { small(sys.full_name ?? ""); button("Change…") { form = [kind: "name", a: sys.full_name] } }
+        setting("Password", symbol: "key.fill", color: hue.grey) { button("Change…") { form = [kind: "word", a: "", b: "", c: ""] } }
+        setting("Log in automatically", symbol: "door-open.fill", color: hue.orange, sub: "The desktop opens automatically at startup") { toggle((who.find({ it.me }))?.auto ?? false) { v in if admin("user.auto", [on: v], "To enter without a password.") != none { who = board.root("user.all", none) } } }
+    }
+    group { more("Fingerprint", "fingerprint.fill", hue.rose, "finger"); more("Users", "users-three.fill", hue.indigo, "users"); setting("Log Out", symbol: "sign-out.bold", color: hue.red) { button("Log Out…") { if confirm("Log out?", "Open apps will be closed.", yes: "Log Out") { board.ask("power", "logout") } } } }
+    if who.empty { spawn { who = try board.root("user.all", none) ?? [[none: true]]; if kind(who) != "list" { who = [[user: sys.user, name: sys.full_name, me: true, auto: false]] } } }
+} }
+/// (signed in to astraID, it is the picture of that too)
+func face(f) { try { board.root("user.face", [face: f]); sleep(0.4); stamp += 1; let sent = try link("face") ?? none } catch e { alert("Something went wrong", e) } }
+component formSheet() { let f = form; let go = {
+        f.wrong = ""
+        if f.kind == "name" { if f.a.trim().empty { return }; try { board.root("user.name", [name: f.a.trim()]); sys.full_name = f.a.trim(); form = none } catch e { f.wrong = e } }
+        else if f.kind == "word" { if f.b != f.c { f.wrong = "The two passwords are not the same." } else if f.b.count < 4 { f.wrong = "At least 4 characters." } else { try { board.root("user.word", [word: f.a, new: f.b]); form = none; notify("Settings", "Your password was changed", symbol: "key.fill") } catch e { f.wrong = e } } }
+        else { if f.b != f.c { f.wrong = "The two passwords are not the same." } else if f.a.trim().empty or f.b.count < 4 { f.wrong = "Enter a name and a password of at least 4 characters." } else { let w = word("To add an account."); if w == none { asks = none; return }; asks = none; try { board.root("user.add", [mine: w, name: f.a.trim(), user: f.a.plain().lower().replace(" ", ""), word: f.b, face: "faces/" + faces.random() + ".jpg"]); form = none; who = board.root("user.all", none) } catch e { f.wrong = e } } }
+    }
+    sheet(close: { form = none }, width: 360) {
+        heading(f.kind == "name" ? "Your name" : f.kind == "word" ? "Change the password" : "New user")
+        if f.kind == "word" { field($f.a, hint: "Current password", secret: true).focus(); field($f.b, hint: "New password", secret: true); field($f.c, hint: "Confirm password", secret: true, onEnter: go) }
+        else { field($f.a, hint: "Name", onEnter: f.kind == "name" ? go : none).focus(); if f.kind == "new" { field($f.b, hint: "Password", secret: true); field($f.c, hint: "Confirm password", secret: true, onEnter: go) } }
+        if (f.wrong ?? "") != "" { text(f.wrong, 12.5).color(.red) }
+        row { gap(); button("Cancel") { form = none }; button("Save", style: .main, action: go) }
+    }
+}
+component users() { leaf("Users", "account") {
+    group { for u in who { if u.user != none { setting(u.name, sub: u.me ? "You" : u.user) { avatar(faceOf(u.user), 30); if not u.me { button("Remove…", style: .red) { if confirm(t("Remove “{}”?", u.name), "Their files are deleted too. This cannot be undone.", yes: "Remove", red: true) { if admin("user.remove", [user: u.user], "To remove an account.") != none { who = board.root("user.all", none) } } } } } } } }
+    row { gap(); button("Add a user…", symbol: "user-plus", style: .main) { form = [kind: "new", a: "", b: "", c: ""] } }
+} }

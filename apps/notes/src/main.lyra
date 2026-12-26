@@ -1,0 +1,98 @@
+app "Notes"
+
+// One file for each note: its first line is its title.
+struct Note { id = "", text = "", time = 0, made = 0, pin = false, folder = "", gone = 0 }
+save folders = ["Personal", "Work"]
+save look = [size: 15, sort: "time"]
+state notes = []
+state at = ""            // which one is open
+state where = "all"
+state find = ""
+state naming = none
+let colors = [Personal: #ffb300, Work: #0a84ff]
+
+func load() {
+    let l = []
+    for f in try files.list("app:notes") ?? [] { if f.ext == "json" { let n = try files.read(f.path).json(); if n != none { l.add(Note(id: n.id, text: n.text, time: n.time, made: n.made, pin: n.pin, folder: n.folder, gone: n.gone)) } } }
+    notes = l.filter { it.gone == 0 or now() - it.gone < 30 * 86400 }
+}
+func store(n) { files.write("app:notes/" + n.id + ".json", [id: n.id, text: n.text, time: n.time, made: n.made, pin: n.pin, folder: n.folder, gone: n.gone].json()) }
+on news(what) { if what == "notes" { load() } }
+on start { load(); if notes.empty { hello() }; let l = shown(); if not l.empty { at = l[0].id } }
+on open(l) { for f in l { if f == "new" { create() } else if files.exists(f) { let n = create(); n.text = files.read(f); store(n) } } }
+func hello() { let n = Note(id: uuid(), made: now(), time: now(), folder: "Personal", text: t("Welcome to Notes") + "\n\n" + t("Start writing. The first line becomes the title.") + "\n\n☐ " + t("Click a checkbox to mark it as done") + "\n☑ " + t("Completed item")); notes.add(n); store(n) }
+
+func title_(n) { let l = n.text.lines().find { not it.trim().empty } ?? ""; return l.empty ? t("New Note") : l.trim().slice(0, 80) }
+func rest(n) { let l = n.text.lines().filter({ not it.trim().empty }); return l.count > 1 ? l[1].trim().slice(0, 90) : t("No more text") }
+func shown() {
+    var l = notes.filter { n in where == "gone" ? n.gone > 0 : n.gone == 0 and (where == "all" or n.folder == where) }
+    if not find.trim().empty { l = l.filter { it.text.like(find) } }
+    l = look.sort == "title" ? l.sortBy({ title_(it).plain() }) : l.sorted(by: look.sort, down: true)
+    return l.filter({ it.pin }) + l.filter({ not it.pin })
+}
+func open_() { return notes.find { it.id == at } }
+func create() { let n = Note(id: uuid(), made: now(), time: now(), folder: where in ["all", "gone"] ? folders[0] ?? "" : where); if where == "gone" { where = "all" }; notes.insert(0, n); at = n.id; find = ""; store(n); return n }
+func remove(n) {
+    if n.gone > 0 { if confirm("Permanently delete this note?", title_(n), yes: "Delete", red: true) { try files.delete("app:notes/" + n.id + ".json"); notes.remove(n) } else { return } }
+    else { n.gone = now(); n.pin = false; store(n) }
+    let l = shown(); at = l.empty ? "" : l[0].id
+}
+func change(n, s) { n.text = s; n.time = now(); let mark = n.time; sleep(0.6); if n.time == mark { store(n) } }
+func tick(n) { change(n, n.text + (n.text.empty or n.text.ends("\n") ? "" : "\n") + "☐ ") }
+func share(n) { let p = files.save(title_(n).replace("/", "-") + ".txt", title: "Save as a file"); if p != none { files.write(p, n.text) } }
+
+window "Notes", width: 900, height: 580, minWidth: 640, minHeight: 360 {
+    let l = shown(); let n = open_()
+    split {
+        sidebar(width: 184) {
+            sideItem("All Notes", symbol: "notebook", selected: where == "all", badge: str(notes.tally({ it.gone == 0 }))) { where = "all" }
+            section("Folders")
+            for f in folders { sideItem(t(f), symbol: symbol("folder.fill", 18).color(where == f ? .onAccent : colors[f] ?? #ffb300), selected: where == f, badge: str(notes.tally({ x in x.gone == 0 and x.folder == f }))) { where = f }.context { command("Rename…", symbol: "pencil-simple") { naming = [old: f, name: t(f)] }; command("Remove", symbol: "trash", red: true) { if confirm("Remove this folder?", "Its notes will be moved to Recently Deleted.", yes: "Remove", red: true) { for x in notes { if x.folder == f and x.gone == 0 { x.gone = now(); store(x) } }; folders.remove(f); where = "all" } } }.onDrop { id in let x = notes.find { it.id == id }; if x != none { x.folder = f; x.gone = 0; store(x) } } }
+            sideItem("New Folder", symbol: "plus") { naming = [old: "", name: ""] }
+            section("")
+            sideItem("Recently Deleted", symbol: "trash", selected: where == "gone") { where = "gone" }
+        }
+        row(gap: 0, align: .fill) {
+            column(gap: 0, align: .fill) {
+                row(gap: 8) { search($find).fillWidth(); iconButton("note-pencil", tip: "New Note") { create() } }.height(52).padding(x: 12)
+                if l.empty { nothing(find.empty ? "note" : "magnifying-glass", find.empty ? "No Notes" : "No Results", "") }
+                else { scroll { column(gap: 3, align: .fill) { for x in l {
+                    let on = x.id == at
+                    column(gap: 2) {
+                        row(gap: 5) { if x.pin { symbol("push-pin.fill", 12).color(.accent) }; label(title_(x)).lines(1).color(.text) }
+                        text(when(x.time) + "  " + rest(x), 12).lines(1).color(.text2).opacity(on ? 0.85 : 1)
+                    }.padding(11, 9).fillWidth().round(8).background(on ? .press : .clear).hover().id(x.id).drag(x.id).onTap { at = x.id }.enter(.down).exit(.fade).context {
+                        if x.gone > 0 { command("Put Back", symbol: "arrow-u-up-left") { x.gone = 0; store(x) } } else { command(x.pin ? "Unpin" : "Pin", symbol: "push-pin") { x.pin = not x.pin; store(x) }; submenu("Move to", symbol: "folder") { for f in folders { command(t(f), on: x.folder == f) { x.folder = f; store(x) } } }; command("Save as a file…", symbol: "export") { share(x) } }
+                        line(); command("Delete", symbol: "trash", red: true) { remove(x) }
+                    }
+                } }.padding(8) } }
+            }.width(236)
+            divider().width(1).fillHeight()
+            if n == none { nothing("note-blank", "No note is open", "") } else {
+                column(gap: 0, align: .fill) {
+                    row(gap: 8) { small(when(n.time, as: "d MMMM yyyy, HH:mm")); gap(); tools {
+                        iconButton("check-square", tip: "A box to tick") { tick(n) }
+                        iconButton(n.pin ? "push-pin.fill" : "push-pin", tip: n.pin ? "Unpin" : "Pin") { n.pin = not n.pin; store(n) }
+                        iconButton("export", tip: "Save as a file…") { share(n) }
+                        iconButton("trash", tip: "Delete") { remove(n) }
+                    } }.height(52).padding(x: 16)
+                    editor(n.text, size: look.size) { s in change(n, s) }.id("text" + n.id).focus().padding(left: 18, right: 12)
+                    row { small(t("{} words", n.text.words().count) + " · " + t("{} letters", n.text.count)) ; gap(); let c = n.text.letters().tally({ it == "☐" }); let d = n.text.letters().tally({ it == "☑" }); if c + d > 0 { small("\(d) / \(c + d)"); progress(d / (c + d)).width(70) } }.height(30).padding(x: 18)
+                }.fill()
+            }
+        }
+    }
+    if naming != none { sheet(close: { naming = none }, width: 320) {
+        heading(naming.old.empty ? "New Folder" : "Rename…"); let ok = { let s = naming.name.trim(); if not s.empty and not (s in folders) { if naming.old.empty { folders.add(s) } else { let i = folders.index(naming.old); for x in notes { if x.folder == naming.old { x.folder = s; store(x) } }; folders[i] = s }; where = s }; naming = none }
+        field($naming.name, hint: "Name", onEnter: ok).focus(); row { gap(); button("Cancel") { naming = none }; button("OK", style: .main, action: ok) }
+    } }
+}
+menu "File" {
+    command("New Note", symbol: "note-pencil", keys: "cmd+n") { create() }
+    command("New Folder", symbol: "folder-plus", keys: "cmd+shift+n") { naming = [old: "", name: ""] }
+    line(); command("Save as a file…", symbol: "export", keys: "cmd+s", disabled: open_() == none) { share(open_()) }
+}
+menu "View" {
+    for k, s in [time: "By Date", made: "By Creation", title: "By Name"] { command(s, on: look.sort == k) { look.sort = k } }
+    line(); command("Bigger Text", keys: "cmd+plus") { look.size = min(30, look.size + 1) }; command("Smaller Text", keys: "cmd+minus") { look.size = max(11, look.size - 1) }
+}

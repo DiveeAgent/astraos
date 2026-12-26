@@ -1,0 +1,54 @@
+# Nutzungsbedingungen
+In einfachen Worten. Wenn du astraOS benutzt, stimmst du dem zu, was hier steht. Das ist eine Übersetzung: Weicht sie vom englischen Text ab, gilt der englische, soweit das Gesetz es erlaubt.
+
+## Was du bekommst
+Du darfst astraOS auf deinen Computern benutzen, für dich oder für deine Arbeit, kostenlos. astraOS ist Open Source: Das System und seine eigenen Apps sind freie Software unter der GNU General Public License, Version 3 oder später. Du darfst sie untersuchen, kopieren, verändern und weitergeben, auch gegen Geld, solange alle, die sie von dir bekommen, dieselben Rechte und den Quellcode erhalten. Für die Software gilt diese Lizenz, nicht diese Bedingungen; ihre Quellen sind auf github.com/tnuproject/astraos.
+
+Der Name astraOS, sein Logo und unsere Online-Dienste (astraID, der Market, Musik in der Cloud, PetalDrop über das Internet) gehören nicht zu dieser Lizenz. Eine veränderte Version muss anders heißen und darf sich nicht als unsere ausgeben. In diesen Bedingungen geht es um die Dienste.
+
+Einige Teile wurden von anderen gemacht, unter eigenen Lizenzen: die Treiber aus den BSD-Systemen und aus Linux, Wine und vieles mehr. Alle stehen auf {site}/licences und in den Einstellungen unter Allgemein, Über.
+
+## Dein Computer wird aktiviert
+Wenn du einen neuen Computer einrichtest, braucht er das Internet und bittet unseren Server um die Aktivierung. Danach meldet er sich einmal am Tag. Ein Computer ohne Verbindung bleibt dreißig Tage aktiviert.
+
+Er sendet: einen Schlüssel, der auf dem Computer gemacht wurde; die Nummern, die die Hersteller der Hauptplatine und den Netzwerkkarten gegeben haben, nicht wie sie sind, sondern als Summen, die sich nicht zurückrechnen lassen; das Modell; die Version von astraOS. Er sendet nicht deinen Namen, deine Dateien, was du tust oder wo du bist.
+
+Damit entscheidet unser Server allein, ob der Computer bedient wird. Die Regeln sind für alle gleich und suchen nach Programmen, die sich als Menschen ausgeben, nach erfundenen Computern und nach Missbrauch: sehr viele Accounts von einem Computer, gesperrte Accounts, die auf demselben Computer wiederkommen, immer wieder ausprobierte Passwörter. Die geltenden Zahlen stehen auf {site}/terms.
+
+## Wenn ein Computer abgelehnt wird
+Ein Computer, der diese Regeln bricht, wird vom Server abgelehnt: eine Hardware-Sperre. Sie gehört zum Computer, also endet sie nicht, wenn astraOS neu installiert wird. Sie dauert eine gewisse Zeit, länger, wenn es wieder passiert, und endet dann von selbst.
+
+Ein abgelehnter Computer kann die astra-Dienste nicht benutzen: astraID, den Market, Musik in der Cloud, PetalDrop und die Downloads der Assistentin. Alles andere läuft weiter: der Computer, deine Dateien, die vorhandenen Apps und die Updates des Systems.
+
+Hardware-Sperren macht nur der Server. Niemand, der für astraOS arbeitet, kann entscheiden, einen Computer abzuschalten, und es gibt keinen Weg dafür. Wenn du glaubst, dass eine Sperre falsch ist, sag es in den Einstellungen unter Allgemein, Aktivierung: Jemand liest es und kann die Sperre aufheben.
+
+## Deine astraID
+Eine astraID ist für eine Person, und du verantwortest, was damit geschieht. Du musst in deinem Land alt genug dafür sein oder die Zustimmung eines Elternteils haben.
+
+Eine astraID kann von den Administratoren gesperrt werden, wenn sie benutzt wird, um anderen zu schaden, Verbotenes zu verbreiten, zu täuschen oder die Dienste zu stören. Du erfährst es und kannst antworten. Was du auf deinen Computern hattest, bleibt deins. Du kannst deine astraID mit allem darin jederzeit auf ihrer Seite löschen.
+
+## Was dich das System nicht tun lässt
+Wie auf einem Telefon hat niemand, der astraOS benutzt, die Rechte des Administrators (root): Das schützt dich vor Programmen, die den Computer übernehmen wollen. Apps aus dem Market, für Linux und für Windows werden ohne sie installiert.
+
+Wer Programme schreibt, kann eine astraID für Entwickler beantragen und sagen, wofür. Ein Mensch entscheidet. Mit ihr lassen sich auf den eigenen Computern die Entwickleroptionen öffnen, dazu das Terminal und die Rechte des Administrators. Von da an kannst du das System auch kaputt machen: Was daraus folgt, liegt bei dir. Diese Optionen schließen sich wieder, wenn die astraID keine mehr für Entwickler ist.
+
+Versuch nicht, die Aktivierung oder eine Sperre zu umgehen, um die Dienste zu benutzen, und hilf auch anderen nicht dabei. Was dir die Lizenz der Software mit deiner eigenen Kopie erlaubt, bleibt davon unberührt.
+
+## Apps
+Apps im Market werden von einem Menschen angesehen, bevor sie erscheinen, aber sie gehören denen, die sie machen und die auch für sie einstehen. Programme für Linux und Windows kommen von anderswo, unter ihren eigenen Bedingungen.
+
+## Deine Daten
+Kontakte, Kalender, Erinnerungen, Notizen, Fotos und Einstellungen, die du in deiner astraID aufbewahrst, werden auf deinem Computer mit einem Schlüssel verschlossen, den nur du hast. Wir können sie nicht lesen und nicht wieder öffnen, wenn du sowohl das Passwort als auch die Wiederherstellungswörter verlierst. Titel in Musik und was du mit PetalDrop an Leute ohne astraID sendest, werden nicht so verschlossen.
+
+Es gibt keine Werbung, und nichts misst, was du tust. Miria arbeitet auf deinem Computer: Was du ihr sagst, wird niemandem gesendet, außer du lässt sie im Web suchen, und dann gehen nur die Suchwörter hinaus.
+
+Was unser Server über dich weiß (deinen Namen, deine Adresse, deine Geräte, wann du zuletzt da warst), dient dazu, die Dienste zu betreiben, zu nichts anderem, und wird nie verkauft. Du kannst es ansehen, berichtigen, mitnehmen und löschen lassen. Mehr steht auf {site}/privacy.
+
+## Updates
+astraOS aktualisiert sich aus seinen Veröffentlichungen auf GitHub. GitHub sieht dabei, wie jede Website, die Internetadresse deines Computers. Jedes Update ist von uns signiert, und dein Computer lehnt ab, was es nicht ist. Du kannst wählen, wann, und du kannst zur vorigen Version zurück. Eine Version, die eine gefährliche Lücke schließt, kann verlangt werden, bevor die Dienste wieder gehen.
+
+## Kein Versprechen
+astraOS wird gegeben, wie es ist. Wir geben acht, aber wir können nicht versprechen, dass es keine Fehler hat oder dass die Dienste immer da sind, und soweit das Gesetz es erlaubt, stehen wir nicht für Schäden oder verlorene Daten ein. Heb eine Kopie von dem auf, was dir wichtig ist. Die Rechte, die dir das Gesetz als Verbraucher gibt, werden davon nicht berührt.
+
+## Wenn sich diese Bedingungen ändern
+Du erfährst es vorher, im System und auf {site}/terms, und wirst noch einmal gefragt, wenn es um etwas Wichtiges geht. Wenn du nicht einverstanden bist, kannst du aufhören, die Dienste zu benutzen, und deine Daten mitnehmen.

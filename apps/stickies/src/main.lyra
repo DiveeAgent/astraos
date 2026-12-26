@@ -1,0 +1,64 @@
+app "Stickies"
+
+// Each note is a window of its own, and lies where it was left.
+save notes = []
+save last = "yellow"
+state open_ = [:]           // which window shows which note
+state at = ""
+state ready = false
+state asked = []
+let INKS = [yellow: #ffe873, orange: #ffcf94, pink: #ffc2de, purple: #ddcdff, blue: #bfe4ff, green: #cdf3b8, gray: #e4e4ea]
+let NAMES = [yellow: "Yellow", orange: "Orange", pink: "Pink", purple: "Purple", blue: "Blue", green: "Green", gray: "Gray"]
+let DARK = #2b2518
+let SIDE = 236
+
+on start {
+    sleep(0.05); notes = notes.filter { not it.text.trim().empty }
+    if notes.empty and asked.empty { create(t("Write a note here.\n\n• New note: Ctrl N\n• Change colour: right-click\n• Move: drag the top edge")) }
+    for n in notes { if not (n.id in open_.keys()) { show(n) } }
+    ready = true; for f in asked { take(f) }
+}
+on reopen { if notes.empty { create() } else { for n in notes { show(n) } } }
+// what we were started with comes after the notes that are there, so that it lies in front
+on open(l) { if ready { for f in l { take(f) } } else { asked = l } }
+on active { let k = open_.keys().find { open_[it] == win.id }; if k != none { at = k } }
+
+func show(n) { let w = open("note", n.id); open_[n.id] = w; if n.above { sleep(0.2); win.above(true, id: w) } }
+func create(s = "") { let n = [id: uuid(), text: s, color: last, size: 15, above: false, clear: false, small: 0]; notes.add(n); at = n.id; show(n) }
+func take(f) { if f == "new" { create() } else if files.exists(f) { try { create(files.read(f)) } catch e { alert("The file could not be opened", e) } } }
+func note(k) { return notes.find { it.id == k } }
+func front() { return note(at) ?? (notes.empty ? none : notes[notes.count - 1]) }
+func first(n) { let l = n.text.lines().find { not it.trim().empty } ?? ""; return l.empty ? t("New Note") : l.trim().slice(0, 60) }
+func paint(n, c) { n.color = c; last = c }
+func keep(n) { let p = files.save(first(n).replace("/", "-") + ".txt", title: "Save as a file"); if p != none { try { files.write(p, n.text) } catch e { alert("The file could not be saved", e) } } }
+func away(n) {
+    if not n.text.trim().empty and not confirm("Delete this note?", first(n), yes: "Delete", red: true) { return }
+    let w = open_[n.id]; notes.remove(n); open_.remove(n.id); if w != none { win.close(w) }
+}
+func fold(n) { if n.small > 0 { let h = n.small; n.small = 0; win.resize(win.width, h) } else { n.small = win.height; win.resize(win.width, 32) } }
+func up(n) { n.above = not n.above; win.above(n.above) }
+
+window note first(note(k) ?? [text: ""]), width: SIDE, height: 210, minWidth: 150, minHeight: 32, frame: false, keep: k, onClose: { let n = note(k); if n == none { win.close() } else if n.text.trim().empty { notes.remove(n); open_.remove(k); win.close() } else { away(n) } } { k in
+    let n = note(k)
+    if n != none { column(gap: 0, align: .fill) {
+        row(gap: 2) {
+            if win.active { sign("x.bold", "Delete") { away(n) }; sign("minus.bold", n.small > 0 ? "Expand" : "Collapse") { fold(n) } }
+            if n.small > 0 { text(first(n), 12).weight(600).color(DARK).lines(1).fillWidth().padding(left: win.active ? 4 : 8) } else { gap() }
+            if win.active { sign("plus.bold", "New Note") { create() }; if n.above { sign("push-pin.fill", "Keep in Front") { up(n) } } }
+        }.height(32).padding(x: 7)
+        if n.small == 0 { editor($n.text, size: n.size).color(DARK).focus().padding(left: 6, right: 4, bottom: 6).id("t" + k) }
+    }.fill().background((INKS[n.color] ?? INKS.yellow).fade(n.clear ? 0.7 : 1)).context { menu_(n) } }
+}
+component sign(s, tip, do) { stack { symbol(s, 11).color(DARK) }.size(22, 22).round(11).opacity(0.62).background(#2b251800).hover().press(0.88).tip(tip).onTap(do) }
+component menu_(n) {
+    for c, x in INKS { command(NAMES[c], symbol: "circle.fill", color: x, on: n.color == c) { paint(n, c) } }
+    line(); command("Keep in Front", symbol: "push-pin", on: n.above) { up(n) }; command("Translucent", symbol: "drop-half", on: n.clear) { n.clear = not n.clear }; command(n.small > 0 ? "Expand" : "Collapse", symbol: "caret-circle-up") { fold(n) }
+    submenu("Text size", symbol: "text-aa") { for z in [12, 13, 15, 18, 22, 28] { command(str(z), on: n.size == z) { n.size = z } } }
+    line(); command("Save as a file…", symbol: "export") { keep(n) }; command("Delete", symbol: "trash", red: true) { away(n) }
+}
+menu "File" {
+    command("New Note", symbol: "note-pencil", keys: "cmd+n") { create() }
+    line(); command("Save as a file…", symbol: "export", keys: "cmd+s", disabled: front() == none) { keep(front()) }
+    command("Delete", symbol: "trash", red: true, disabled: front() == none) { away(front()) }
+}
+menu "Note" { let n = front(); if n != none { menu_(n) } }

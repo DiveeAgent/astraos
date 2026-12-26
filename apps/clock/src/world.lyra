@@ -1,0 +1,52 @@
+save cities = [[id: "Europe/London", city: "London"], [id: "America/New_York", city: "New York"], [id: "Asia/Tokyo", city: "Tokyo"]]
+state zones = []
+save shifts = [:]     // how far each zone is from Greenwich, in minutes
+
+func offsets() {
+    for c in cities + [[id: "", city: ""]] {
+        let r = try process.run(c.id.empty ? ["date", "+%z"] : ["env", "TZ=" + c.id, "date", "+%z"])
+        if r != none and r.ok { let s = r.text.trim(); let m = (s.slice(1, 3).number() ?? 0) * 60 + (s.slice(3, 5).number() ?? 0); shifts[c.id] = s.starts("-") ? -m : m }
+    }
+}
+/// What the clock says there now.
+func there(id) { return date(t0 + ((shifts[id] ?? shifts[""] ?? 0) - (shifts[""] ?? 0)) * 60) }
+func far(id) {
+    let m = (shifts[id] ?? 0) - (shifts[""] ?? 0); if m == 0 { return t("Same time") }
+    let h = abs(m) / 60; let n = h == floor(h) ? str(h) : str(floor(h)) + ":" + (abs(m) % 60).pad(2)
+    let d = there(id).day == date(t0).day ? "" : m > 0 ? " · " + t("Tomorrow") : " · " + t("Yesterday")
+    return (m > 0 ? "+" : "−") + n + " h" + d
+}
+component dial(d, size, seconds = true) {
+    let day = d.hour >= 7 and d.hour < 19; let ink = day ? #1c1c22 : #ffffff
+    let hand = { turn, long, wide, c in let a = turn * 2 * pi - pi / 2; line([[50 - cos(a) * 7, 50 - sin(a) * 7], [50 + cos(a) * long, 50 + sin(a) * long]], wide, c) }
+    canvas(100, 100) {
+        circle(50, 50, 49, day ? gradient(#ffffff, #e9e9f2) : gradient(#34343e, #17171d))
+        for i in 0..60 { if i % 5 == 0 { let a = i / 30 * pi; line([[50 + cos(a) * 42, 50 + sin(a) * 42], [50 + cos(a) * 45.5, 50 + sin(a) * 45.5]], i % 15 == 0 ? 2.4 : 1.3, ink.fade(i % 15 == 0 ? 0.9 : 0.4)) } }
+        hand((d.hour % 12 + d.minute / 60) / 12, 22, 4.4, ink)
+        hand((d.minute + d.second / 60) / 60, 34, 3.2, ink)
+        if seconds { hand(d.second / 60, 38, 1.3, #ff0084) }
+        circle(50, 50, 3, #ff0084)
+    }.size(size)
+}
+component world() {
+    scroll { column(gap: 18, align: .fill) {
+        let d = date(t0)
+        column(gap: 2, align: .center) {
+            dial(d, 170)
+            gap(10)
+            text(d.hour.pad(2) + ":" + d.minute.pad(2), 46).weight(300).digits()
+            small(when(t0, as: "EEEE d MMMM yyyy"))
+        }
+        grid(min: 150, gap: 12) {
+            for c in cities {
+                let d = there(c.id)
+                column(gap: 4, align: .center) {
+                    dial(d, 84, false); gap(2); label(t(c.city)).lines(1)
+                    text(d.hour.pad(2) + ":" + d.minute.pad(2), 22).weight(500).digits()
+                    small(far(c.id))
+                }.padding(12, 14).fillWidth().background(.card).round(12).border().id(c.id).enter(.pop).exit(.pop).context { command("Remove", symbol: "trash", red: true) { cities.remove(c) } }
+            }
+            column(gap: 8, align: .center, spread: .center) { symbol("plus", 26).color(.text2); small("Add a City…") }.minHeight(178).fillWidth().round(12).border().hover().onTap { picking = true }
+        }
+    }.padding(left: 24, right: 24, top: 8, bottom: 24) }
+}

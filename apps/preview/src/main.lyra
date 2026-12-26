@@ -1,0 +1,62 @@
+app "Preview"
+// Each window holds one document: a PDF with its pages, or some pictures.
+state docs = [:]
+state n = 0
+state focus_ = 0
+let PICS = ["png", "jpg", "jpeg", "webp", "gif", "bmp"]
+
+on open(l) { if l.empty { choose() } else { let pics = l.filter { it.ext.lower() in PICS }; for f in l { if f.ext.lower() == "pdf" { pdf(f) } }; if not pics.empty { album(pics) } } }
+on start { sleep(0.05); if docs.empty { choose() } }
+on reopen { choose() }
+on active { focus_ = win.id }
+func choose() { let l = files.pick(kinds: PICS + ["pdf"], many: true, title: "Open"); if l == none or l.empty { if docs.empty { app.quit() }; return }; let pics = l.filter { it.ext.lower() in PICS }; for f in l { if f.ext.lower() == "pdf" { pdf(f) } }; if not pics.empty { album(pics) } }
+func fresh(name, kind_) { n += 1; let k = str(n); docs[k] = [name: name, kind: kind_, at: 0, zoom: 1, pages: [], side: kind_ == "pdf", turn: 0, stamp: 0]; return k }
+func album(l) {
+    // one alone brings its neighbours along, to be leafed through
+    let own = l.count == 1 ? (try files.list(l[0].folder) ?? []).filter({ f in not f.dir and (f.ext ?? "").lower() in PICS }).map({ it.path }) : l
+    let k = fresh(l[0].name, "pic"); let d = docs[k]; d.pages = own.empty ? l : own; d.at = max(0, d.pages.index(l[0])); d.side = l.count > 1; look(d); open("doc", k)
+}
+func look(d) { let p = d.pages[d.at]; d.name = p.name; let a = try pictures.about(p) ?? none; d.w = a?.w ?? 800; d.h = a?.h ?? 600; d.about = a; d.zoom = 0 }
+func pdf(f) {
+    let r = try process.run(["pdfinfo", f]) ?? none; if r == none { alert("The file could not be opened", "PDF support is not installed."); return }
+    if not r.ok { let w = r.error.lower().has("password"); alert("The file could not be opened", w ? "It is protected by a password." : r.error.lines()[0] ?? ""); return }
+    let g = { k in for l in r.text.lines() { if l.starts(k + ":") { return l.after(":").trim() } }; "" }
+    let k = fresh(f.name, "pdf"); let d = docs[k]; d.path = f; d.title = g("Title"); let s = g("Page size").words(); d.w = s[0]?.number() ?? 595; d.h = s[2]?.number() ?? 842; d.count = g("Pages").number() ?? 1; d.pages = (0..d.count).map { "" }; d.dir = "/tmp/astra-preview-" + uuid(); files.make(d.dir); open("doc", k)
+    for i in 0..min(d.count, 3) { page(d, i) }
+}
+/// Draws a page, when it is needed.
+func page(d, i) { if i < 0 or i >= d.count or d.pages[i] != "" { return }; d.pages[i] = "…"; spawn { let o = d.dir + "/" + i; let r = try process.run(["pdftoppm", "-r", "150", "-f", str(i + 1), "-l", str(i + 1), "-singlefile", "-png", d.path, o]) ?? none; d.pages[i] = r != none and r.ok ? o + ".png" : "!" } }
+func turnTo(d, i) { if i < 0 or i >= d.pages.count { return }; d.at = i; if d.kind == "pdf" { for k in -1..=2 { page(d, i + k) } } else { look(d) } }
+func front() { for k, d in docs { if d.win == focus_ { return d } }; return docs.values()[0] }
+func rotate(d) { let p = d.pages[d.at]; if d.kind == "pdf" { d.turn = (d.turn + 1) % 4; return }; if not (p.ext.lower() in ["png", "jpg", "jpeg", "webp", "bmp"]) { return }; try { pictures.edit(p, to: p, turn: 1); d.stamp += 1; look(d) } catch e { alert("Something went wrong", e) } }
+func at(d) { return d.path ?? d.pages[d.at] }
+func save_(d) { let p = at(d); let f = files.save(p.name); if f != none { if d.kind == "pic" and f.ext != p.ext { pictures.edit(p, to: f) } else { files.copy(p, f) } } }
+func wall(d) { board.ask("set", [k: "wallpaper", v: d.pages[d.at]]) }
+func grow(d, k) { d.zoom = max(0.1, min(8, (d.zoom == 0 ? d.fit ?? 1 : d.zoom) * k)) }
+
+window doc "Preview", width: 820, height: 620, minWidth: 400, minHeight: 300, onClose: { for k, d in docs { if d.win == win.id { docs.remove(k); if d.dir != none { try files.delete(d.dir) } } }; win.close(); if docs.empty { app.quit() } } { k in
+    let d = docs[k]; if d == none { gap() } else { d.win = win.id; let side = d.side and d.pages.count > 1; let room = win.width - (side ? 151 : 0); let high = win.height - 54
+        if d.fit == none or d.zoom == 0 { d.fit = d.kind == "pdf" ? (room - 60) / d.w : min(1, min(room / d.w, high / d.h)) }; let z = d.zoom == 0 ? min(room / d.w, high / d.h, d.kind == "pdf" ? 9 : 1) : d.zoom
+        column(gap: 0, align: .fill) {
+            row(gap: 6) { gap(76); if d.pages.count > 1 { iconButton("sidebar-simple", tip: "Pages", on: d.side) { d.side = not d.side } }
+                column(gap: 0) { text(d.kind == "pdf" and (d.title ?? "") != "" ? d.title : d.name, 13.5).weight(600).lines(1); if d.pages.count > 1 { small(t("{} of {}", d.at + 1, d.pages.count)) } }.fillWidth()
+                tools { iconButton("magnifying-glass-minus", tip: "Smaller") { grow(d, 0.8) }; text(((d.zoom == 0 ? z : d.zoom) * 100).round() + "%", 12).digits().center().width(46).onTap { d.zoom = 0 }; iconButton("magnifying-glass-plus", tip: "Larger") { grow(d, 1.25) } }
+                if d.kind == "pic" { iconButton("arrow-clockwise", tip: "Turn") { rotate(d) }; iconButton("info", tip: "About it") { let a = d.about; alert(d.name, a == none ? "" : [a.w + " × " + a.h, a.camera, a.taken].filter({ it != "" }).join("\n"), symbol: "image.fill") } }
+                iconButton("folder-open", tip: "Show in Files") { board.launch("files", [(d.path ?? d.pages[d.at]).folder]) }
+            }.height(52).padding(right: 12)
+            row(gap: 0, align: .fill) {
+                if side { scroll(to: "t" + d.at) { column(gap: 9, align: .center) { for i in 0..min(d.pages.count, 400) { let p = d.pages[i]; let on = i == d.at
+                    if d.kind == "pdf" and p == "" and abs(i - d.at) < 12 { page(d, i) }
+                    column(gap: 3, align: .center) { stack { if p.starts("/") { photo(p + "?" + d.stamp) } else if p == "…" { ring(none, 18) } else { gap() } }.frame(104, d.kind == "pdf" ? 104 * d.h / d.w : 78).round(7).background(.card).clip().border(on ? .accent : .line, on ? 3 : 1); if d.kind == "pdf" { text(str(i + 1), 11).color(on ? .accent : .text2) } }.onTap { turnTo(d, i) }.press(0.95).id("t" + i) } }.padding(12).fillWidth() }.width(150).background(.card); divider().width(1).fillHeight() }
+                if d.kind == "pic" { let w = max(20, d.w * z); let h = max(20, d.h * z); let pic = image(d.pages[d.at] + "?" + d.stamp).frame(w, h)
+                    if w <= room and h <= high { stack { pic }.fill() } else { scroll { scroll(across: true, bar: true) { stack { pic }.minWidth(room) } }.fill() }
+                } else { scroll(to: "p" + d.at) { column(gap: 16, align: .center) { for i in 0..min(d.pages.count, 400) { let p = d.pages[i]; if p == "" and abs(i - d.at) < 4 { page(d, i) }
+                    stack { if p.starts("/") { image(p) } else if p == "!" { nothing("warning", "This page cannot be shown", "") } else if p == "…" { ring(none, 26) } else { gap() } }.frame(d.w * z, d.h * z).background(#ffffff).shadow(14, 4).id("p" + i).onHover { on in if on { d.seen = i; if p == "" { page(d, i) }; page(d, i + 1); page(d, i + 2) } } } }.padding(20).fillWidth() }.fill() }
+            }.fill().context {
+                command("Larger", symbol: "magnifying-glass-plus", keys: "cmd+plus") { grow(d, 1.25) }; command("Smaller", symbol: "magnifying-glass-minus", keys: "cmd+minus") { grow(d, 0.8) }; command("Real Size", keys: "cmd+0") { d.zoom = 1 }; command("Whole Page", keys: "cmd+9") { d.zoom = 0 }; command("Turn", symbol: "arrow-clockwise", keys: "cmd+r") { rotate(d) }; line()
+                command("Save as…", symbol: "export") { save_(d) }; command("Send with PetalDrop…", symbol: "flower-lotus") { board.launch("petal", [at(d)]) }; if d.kind == "pic" { command("Use as Wallpaper", symbol: "monitor") { wall(d) } }; command("Show in Files", symbol: "folder-open") { board.launch("files", [at(d).folder]) }
+            }
+        }.background(d.kind == "pdf" ? .field : .window).key("left") { turnTo(d, d.at - 1) }.key("right") { turnTo(d, d.at + 1) }.key("up") { turnTo(d, d.at - 1) }.key("down") { turnTo(d, d.at + 1) }.key("space") { turnTo(d, d.at + 1) }
+    } }
+menu "File" { command("Open…", symbol: "folder-open", keys: "cmd+o") { choose() }; command("Send with PetalDrop…", symbol: "flower-lotus", disabled: front() == none) { let d = front(); board.launch("petal", [d.path ?? d.pages[d.at]]) }; line(); command("Save as…", symbol: "export", keys: "cmd+shift+s") { let d = front(); if d != none { save_(d) } }; command("Use as Wallpaper", symbol: "monitor", disabled: front()?.kind != "pic") { wall(front()) } }
+menu "View" { command("Larger", symbol: "magnifying-glass-plus", keys: "cmd+plus") { grow(front(), 1.25) }; command("Smaller", symbol: "magnifying-glass-minus", keys: "cmd+minus") { grow(front(), 0.8) }; command("Real Size", keys: "cmd+0") { front().zoom = 1 }; command("Whole Page", keys: "cmd+9") { front().zoom = 0 }; line(); command("Turn", symbol: "arrow-clockwise", keys: "cmd+r") { rotate(front()) } }

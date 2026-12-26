@@ -1,0 +1,2 @@
+//! activate SITE FOLDER NAME: a made-up computer called NAME, to try things out with.
+fn main() { let a: Vec<String> = std::env::args().skip(1).collect(); let p = ["uuid", "board", "mac"].map(|k| (k.to_string(), vec![hardware::sum(k, &format!("{k} of {}", a[2]))])).into(); match hardware::Home(a[1].clone().into()).go(&a[0], &p, "A laptop", "27.0", false) { Ok(s) => println!("{} {} {}", s.state, s.why, s.dev), Err(e) => eprintln!("{e}") } }

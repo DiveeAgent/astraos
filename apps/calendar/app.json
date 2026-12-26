@@ -1,0 +1,5 @@
+{
+  "id": "calendar", "name": "Calendar", "names": { "it": "Calendario", "es": "Calendario", "fr": "Calendrier", "de": "Kalender", "pt": "Calendário" },
+  "version": "27.0", "author": "astraOS", "about": "Plan your days, weeks and months.", "icon": "calendar", "category": "work",
+  "words": ["event", "appointment", "date", "agenda", "evento", "appuntamento", "impegno"], "opens": ["ics"], "allow": ["files"]
+}

@@ -1,0 +1,5 @@
+{
+  "id": "reminders", "name": "Reminders", "names": { "it": "Promemoria", "es": "Recordatorios", "fr": "Rappels", "de": "Erinnerungen", "pt": "Lembretes" },
+  "version": "27.0", "author": "astraOS", "about": "Keep track of your tasks.", "icon": "reminders", "category": "work",
+  "words": ["todo", "task", "list", "cose da fare", "lista", "spesa", "remember"], "allow": []
+}

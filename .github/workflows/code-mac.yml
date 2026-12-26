@@ -1,0 +1,18 @@
+# Astra Code for macOS, as people get it from the site, opened once on a Mac.
+# (Minutes there are dear: only by hand.)
+name: code-mac
+on:
+  workflow_dispatch:
+    inputs: { file: { description: "its name on the site", required: true } }
+permissions: { contents: read }
+jobs:
+  try:
+    runs-on: macos-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -fsSo "$FILE" "https://developer.astraos.it/api/tools/$FILE" && python3 crates/stage/try.py "$FILE" pictures
+        env: { FILE: "${{ inputs.file }}" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pictures-mac, path: pictures, retention-days: 5 }

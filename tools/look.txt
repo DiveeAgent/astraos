@@ -1,0 +1,10 @@
+set shade "dark"
+wait 1
+shot desktop
+open settings
+until settings
+real 1.5
+shot settings
+panel control
+wait 1
+shot control

@@ -1,0 +1,24 @@
+{
+  "id": "chess",
+  "name": "Chess",
+  "names": {
+    "it": "Scacchi",
+    "es": "Ajedrez",
+    "fr": "Échecs",
+    "de": "Schach",
+    "pt": "Xadrez"
+  },
+  "version": "27.0",
+  "author": "astraOS",
+  "about": "Play chess against the computer or a friend.",
+  "icon": "chess",
+  "front": true,
+  "category": "games",
+  "words": [
+    "game",
+    "board",
+    "gioco",
+    "scacchiera"
+  ],
+  "allow": []
+}

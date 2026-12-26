@@ -1,0 +1,11 @@
+Mines = Minenfeld
+Your best time! = Deine Bestzeit!
+The field is clear! = Das Feld ist frei!
+That was a mine = Das war eine Mine
+Try again: nobody saw it. = Versuch es noch mal: Niemand hat es gesehen.
+Best: {} = Bestzeit: {}
+A press digs, the other button or F sets a flag. = Ein Klick gräbt, die rechte Taste oder F setzt eine Fahne.
+Small = Klein
+Large = Groß
+Dig = Graben
+Flag = Fahne

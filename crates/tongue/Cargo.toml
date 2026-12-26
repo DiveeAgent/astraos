@@ -1,0 +1,11 @@
+[package]
+name = "tongue"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The words of the system in the language of the person, and how days and numbers are written"
+
+[dependencies]
+gfx = { path = "../gfx" }
+libc = "0.2"

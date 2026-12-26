@@ -1,0 +1,242 @@
+let favs = ["": "house", Desktop: "desktop", Documents: "file-text", Downloads: "download-simple", Pictures: "image", Music: "music-notes", Movies: "film-strip"]
+
+component side(p) {
+    sidebar(width: 204) {
+        section("Favorites")
+        sideItem("PetalDrop", symbol: "flower-lotus") { board.launch("petal") }.onDrop { f in board.launch("petal", f.lines()) }
+        sideItem("Applications", symbol: "squares-four", selected: p.path == "apps:") { go(p, "apps:") }
+        for n in favorites {
+            let d = files.path("~") + (n.empty ? "" : "/" + n)
+            if files.exists(d) { sideItem(n.empty ? "Home" : t(n), symbol: favs[n] ?? "folder", selected: p.path == d) { go(p, d) }.onDrop { f in paste(at(d), f.lines(), true); read(p) } }
+        }
+        section("Places")
+        sideItem("astraOS", symbol: "hard-drive", selected: p.path == "/") { go(p, "/") }
+        for d in disks {
+            row(gap: 0) {
+                sideItem(d.name, symbol: d.usb ? "usb" : "hard-drives", selected: d.at != none and p.path == d.at) { openDisk(p, d) }
+                if d.at != none and d.usb { iconButton("eject", tip: "Eject") { eject(d) }.size(28) }
+            }.id(d.dev).fillWidth()
+        }
+        sideItem("Trash", symbol: "trash", selected: p.path == trash) { files.make(trash); go(p, trash) }.onDrop { f in for x in f.lines() { files.trash(x) }; read(p) }
+    }
+}
+/// A folder that is not shown, to put something into it.
+func at(d) { return Place(path: d) }
+
+func select(p, f) {
+    if win.cmd { if f.path in p.sel { p.sel.remove(f.path) } else { p.sel.add(f.path) } }
+    else if win.shift and not p.sel.empty {
+        let l = shown(p).map { it.path }; let a = l.index(p.sel[0]) ?? 0; let b = l.index(f.path) ?? 0
+        let first = p.sel[0]; p.sel = l.slice(min(a, b), max(a, b) + 1); p.sel.remove(first); p.sel.insert(0, first)
+    } else { p.sel = [f.path] }
+    p.look = p.look == none ? none : f
+}
+func move(p, by) { let l = shown(p); if l.empty { return }; let i = p.sel.empty ? -1 : (l.findIndex { it.path == p.sel.last } ?? -1); let k = (i + by).clamp(0, l.count - 1); p.sel = [l[k].path]; if p.look != none { p.look = l[k] } }
+
+component menuOf(p, f) {
+    let many = p.sel.count > 1 and f.path in p.sel
+    let pick = { if not (f.path in p.sel) { p.sel = [f.path] } }
+    if p.path == trash {
+        command("Put Back", symbol: "arrow-u-up-left") { pick(); putBack(p) }
+        command("Delete Permanently…", symbol: "trash", red: true) { pick(); erase(p) }
+    } else {
+        command("Open", symbol: "arrow-square-out") { pick(); openAll(p) }
+        if not f.dir {
+            submenu("Open With", symbol: "app-window") {
+                for a in apps.filter({ not it.hidden and (not it.ours or not it.opens.empty) }) { command(a.name) { board.launch(a.id, f.path) } }
+            }
+        } else { command("Open in New Window", symbol: "app-window") { window_(f.path) } }
+        command("Preview", symbol: "eye", keys: "space") { pick(); p.look = f }
+        command("Get Info", symbol: "info") { open("info", f) }
+        line()
+        if not many { command("Rename", symbol: "pencil-simple") { pick(); rename(p) } }
+        command("Duplicate", symbol: "copy-simple") { pick(); duplicate(p) }
+        command("Copy", symbol: "copy", keys: "cmd+c") { pick(); hold(p.sel.copy(), false) }
+        command("Cut", symbol: "scissors", keys: "cmd+x") { pick(); hold(p.sel.copy(), true) }
+        command("Send with PetalDrop…", symbol: "flower-lotus") { pick(); board.launch("petal", p.sel.copy()) }
+        if fileKind(f.ext) == "archive" { command("Unpack", symbol: "package") { pick(); unpack(p) } } else { command("Compress", symbol: "file-zip") { pick(); pack(p) } }
+        if fileKind(f.ext) == "image" { command("Use as Wallpaper", symbol: "image") { board.ask("set", [k: "wallpaper", v: f.path]) } }
+        line()
+        command("Move to Trash", symbol: "trash", keys: "cmd+backspace", red: true) { pick(); toTrash(p) }
+    }
+}
+
+/// An app is called by its name, without the end of its file.
+func nameOf(f) { return not f.dir and f.ext in ["apkg", "desktop"] ? f.name.beforeLast(".") : f.dir ? folderName(f.path) : f.name }
+component icons(p, l) {
+    scroll {
+        grid(min: size + 42, gap: 6) {
+            for f in l {
+                let on = f.path in p.sel
+                column(gap: 4, align: .center) {
+                    stack { image(fileIcon(f)).size(size).round(size * 0.1) }.padding(8)
+                    if p.rename == f.path { field($p.name, center: true, size: 12.5, onEnter: { renamed(p) }).focus().width(size + 40) }
+                    else { text(nameOf(f), 12.5).center().lines(2, fit: f.dir).color(.text).padding(4, 0) }
+                }.padding(2, 4).fillWidth().round(8).background(on ? .press : .clear).id(f.path).opacity(held.cut and f.path in held.paths ? 0.45 : 1).press(0.95)
+                 .drag(on ? p.sel.join("\n") : f.path)
+                 .onTap { select(p, f) }.onDouble { p.sel = [f.path]; openAll(p) }.context { menuOf(p, f) }
+                 .onDrop { d in if f.dir { paste(at(f.path), d.lines(), true); read(p) } }
+            }
+        }.padding(14)
+    }
+}
+component rows(p, l) {
+    column(gap: 0, align: .fill) {
+        row(gap: 0) {
+            for k, n in [name: "Name", time: "Date", size: "Size", ext: "Kind"] {
+                row(gap: 4) { text(n, 12).weight(600).color(sort == k ? .text : .text2); if sort == k { symbol(down ? "caret-down" : "caret-up", 11).color(.text2) } }
+                    .width(k == "name" ? .fill : k == "time" ? 150 : 96).padding(8, 6).round(7).hover().onTap { if sort == k { down = not down } else { sort = k; down = false } }
+            }
+        }.padding(14, 2)
+        divider()
+        scroll {
+            column(gap: 1, align: .fill) {
+                for f in l {
+                    let on = f.path in p.sel; let c = .text2
+                    row(gap: 0) {
+                        row(gap: 9) {
+                            image(fileIcon(f)).size(20).round(4)
+                            if p.rename == f.path { field($p.name, size: 13, onEnter: { renamed(p) }).focus() } else { text(nameOf(f), 13).lines(1).color(.text) }
+                        }.fillWidth().padding(8, 0)
+                        text(when(f.time), 12.5).color(c).lines(1).width(150).padding(8, 0)
+                        text(f.dir ? "—" : f.size.bytes(), 12.5).color(c).lines(1).width(96).padding(8, 0)
+                        text(kindName(f), 12.5).color(c).lines(1).width(96).padding(8, 0)
+                    }.height(29).round(7).background(on ? .press : .clear).hover().id(f.path).drag(on ? p.sel.join("\n") : f.path)
+                     .onTap { select(p, f) }.onDouble { p.sel = [f.path]; openAll(p) }.context { menuOf(p, f) }.onDrop { d in if f.dir { paste(at(f.path), d.lines(), true); read(p) } }
+                }
+            }.padding(14, 6)
+        }
+    }
+}
+func kindName(f) { if f.dir { return t("Folder") }; let k = fileKind(f.ext); return k == none ? (f.ext.empty ? t("Document") : f.ext.upper()) : t([image: "Picture", video: "Video", audio: "Sound", archive: "Archive", code: "Code", pdf: "PDF"][k]) }
+
+component columnView(p, l) {
+    // from home (or the top) down to here, one beside the other
+    let root = p.path.starts(files.path("~")) ? files.path("~") : "/"
+    let way = [root]; for s in p.path.slice(root.count).split("/") { if not s.empty { way.add((way.last == "/" ? "" : way.last) + "/" + s) } }
+    row(gap: 0, align: .fill) {
+        scroll(across: true, end: true) {
+            row(gap: 0, align: .fill) {
+                for i, d in way {
+                    scroll {
+                        column(gap: 1, align: .fill) {
+                            for f in i == way.count - 1 ? l : listOf(d) {
+                                let on = f.path in p.sel or way[i + 1] == f.path
+                                row(gap: 8) { image(fileIcon(f)).size(18).round(3); text(nameOf(f), 13).lines(1).color(.text).fillWidth(); if f.dir { symbol("caret-right", 11).color(.text3) } }
+                                    .padding(8, 5).round(7).background(on ? (f.path in p.sel ? .press : .hover) : .clear).hover().id(f.path)
+                                    .onTap { if f.dir { go(p, f.path) } else { if d != p.path { go(p, d) }; select(p, f) } }.onDouble { if not f.dir { files.open(f.path) } }.context { menuOf(p, f) }
+                            }
+                        }.padding(6)
+                    }.width(212).id(d)
+                    divider().width(1).fillHeight()
+                }
+            }.fillHeight()
+        }.fill()
+        let one = p.sel.count == 1 ? l.find { it.path == p.sel[0] } : none
+        if one != none and not one.dir { column(gap: 10, align: .center) { image(fileIcon(one)).size(150).round(8); heading(one.name, 15).center().lines(3); small(kindName(one) + " · " + one.size.bytes()); small(when(one.time)) }.padding(20).width(230).enter(.right) }
+    }.fill()
+}
+state lists = [:]
+func listOf(d) { let i = files.info(d); let c = lists[d]; if c != none and i != none and c.stamp == i.time { return c.list }; spawn { let l = try files.list(d, hidden: hidden); lists[d] = [stamp: i == none ? 0 : i.time, list: l ?? []] }; return c == none ? [] : c.list }
+
+component appGrid(p) {
+    let l = apps.filter { not it.hidden and (p.find.empty or it.name.like(p.find)) }
+    scroll { grid(min: 104, gap: 8) {
+        for a in l {
+            column(gap: 7, align: .center) { appIcon(a.icon, 62); text(a.name, 12.5).center().lines(2) }.padding(4, 10).fillWidth().round(8).id(a.id).press(0.92)
+                .onTap { p.sel = [a.id] }.onDouble { board.launch(a.id) }.background(a.id in p.sel ? .press : .clear)
+                .context { command("Open", symbol: "arrow-square-out") { board.launch(a.id) }; if not a.system and not a.ours { command("Remove…", symbol: "trash", red: true) { board.launch("market", ["remove:" + a.id]) } }; if not a.system and a.ours { command("Move to Trash", symbol: "trash", red: true) { if confirm(t("Remove “{}”?", a.name), "The app will be moved to the Trash. Your documents are kept.", yes: "Remove", red: true) { act { files.trash(a.path); board.ask("refresh"); read(p) } } } } }
+        }
+    }.padding(16) }
+}
+
+window finder p.path == "apps:" ? t("Applications") : p.home() ? t("Home") : p.path == trash ? t("Trash") : p.path == "/" ? "astraOS" : p.path.name(), width: 940, height: 580, minWidth: 620, minHeight: 360, onClose: { places.remove(p); win.close() } { p in
+    p.id = win.id
+    let l = shown(p)
+    split {
+        side(p)
+        column(gap: 0, align: .fill) {
+            row(gap: 10) {
+                tools { iconButton("caret-left", tip: "Back") { back(p) }.disabled(p.back.empty); iconButton("caret-right", tip: "Forward") { goForth(p) }.disabled(p.ahead.empty) }
+                heading(p.path == "apps:" ? "Applications" : p.home() ? "Home" : p.path == trash ? "Trash" : p.path == "/" ? "astraOS" : folderName(p.path)).lines(1)
+                gap()
+                if p.path == trash { button("Empty", symbol: "trash", style: .soft) { emptyTrash() }.disabled(p.list.empty) }
+                else if p.path != "apps:" {
+                    segment([[id: "icons", name: "symbol:squares-four"], [id: "list", name: "symbol:list-bullets"], [id: "columns", name: "symbol:columns"]], $view).width(118)
+                    tools { iconButton("folder-plus", tip: "New Folder") { newFolder(p) }; iconButton("info", tip: "Get Info") { let f = files.info(p.sel[0] ?? p.path); if f != none { open("info", f) } } }
+                }
+                search($p.find) { look(p) }.width(180).id("find")
+            }.height(52).padding(x: 14)
+            divider()
+            stack {
+                if p.path == "apps:" { appGrid(p) }
+                else if l.empty { nothing(p.path == trash ? "trash" : p.find.empty ? "folder-open" : "magnifying-glass", p.path == trash ? "The trash is empty" : p.find.empty ? "This folder is empty" : "No Results", "") }
+                else if view == "list" { rows(p, l) } else if view == "columns" and p.found == none { columnView(p, l) } else { icons(p, l) }
+            }.fill().onTap { p.sel = []; if p.rename != none { renamed(p) } }.press(1).onDrop { d in if p.path != "apps:" { paste(p, d.lines(), true) } }
+             .context {
+                command("New Folder", symbol: "folder-plus") { newFolder(p) }
+                command("Paste", symbol: "clipboard-text", keys: "cmd+v") { paste(p) }
+                line()
+                command("Get Info", symbol: "info") { let f = files.info(p.path); if f != none { open("info", f) } }
+             }
+            divider()
+            row(gap: 8) {
+                if p.path != "apps:" { trail(p) }
+                gap()
+                small(p.sel.count > 1 ? t("{} chosen", p.sel.count) : t(l.count == 1 ? "{} item" : "{} items", p.path == "apps:" ? apps.count : l.count) + (space.free == none ? "" : " · " + t("{} free", space.free.bytes())))
+                if view == "icons" and p.path != "apps:" { slider($size, from: 40, to: 140).width(90) }
+            }.height(34).padding(x: 14)
+        }.key("cmd+c") { hold(p.sel.copy(), false) }.key("cmd+x") { hold(p.sel.copy(), true) }.key("cmd+v") { paste(p) }.key("cmd+a") { p.sel = l.map { it.path } }
+         .key("cmd+backspace") { toTrash(p) }.key("delete") { toTrash(p) }.key("enter") { openAll(p) }.key("f2") { rename(p) }.key("space") { p.look = p.look == none and p.sel.count == 1 ? l.find { it.path == p.sel[0] } : none }
+         .key("backspace") { up(p) }.key("cmd+up") { up(p) }.key("cmd+down") { openAll(p) }.key("cmd+[") { back(p) }.key("cmd+]") { goForth(p) }.key("cmd+i") { let f = files.info(p.sel[0] ?? p.path); if f != none { open("info", f) } }
+         .key("right") { move(p, 1) }.key("left") { move(p, -1) }.key("down") { move(p, view == "icons" ? floor((win.width - 232) / (size + 48)) : 1) }.key("up") { move(p, view == "icons" ? -floor((win.width - 232) / (size + 48)) : -1) }.key("cmd+w") { win.close() }.key("cmd+f") { win.focus("find") }.key("cmd+shift+n") { newFolder(p) }.key("escape") { p.look = none; p.rename = none }
+    }
+    if p.look != none { quick(p, p.look) }
+}
+component trail(p) {
+    let root = p.path.starts(trash) ? trash : p.path.starts(files.path("~")) ? files.path("~") : "/"; let way = [root]
+    for s in p.path.slice(root.count).split("/") { if not s.empty { way.add((way.last == "/" ? "" : way.last) + "/" + s) } }
+    row(gap: 3) { for i, d in way.slice(-5) { if i > 0 { symbol("caret-right", 10).color(.text3) }; text(d == trash ? "Trash" : d == files.path("~") ? "Home" : d == "/" ? "astraOS" : folderName(d), 12).color(.text2).lines(1).maxWidth(120).padding(5, 2).round(6).hover().onTap { go(p, d) } } }
+}
+component quick(p, f) {
+    sheet(close: { p.look = none }, padding: 0) {
+        column(gap: 0, align: .fill) {
+            row { heading(f.name, 15).lines(1); gap(); button("Open", style: .soft) { p.look = none; files.open(f.path) }; iconButton("x") { p.look = none } }.padding(16, 10)
+            divider()
+            glance(f, 620, 400)
+        }
+    }
+}
+/// What is in a file, without opening it.
+component glance(f, w, h) {
+    let k = fileKind(f.ext)
+    if k == "image" { image(f.path + "?" + f.time).size(w, h) }
+    else if k == "code" or f.ext in ["txt", "md", "log", "csv", "ini", "conf", "srt"] { scroll { text(peek(f), 12.5).mono().padding(16) }.size(w, h) }
+    else { column(gap: 10, align: .center, spread: .center) { image(fileIcon(f)).size(140); heading(kindName(f)); small((f.dir ? "" : f.size.bytes() + " · ") + when(f.time)) }.size(w, h) }
+}
+/// The same for what lies on the desktop.
+window look f.name, width: 680, height: 500, minWidth: 360, minHeight: 260, remember: false { f in
+    column(gap: 0, align: .fill) {
+        row { gap(); heading(f.name, 14).lines(1); gap(); button("Open", style: .soft) { files.open(f.path); win.close() } }.padding(left: 90, right: 10, top: 10, bottom: 10)
+        divider()
+        glance(f, win.width, win.height - 53)
+    }.key("space") { win.close() }.key("escape") { win.close() }.key("enter") { files.open(f.path); win.close() }
+}
+state peeks = [path: "", text: ""]
+func peek(f) { if peeks.path != f.path { peeks = [path: f.path, text: ""]; if f.size < 3000000 { spawn { let s = try files.read(f.path); if peeks.path == f.path { peeks.text = (s ?? "").slice(0, 20000) } } } }; return peeks.text }
+
+state weights = [:]
+window info f.name, width: 330, height: 470, fixed: true, remember: false { f in
+    if f.dir and weights[f.path] == none { weights[f.path] = "…"; spawn { weights[f.path] = files.size(f.path).bytes() } }
+    column(gap: 14, align: .center) {
+        image(fileIcon(f)).size(96).round(7)
+        heading(f.name).center().lines(3)
+        group {
+            setting("Kind") { small(kindName(f)) }
+            setting("Size") { small(f.dir ? weights[f.path] : f.size.bytes()) }
+            setting("Changed") { small(when(f.time, "d MMMM yyyy, HH:mm")) }
+            setting("Where") { small(f.path.folder().replace(files.path("~"), "~")).lines(2) }
+            setting("Allow changes") { toggle(floor(f.mode / 128) % 2 == 1) { on in process.run(["chmod", on ? "u+w" : "u-w", f.path]); let n = files.info(f.path); f.mode = n.mode } }
+        }
+    }.padding(left: 20, right: 20, top: 46, bottom: 16)
+}

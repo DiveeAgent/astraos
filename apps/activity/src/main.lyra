@@ -1,0 +1,70 @@
+app "Activity"
+
+save look = [by: "use", all: false]
+state list = []; state apps = []
+state load = none
+state hist = [cpu: [], mem: [], in: [], out: [], read: [], write: []]
+state chosen = 0; state find = ""; state page = "programs"
+var last = none; var before = none; var when_ = 0
+
+on start { apps = try board.ask("apps") ?? []; step(); sleep(1); step() }
+every 2 { step() }
+func appOf(p) { for w in p.cmd { if w.ends(".apkg") { return apps.find { a in a.path == w } } }; if p.name == "sysboard" { return [name: "The Desktop", icon: "launchpad"] }; return apps.find { a in not a.ours and (a.path.stem.lower() == p.name.lower() or a.name.lower() == p.name.lower()) } }
+func step() {
+    let l = system.procs(); let n = system.load(); let t = now(); let dt = max(0.2, t - when_); let old = [:]; if last != none { for p in last { old[str(p.pid)] = p } }
+    for p in l { let o = old[str(p.pid)]; p.use = o == none ? 0 : max(0, (p.cpu - o.cpu) / dt * 100); p.rate = o == none ? 0 : max(0, (p.io - o.io) / dt); let a = appOf(p); p.title = a?.name ?? p.name; p.icon = a?.icon }
+    if before != none {
+        let c = n.cores.map({ v, i in let b = before.cores[i] ?? [0, 0]; v[1] > b[1] ? (v[0] - b[0]) / (v[1] - b[1]) : 0 })
+        n.each = c; n.cpu = c.empty ? min(1, l.map({ it.use }).sum() / 800) : c.sum() / c.count
+        for k, v in [cpu: n.cpu, mem: n.mem.total > 0 ? 1 - n.mem.free / n.mem.total : 0.5, in: (n["in"] - before["in"]) / dt, out: (n.out - before.out) / dt, read: (n.read - before.read) / dt, write: (n.write - before.write) / dt] { let h = hist[k]; h.add(max(0, v)); if h.count > 60 { h.shift() } }
+    }
+    last = l; before = n; when_ = t; list = l; load = n
+}
+func shown() { let l = list.filter({ p in (look.all or not p.kernel and p.mine) and (find.trim().empty or p.title.like(find) or p.name.like(find)) }); return look.by == "name" ? l.sortBy({ it.title.lower() }) : l.sortBy({ it[look.by] }, true) }
+func stop(p, force) { if not confirm(t(force ? "Force “{}” to quit?" : "Quit “{}”?", p.title), "Unsaved changes will be lost.", yes: force ? "Force Quit" : "Quit", red: force) { return }; try { system.kill(p.pid, force: force); sleep(0.5); step() } catch e { alert("Something went wrong", e) } }
+
+/// A line of the last two minutes.
+component graph(l, top, c, w, h) {
+    canvas(w, h) {
+        for i in 1..4 { line([[0, i * h / 4], [w, i * h / 4]], 1, #80808020) }
+        let k = max(top, 0.0001); let p = l.map({ v, i in [w - (l.count - 1 - i) * w / 59, h - 2 - min(1, v / k) * (h - 6)] })
+        if p.count > 1 { shape([[p[0][0], h]] + p + [[w, h]], c.fade(0.18)); line(p, 2, c) }
+    }
+}
+component card_(name, value, sub, inside) { column(gap: 8, align: .fill) { row { text(name, 13).weight(600); gap(); text(value, 17).weight(600).digits() }; inside(); small(sub).lines(1) }.padding(15).round(10).background(.card).border(.line) }
+window "Activity", width: 860, height: 600, minWidth: 660, minHeight: 420 {
+    let p = list.find { it.pid == chosen }
+    column(gap: 0, align: .fill) {
+        row(gap: 10) { gap(76); segment([programs: "Programs", computer: "Computer"], $page).width(230); gap(); if page == "programs" { search($find).width(190); iconButton("x-circle", tip: "Quit", on: false) { if p != none { stop(p, false) } }.disabled(p == none) } }.height(52).padding(right: 14)
+        if page == "programs" {
+            row(gap: 0) { for k in [[id: "title", name: "Name", w: 0], [id: "use", name: "Processor", w: 96], [id: "mem", name: "Memory", w: 96], [id: "rate", name: "Disk", w: 96], [id: "user", name: "User", w: 92]] {
+                let on = look.by == (k.id == "title" ? "name" : k.id); let v = row(gap: 4) { if k.w > 0 { gap() }; text(k.name, 12).weight(on ? 600 : 500).color(on ? .text : .text2); if on { symbol("caret-down.bold", 10) } }.onTap { look.by = k.id == "title" ? "name" : k.id }.press(1)
+                if k.w == 0 { v.fillWidth() } else { v.width(k.w) } } }.padding(20, 0).height(30)
+            divider()
+            scroll { column(gap: 0, align: .fill) { for p in shown().slice(0, 140) { let on = p.pid == chosen; let c = .text2
+                row(gap: 0) {
+                    row(gap: 9) { if p.icon != none { appIcon(p.icon, 21) } else { symbol(p.kernel ? "gear-six" : "app-window", 18).color(.text3).frame(21, 21) }; text(p.title, 13).weight(p.icon != none ? 600 : 400).lines(1).color(.text) }.fillWidth()
+                    text(p.use.text(1) + " %", 12.5).digits().align(.end).width(96).color(p.use > 80 and not on ? .red : c); text(p.mem.bytes(), 12.5).digits().align(.end).width(96).color(c); text(p.rate < 1 ? "–" : p.rate.bytes() + "/s", 12.5).digits().align(.end).width(96).color(c); text(p.user, 12.5).align(.end).width(92).lines(1).color(c)
+                }.padding(10, 0).height(31).round(7).background(on ? .press : .clear).hover().id(p.pid).onTap { chosen = p.pid }.press(1).context { command("Quit", symbol: "x-circle") { stop(p, false) }; command("Force Quit", symbol: "warning-octagon", red: true) { stop(p, true) }; line(); command(t("Number {}", p.pid), disabled: true) { } }
+            } }.padding(10, 6).still() }.fill()
+            divider()
+            row(gap: 18) { small(t("Processor") + "  " + ((load?.cpu ?? 0) * 100).round() + " %"); small(t("Memory") + "  " + (hist.mem.empty ? "–" : (hist.mem[hist.mem.count - 1] * 100).round() + " %")); small(t("{} programs", list.count)); gap(); row(gap: 9) { small("System processes"); toggle($look.all) } }.height(42).padding(20, 0)
+        } else if load != none { let w = (win.width - 40 - 14) / 2 - 30
+            scroll { column(gap: 14, align: .fill) {
+                row(gap: 14, align: .fill) {
+                    card_("Processor", ((load.cpu ?? 0) * 100).round() + " %", load.hot > 0 ? t("{} cores", load.cores.count) + " · " + load.hot.round() + "°" : t("{} cores", load.cores.count)) { graph(hist.cpu, 1, #0a84ff, w, 92) }.fillWidth()
+                    card_("Memory", load.mem.total > 0 ? (load.mem.total - load.mem.free).bytes() : "–", t("{} in all", load.mem.total.bytes()) + (load.mem.swap > 0 ? " · " + t("{} on the disk", load.mem.swap.bytes()) : "")) { graph(hist.mem, 1, #30d158, w, 92) }.fillWidth()
+                }
+                row(gap: 14, align: .fill) {
+                    card_("Network", "↓ " + (hist["in"].empty ? 0 : hist["in"][hist["in"].count - 1]).bytes() + "/s", "↑ " + (hist.out.empty ? 0 : hist.out[hist.out.count - 1]).bytes() + "/s") { graph(hist["in"], max([1000] + hist["in"]) * 1.1, #bf5af2, w, 92) }.fillWidth()
+                    card_("Disk", (hist.read.empty ? 0 : hist.read[hist.read.count - 1] + hist.write[hist.write.count - 1]).bytes() + "/s", t("Disk activity")) { graph(hist.read.map({ v, i in v + hist.write[i] }), max([1000] + hist.read + hist.write) * 1.1, #ff9f0a, w, 92) }.fillWidth()
+                }
+                if (load.each ?? []).count > 0 { card_("Cores", "", "") { row(gap: 7, align: .fill) { for v in load.each { stack { stack { gap() }.fillWidth().height(54).round(7).background(.field); stack { gap() }.fillWidth().height(max(4, v * 54)).round(7).background(#0a84ff).at(0, 1) }.fillWidth().height(54) } } } }
+                small(t("On for {}", span(load.up))).padding(4, 0)
+            }.padding(20) }.fill()
+        }
+    }
+}
+func span(s) { let d = floor(s / 86400); let h = floor(s % 86400 / 3600); let m = floor(s % 3600 / 60); return (d > 0 ? d + " d " : "") + (h > 0 ? h + " h " : "") + m + " min" }
+menu "Program" { command("Quit", symbol: "x-circle", keys: "cmd+backspace", disabled: chosen == 0) { let p = list.find { it.pid == chosen }; if p != none { stop(p, false) } }; command("Force Quit", symbol: "warning-octagon", keys: "cmd+shift+backspace", disabled: chosen == 0) { let p = list.find { it.pid == chosen }; if p != none { stop(p, true) } } }
+menu "View" { command("Programs", keys: "cmd+1", on: page == "programs") { page = "programs" }; command("Computer", keys: "cmd+2", on: page == "computer") { page = "computer" }; line(); command("System processes", on: look.all) { look.all = not look.all } }

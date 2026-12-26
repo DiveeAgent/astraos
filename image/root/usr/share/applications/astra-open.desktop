@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=astraOS
+NoDisplay=true
+Exec=/System/Core/astra-run --open %U
+MimeType=x-scheme-handler/http;x-scheme-handler/https;x-scheme-handler/mailto;x-scheme-handler/astra-market;inode/directory;

@@ -1,0 +1,110 @@
+app "Calculator"
+
+save kind = "basic"
+save degrees = true
+save tape = []
+state line = ""
+state done = false      // what stands there is a result: a figure begins anew
+state wrong = false
+state memory = 0
+state paper = false
+
+/// Writes a number the way it is read in this country.
+func write_(x) {
+    if x == none or x != x { return "—" }
+    if abs(x) > 1e300 { return "∞" }
+    if abs(x) >= 1e12 or x != 0 and abs(x) < 1e-7 { let p = floor(log10(abs(x))); return (x / pow(10, p)).round(7).text() + " × 10^" + p }
+    return x.round(7).text()
+}
+/// A number as it stands in the line.
+func plain(x) { return str(x.round(7)).replace("-", "−") }
+
+func press(k) {
+    wrong = false
+    if k == "AC" { line = ""; done = false; return }
+    if k == "del" { line = done ? "" : line.slice(0, -1); done = false; return }
+    if k == "=" { return result() }
+    if k == "±" { line = line.starts("−(") and line.ends(")") ? line.slice(2, -1) : line.empty ? "−" : "−(" + line + ")"; done = false; return }
+    let sign = k in ["+", "−", "×", "÷", "^", "%", "!", "²"]
+    if done and not sign { line = "" }
+    done = false
+    if k == "." { let last = lastNumber(); if last.has(".") { return }; line += last.empty ? "0." : "."; return }
+    if k in ["+", "×", "÷", "^"] and (line.empty or line.slice(-1) in ["+", "−", "×", "÷", "^"]) { if line.empty { return }; line = line.slice(0, -1) + k; return }
+    line += k == "²" ? "^2" : k
+}
+func lastNumber() { var i = line.count; while i > 0 and line.slice(i - 1, i) in "0123456789." { i -= 1 }; return line.slice(i) }
+func result() {
+    if line.empty or done { return }
+    let v = reckon(line)
+    if v == none { wrong = true; return }
+    tape.insert(0, [line: line, value: v]); if tape.count > 60 { tape.pop() }
+    line = plain(v); done = true
+}
+/// The line in its nicer form: grouped figures, spaces around the signs.
+func nice(s) {
+    var out = ""; var figure = ""
+    let end = { let f = figure; figure = ""; if f.empty { return "" }; let a = f.before("."); let w = (a.number() ?? 0).text(); return f.has(".") ? w + (1.5).text().slice(1, 2) + f.after(".") : w }
+    for c in s.letters() { if c in "0123456789." { figure += c } else { out += end(); out += c in ["+", "×", "÷"] or c == "−" and not out.empty and not out.ends("(") ? " " + c + " " : c } }
+    return out + end()
+}
+
+let main_ = [["AC", "±", "%", "÷"], ["7", "8", "9", "×"], ["4", "5", "6", "−"], ["1", "2", "3", "+"], ["0", ".", "del", "="]]
+let more = [["(", ")", "mc", "m+"], ["²", "^", "√(", "mr"], ["sin(", "cos(", "tan(", "!"], ["ln(", "log(", "e", "π"], ["asin(", "acos(", "atan(", "deg"]]
+let faces = ["²": "x²", "^": "xʸ", "√(": "√", "sin(": "sin", "cos(": "cos", "tan(": "tan", "ln(": "ln", "log(": "log", "asin(": "sin⁻¹", "acos(": "cos⁻¹", "atan(": "tan⁻¹", "!": "x!"]
+
+component key_(k) {
+    let op = k in ["÷", "×", "−", "+", "="]; let top = k in ["AC", "±", "%"]; let extra = more.some { r in k in r }
+    let name = k == "." ? (1.5).text().slice(1, 2) : k == "AC" and not line.empty ? "C" : k == "deg" ? (degrees ? "Deg" : "Rad") : faces[k] ?? k
+    stack {
+        if k == "del" { symbol("backspace", 24) } else { text(name, extra ? 16 : 25).weight(op or top ? 500 : 400).color(op ? .onAccent : .text) }
+    }.fill().round(12).background(op ? .accent : extra ? .field : top ? .press : .card).hover().press(0.88).onTap {
+        if k == "deg" { degrees = not degrees }
+        else if k == "mc" { memory = 0 } else if k == "mr" { if done { line = "" }; line += plain(memory); done = false } else if k == "m+" { memory += reckon(line) ?? 0 }
+        else { press(k) }
+    }
+}
+component pad() {
+    row(gap: 8, align: .fill) {
+        if kind == "scientific" { column(gap: 8, align: .fill) { for r in more { row(gap: 8, align: .fill) { for k in r { key_(k) } }.fill() } }.fill() }
+        column(gap: 8, align: .fill) { for r in main_ { row(gap: 8, align: .fill) { for k in r { key_(k) } }.fill() } }.fill()
+    }.fill()
+}
+component face() {
+    let v = done ? none : reckon(line)
+    let big = line.empty ? "0" : nice(line)
+    column(gap: 2, align: .end, spread: .end) {
+        text(wrong ? t("Cannot be calculated") : v == none or line.number() != none ? (done and not tape.empty ? nice(tape[0].line) : " ") : "= " + write_(v), 15).color(.text2).lines(1)
+        text(big, big.count > 22 ? 22 : big.count > 14 ? 30 : big.count > 9 ? 40 : 52).weight(300).digits().roll().lines(2).color(wrong ? .red : .text)
+    }.fillWidth().height(116).padding(6, 4).context { command("Copy", symbol: "copy") { clip.set(write_(reckon(line) ?? 0)) }; command("Paste", symbol: "clipboard-text") { let n = (clip.get() ?? "").trim().replace(",", ".").number(); if n != none { press("AC"); line = plain(n) } } }
+}
+
+window "Calculator", width: kind == "scientific" ? 600 : kind == "convert" ? 400 : 312, height: 512, fixed: true {
+    var all = column(gap: 10, align: .fill) {
+        row {
+            gap(); picker([basic: "Basic", scientific: "Scientific", convert: "Convert"], $kind)
+            iconButton("clock-counter-clockwise", tip: "History", on: paper) { paper = not paper }
+        }.height(34)
+        if kind == "convert" { convert() } else {
+            face()
+            stack {
+                pad()
+                if paper {
+                    scroll { column(gap: 4, align: .fill) {
+                        if tape.empty { nothing("receipt", "Nothing yet", "") }
+                        for i, x in tape { column(gap: 0, align: .end) { small(nice(x.line)).lines(1); text(write_(x.value), 20).digits() }.fillWidth().padding(12, 7).round(8).hover().onTap { press("AC"); line = plain(x.value); done = true; paper = false }.id(x.line + i) }
+                        if not tape.empty { button("Clear", style: .plain) { tape.clear() } }
+                    }.padding(8) }.background(.window).round(12).border().enter(.up).exit(.up)
+                }
+            }.fill()
+        }
+    }.padding(left: 14, right: 14, top: 10, bottom: 14)
+    if kind != "convert" {
+        for k in ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "+", "%", "(", ")", "^", "!"] { all = all.key(k) { press(k) } }
+        all = all.key("-") { press("−") }.key("*") { press("×") }.key("/") { press("÷") }.key(",") { press(".") }.key(".") { press(".") }.key("enter") { press("=") }.key("=") { press("=") }
+            .key("backspace") { press("del") }.key("escape") { press("AC") }.key("cmd+c") { clip.set(write_(reckon(line) ?? 0)) }.key("p") { press("π") }
+    }
+    all
+}
+menu "View" {
+    for i, k in ["basic", "scientific", "convert"] { command(["Basic", "Scientific", "Convert"][i], keys: "cmd+" + (i + 1), on: kind == k) { kind = k } }
+}

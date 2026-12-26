@@ -1,0 +1,87 @@
+// astraID: one account for all the devices of a person.
+state id = [:]                 // what the account's service says
+state card = none              // the sheet in front: { kind, … }
+state things = none            // devices and space, from the server
+let KEPT = [
+    [id: "contacts", name: "Contacts"], [id: "calendar", name: "Calendar"], [id: "reminders", name: "Reminders"], [id: "notes", name: "Notes"],
+    [id: "photos", name: "Photos", sub: "Your Pictures folder"], [id: "settings", name: "Settings", sub: "Desktop and system preferences"],
+]
+func link(do_, with = none) { return board.ask("id", [do: do_, with: with]) }
+func idLook() { id = try link("look") ?? [:] }
+func things_() { try { let me = link("call", [path: "/api/id/me"]); let d = link("call", [path: "/api/id/devices"]); things = [me: me, devices: d] } catch e { things = things ?? [error: e] } }
+func ago(x) { let s = now() - x; return s < 90 ? t("just now") : s < 3600 ? t("{} minutes ago", (s / 60).round()) : s < 86400 ? t("{} hours ago", (s / 3600).round()) : when(x, as: "d MMM") }
+func gb(n) { return n >= 1000000000 ? (n / 1000000000).round(1) + " GB" : n >= 1000000 ? (n / 1000000).round() + " MB" : (n / 1000).round() + " KB" }
+func kept(k) { return (id.kinds ?? [:])[k] ?? [:] }
+func about_(k) {
+    let v = kept(k.id)
+    if v.on != true { return t("Only on this computer") }
+    if id.busy == k.id { return t("Updating…") }
+    if (v.error ?? "") != "" { return v.error.t() }
+    if v.last == 0 or v.last == none { return t("Waiting") }
+    return k.id == "settings" ? t("Up to date, {}", ago(v.last)) : t("{} kept, {}", v.count, ago(v.last))
+}
+
+component astraid() { leaf("astraID", none) {
+    if id.me == none { entrance() } else { mine() }
+} }
+let PASSING = ["contacts", "calendar", "photos", "notes", "music", "reminders", "settings", "email", "browser", "code", "filemanager", "weather", "camera", "chess", "clock", "disks", "market", "phone", "myastra", "videos", "preview", "editor", "activity", "calculator", "voice", "maps", "books"]
+component entrance() {
+    column(gap: 0, align: .fill) {
+        drift(PASSING, 76, 3).padding(left: 0, right: 0, top: 6)
+        gap(30)
+        text("Welcome to astraID", 28).weight(700).center(); gap(8)
+        row { gap(); text("One account for your contacts, notes, photos and settings on all your devices. Everything is encrypted before it leaves this computer: only you can read it.", 13.5).color(.text2).center().frame(440); gap() }
+        gap(24)
+        row(gap: 10) { gap(); button("Sign In…", style: .main) { card = [kind: "in", mail: "", word: ""] }.minWidth(150); button("Create an astraID…") { card = [kind: "new", name: sys.full_name ?? "", mail: "", word: "", again: ""] }.minWidth(150); gap() }
+        gap(10)
+        row { gap(); button("Forgot your password?", style: .plain) { card = [kind: "back", mail: "", words: "", word: "", again: ""] }; gap() }
+    }.fillWidth()
+}
+component mine() {
+    column(gap: 6, align: .center) { avatar(faceOf(), 84).tip("Change the picture").onTap { page = "account" }.press(0.94); text(id.me.name, 20).weight(600); small(id.me.mail) }.fillWidth().padding(4)
+    for k in KEPT.filter({ (kept(it.id).ask ?? 0) > 0 }) {
+        group { row(gap: 14) { appIcon(k.id, 44); column(gap: 3) { text(t("{} are missing here", kept(k.id).ask), 14.5).weight(600); text("Nothing has been deleted on your other devices yet.", 12.5).color(.text2) }.fillWidth(); button("Restore", style: .main) { link("again", k.id) }; button("Delete everywhere", style: .red) { if confirm("Delete them on all your devices?", "This cannot be undone.", yes: "Delete", red: true) { link("sure", k.id) } } }.padding(14) }.id("ask" + k.id)
+    }
+    group("Synced across your devices") { for k in KEPT { row(gap: 12) { appIcon(k.id, 34); column(gap: 1) { label(k.name); small(about_(k)).lines(1) }.fillWidth(); if id.busy == k.id { ring(none, 17) }; toggle(kept(k.id).on ?? true) { v in link("turn", [kind: k.id, on: v]); idLook() } }.padding(12, 8).id(k.id) } }
+    group("Space") {
+        if things?.me != none { column(gap: 8, align: .fill) { row { label(t("{} of {}", gb(things.me.used), gb(things.me.quota))); gap(); small("Kept by astraID") }; progress(things.me.used / max(1, things.me.quota)) }.padding(14) } else { row { gap(); if things?.error != none { small(things.error) } else { ring(none, 18) }; gap() }.padding(14) }
+    }
+    group { setting("Shared clipboard", symbol: "clipboard-text.fill", color: hue.blue, sub: "Copied items are available on your other computers and your phone. Only your devices can read them.") { toggle(conf.clip_share) { v in put("clip_share", v) } } }
+    if things?.devices != none { group("Your devices") { for d in things.devices { setting(d.name, sub: d.me ? t("This computer") : d.on ? t("Connected now") : ago(d.seen), symbol: d.kind == "phone" ? "device-mobile" : d.kind == "browser" ? "globe" : "laptop") { if not d.me { button("Sign out") { if confirm(t("Sign “{}” out?", d.name), "Data already on the device is kept but no longer updated.", yes: "Sign out") { try { link("call", [how: "DELETE", path: "/api/id/devices/" + d.id]); things_() } catch e { alert("Something went wrong", e) } } } } }.id(d.id) } } }
+    group {
+        setting("Update Now", symbol: "arrows-clockwise.bold", color: hue.blue) { if id.on == false { small("No connection") }; button("Now") { link("now") } }
+        setting("On the web", symbol: "globe.bold", color: hue.indigo, sub: "Password, two-step verification and stored data") { button("Open…") { board.ask("url", id.me.base.replace("://", "://id.")) } }
+        setting("Sign out", symbol: "sign-out.bold", color: hue.red, sub: "Data on this computer is kept") { button("Sign out…") { if confirm("Sign out of astraID?", "Data on this computer is kept but no longer synced with your other devices.", yes: "Sign out") { link("leave"); things = none; idLook() } } }
+    }
+}
+component cardSheet() {
+    let f = card; let end = { card = none }
+    let go = {
+        if f.busy == true { return }
+        f.wrong = ""
+        if f.kind in ["new", "back"] and f.word != f.again { f.wrong = "The two passwords are not the same."; return }
+        if f.kind in ["new", "back"] and f.word.count < 8 { f.wrong = "At least 8 characters."; return }
+        f.busy = true
+        try {
+            match f.kind {
+                "in" { link("enter", [mail: f.mail.trim(), word: f.word, code: f.code ?? ""]); card = none; idLook(); things_() }
+                "new" { let r = link("new", [name: f.name.trim(), mail: f.mail.trim(), word: f.word]); card = [kind: "words", words: r.words] }
+                "back" { link("back", [mail: f.mail.trim(), words: f.words, word: f.word]); card = [kind: "in", mail: f.mail, word: "", said: "Your password was changed. Sign in with the new one."] }
+                "words" { link("begin"); card = none; idLook(); things_() }
+            }
+        } catch e { f.busy = false; if e in ["code", "mail"] { f.code = ""; f.asked = true; f.post = e == "mail"; if f.post { return }; if f.code != "" { f.wrong = "Incorrect number." } } else { f.wrong = e } }
+    }
+    sheet(close: f.kind == "words" ? none : end, width: 400) {
+        row { gap(); if f.kind == "words" { symbol("key", 36).color(.text2) } else if f.asked == true { symbol("shield-check", 36).color(.text2) } else { symbol("user-circle", 36).color(.text2) }; gap() }
+        text(f.kind == "in" ? (f.asked == true ? "Two-Step Verification" : "Sign in with your astraID") : f.kind == "new" ? "Create an astraID" : f.kind == "words" ? "Save Your Recovery Words" : f.kind == "back" ? "A new password" : "", 16.5).weight(600).center()
+        if (f.said ?? "") != "" { text(f.said, 13).color(.text2).center() }
+        if f.kind == "in" {
+            if f.asked == true { text(f.post == true ? t("A code was sent to {}.", f.mail) : "Enter the 6-digit code from your authenticator app.", 13).color(.text2).center(); field($f.code, hint: "000000", center: true, onEnter: go).focus() }
+            else { field($f.mail, hint: "Mail address").focus(); field($f.word, hint: "Password", secret: true, onEnter: go) }
+        } else if f.kind == "new" { field($f.name, hint: "Name"); field($f.mail, hint: "Mail address").focus(); field($f.word, hint: "Password", secret: true); field($f.again, hint: "Confirm password", secret: true, onEnter: go) }
+        else if f.kind == "back" { text("The recovery words you saved when you created your astraID.", 13).color(.text2).center(); field($f.mail, hint: "Mail address").focus(); field($f.words, hint: "XXXX XXXX XXXX XXXX …"); field($f.word, hint: "New password", secret: true); field($f.again, hint: "Confirm password", secret: true, onEnter: go) }
+        else { text("These words are the only way to recover your account if you forget your password. astra does not keep a copy of them.", 13).color(.text2).center(); text(f.words, 17).code().weight(600).center().padding(14).background(.field).round(8).fillWidth(); row { gap(); button("Copy", symbol: "copy") { clip.set(f.words) }; gap() } }
+        if (f.wrong ?? "") != "" { text(f.wrong, 12.5).color(.red).center() }
+        row(gap: 8) { if f.kind != "words" { button("Cancel", action: end).fillWidth() }; button(f.kind == "words" ? "I Have Saved These Words" : f.kind == "in" ? "Sign In" : f.kind == "new" ? "Create" : "Save", style: .main, action: go, disabled: f.busy == true).fillWidth() }
+    }
+}

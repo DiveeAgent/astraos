@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources><string name="account">astraID</string><string name="touch">Lets the mouse and the keys of your astraOS computer work on this screen, while you show it there.</string>
+<style name="Astra" parent="@android:style/Theme.Material.NoActionBar"><item name="android:windowBackground">#101012</item><item name="android:statusBarColor">@android:color/transparent</item><item name="android:navigationBarColor">@android:color/transparent</item></style>
+<style name="Clear" parent="@android:style/Theme.Translucent.NoTitleBar" /></resources>

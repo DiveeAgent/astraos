@@ -1,0 +1,61 @@
+// The stopwatch
+save run = [since: 0, before: 0, laps: []]
+func passed() { return run.before + (run.since > 0 ? now() - run.since : 0) }
+func clockOf(s, small_ = true) { let m = floor(s / 60); let h = floor(m / 60); return (h > 0 ? str(h) + ":" + (m % 60).pad(2) : m.pad(2)) + ":" + floor(s % 60).pad(2) + (small_ ? "," + floor(s * 100 % 100).pad(2) : "") }
+state fast = 0
+every 0.04 { if run.since > 0 and page == "stopwatch" { fast += 1 } }
+
+component watch() {
+    let s = passed(); let n = fast
+    column(gap: 18, align: .center) {
+        gap(10)
+        stack {
+            canvas(100, 100) { arc(50, 50, 46, 0, 1, 2.6, .field); arc(50, 50, 46, 0, s % 60 / 60, 2.6, .accent) }.size(230)
+            text(clockOf(s), 38).weight(300).digits()
+        }.size(230)
+        row(gap: 12) {
+            if run.since > 0 { button("Lap", style: .soft) { run.laps.insert(0, passed()) }; button("Stop", symbol: "pause.fill", style: .main) { run.before = passed(); run.since = 0 } }
+            else { button("Reset", style: .soft) { run = [since: 0, before: 0, laps: []] }.disabled(s == 0); button("Start", symbol: "play.fill", style: .main) { run.since = now() } }
+        }
+        scroll { column(gap: 0, align: .fill) {
+            for i, l in run.laps { let was = run.laps[i + 1] ?? 0; row { small(t("Lap {}", run.laps.count - i)); gap(); text(clockOf(l - was), 14).digits(); text(clockOf(l), 14).digits().color(.text2).width(100) }.padding(6, 8).id("lap" + (run.laps.count - i)).enter(.down); divider() }
+        } }.width(360).fillHeight()
+    }.fill().key("space") { if run.since > 0 { run.before = passed(); run.since = 0 } else { run.since = now() } }.key("l") { if run.since > 0 { run.laps.insert(0, passed()) } }
+}
+
+// Timers: more than one may run
+save timers = []
+state length = 300
+state what = ""
+func startTimer(s, name) { timers.add([id: uuid(), of: s, end: now() + s, left: 0, name: name]); live() }
+func left(x) { return x.left > 0 ? x.left : max(0, x.end - now()) }
+func live() { let l = timers.filter({ it.left == 0 }).sorted(by: "end"); if l.empty { app.live() } else { let x = l[0]; app.live(kind: "timer", title: x.name.empty ? "Timer" : x.name, sub: clockOf(left(x), false), at: x.of - left(x), of: x.of) { page = "timer"; open("main") } } }
+func tick() {
+    for x in timers.copy() { if x.left == 0 and x.end <= now() {
+        timers.remove(x)
+        let going = [on: true]
+        notify(x.name.empty ? t("Timer finished") : x.name, t("{} have passed", clockOf(x.of, false)), symbol: "timer.fill", buttons: ["Again": { going.on = false; startTimer(x.of, x.name) }, "Stop": { going.on = false }])
+        spawn { for i in 0..8 { if going.on { try board.ask("sound", "alarm"); sleep(2.2) } } }
+    } }
+    if not timers.empty or board_ { live(); board_ = not timers.empty }
+}
+state board_ = false
+component timerPage() {
+    let h = floor(length / 3600); let m = floor(length / 60) % 60; let s = length % 60
+    scroll { column(gap: 16, align: .center) {
+        if not timers.empty { grid(min: 200, gap: 12) { for x in timers {
+            let l = left(x)
+            column(gap: 10, align: .center) {
+                stack { canvas(100, 100) { arc(50, 50, 45, 0, 1, 5, .field); arc(50, 50, 45, 0, l / x.of, 5, .accent) }.size(130); text(clockOf(ceil(l), false), 26).weight(400).digits() }.size(130)
+                label(x.name.empty ? clockOf(x.of, false) : x.name).lines(1)
+                row(gap: 8) { iconButton("x", tip: "Cancel") { timers.remove(x); live() }.background(.field).round(10); iconButton(x.left > 0 ? "play.fill" : "pause.fill") { if x.left > 0 { x.end = now() + x.left; x.left = 0 } else { x.left = left(x) }; live() }.background(.field).round(10) }
+            }.padding(16).fillWidth().background(.card).round(12).border().id(x.id).enter(.pop).exit(.pop)
+        } } }
+        row(gap: 4) {
+            wheel_(h, 24, { v in length += (v - h) * 3600 }); text(":", 46).weight(300); wheel_(m, 60, { v in length += (v - m) * 60 }); text(":", 46).weight(300); wheel_(s, 60, { v in length += v - s })
+        }
+        row(gap: 8) { for x in [60, 180, 300, 600, 900, 1800, 3600] { text(x < 3600 ? str(x / 60) + " min" : "1 h", 13).weight(500).padding(12, 7).round(10).background(length == x ? .press : .clear).color(length == x ? .text : .text2).hover().onTap { length = x } } }
+        field($what, hint: "Label", center: true).width(260)
+        button("Start", symbol: "play.fill", style: .main) { if length > 0 { startTimer(length, what.trim()); what = "" } }.disabled(length == 0)
+    }.padding(left: 24, right: 24, top: 8, bottom: 24) }
+}

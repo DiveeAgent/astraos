@@ -1,0 +1,11 @@
+Mines = Démineur
+Your best time! = Ton meilleur temps !
+The field is clear! = Le champ est libre !
+That was a mine = C'était une mine
+Try again: nobody saw it. = Réessaie : personne n'a rien vu.
+Best: {} = Meilleur : {}
+A press digs, the other button or F sets a flag. = Un clic creuse, le bouton droit ou F pose un drapeau.
+Small = Petit
+Large = Grand
+Dig = Creuser
+Flag = Drapeau

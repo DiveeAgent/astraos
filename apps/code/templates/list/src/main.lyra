@@ -1,0 +1,38 @@
+app "NAME"
+
+save items = [[text: "Tap the circle when it is done", done: false]]
+state new = ""
+
+func add() {
+    if new.trim().empty { return }
+    items.insert(0, [text: new.trim(), done: false])
+    new = ""
+}
+func left() { return items.tally { not it.done } }
+
+menu "File" {
+    command("Remove Finished", symbol: "broom", disabled: not items.some { it.done }) { items = items.filter { not it.done } }
+}
+
+window "NAME", width: 420, height: 540, minWidth: 320 {
+    column(gap: 14, align: .fill) {
+        gap(20)
+        title("NAME")
+        small(t("{} to do", left()))
+        field($new, hint: "What is next?", onEnter: { add() }).focus()
+        if items.empty { nothing("confetti", "All done", "Enjoy the rest of the day.") }
+        else {
+            scroll {
+                column(gap: 4, align: .fill) {
+                    for x in items {
+                        row(gap: 10) {
+                            check($x.done, round: true)
+                            text(x.text).color(x.done ? .text3 : .text).fillWidth()
+                            iconButton("x", tip: "Remove") { items.remove(x) }
+                        }.padding(12, 8).background(.card).round(14).id(x).enter(.pop).exit(.fade)
+                    }
+                }
+            }.fill()
+        }
+    }.padding(20)
+}

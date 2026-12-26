@@ -1,0 +1,26 @@
+let FILTERS = [[id: "", name: "None"], [id: "gray", name: "Shades of grey"], [id: "red", name: "Red–green (protanopia)"], [id: "green", name: "Green–red (deuteranopia)"], [id: "blue", name: "Blue–yellow (tritanopia)"], [id: "invert", name: "Invert colours"], [id: "strong", name: "Increase contrast"]]
+component keysOf(s) { row(gap: 4) { for k in s.words() { text(k.t(), 11.5).weight(600).padding(7, 3).round(7).background(.field).border(.line) } } }
+component access() { leaf("Accessibility", none) {
+    group("Vision") {
+        setting("Magnify the screen", symbol: "magnifying-glass-plus.bold", color: hue.ink, sub: "Zooms the screen around the pointer") { toggle(conf.zoom) { v in put("zoom", v) } }
+        if conf.zoom { setting("Zoom in and out", symbol: "plus-minus.bold", color: hue.grey) { keysOf("Super Alt +"); keysOf("Super Alt −"); small("or Super + scroll") } }
+        setting("Pointer size", symbol: "cursor.fill", color: hue.blue) { symbol("cursor.fill", 13).color(.text2); slider(conf.pointer, from: 1, to: 4) { v in put("pointer", v.round(to: 2)) }.width(210); symbol("cursor.fill", 24).color(.text2) }
+        setting("Shake to locate the pointer", symbol: "cursor-click.fill", color: hue.blue, sub: "The pointer is briefly enlarged") { toggle(conf.shake) { v in put("shake", v) } }
+        setting("Colour filter", symbol: "circles-three.fill", color: hue.rose) { picker(FILTERS, conf.filter) { v in put("filter", v) } }
+        if conf.filter != "" { setting("Strength") { slider(conf.filter_how, from: 0.1, to: 1) { v in put("filter_how", v.round(to: 2)) }.width(210) }
+            row(gap: 6) { for c in [#ff3b30, #ff9500, #ffcc00, #34c759, #00c7be, #007aff, #5856d6, #af52de, #ff2d55, #a2845e] { stack { gap() }.fillWidth().height(22).round(7).background(c) } }.padding(16, 12) }
+        setting("Reduce transparency", symbol: "square-half.fill", color: hue.grey, sub: "Use solid colours instead of blurred backgrounds") { toggle(conf.solid) { v in put("solid", v) } }
+        setting("Reduce motion", symbol: "person-simple-walk", color: hue.green, sub: "Replace movement with simple fades") { toggle(conf.calm) { v in put("calm", v) } }
+        more("Size of text and windows", "text-aa.bold", hue.blue, "display")
+    }
+    group("Reading aloud") {
+        setting("Read selected text", symbol: "speaker-high.fill", color: hue.purple, sub: "Select text and press the shortcut. Press it again to stop.") { keysOf("Alt Esc") }
+        more("Voice", "waveform.bold", hue.purple, "miria")
+    }
+    group("Hearing") { setting("Flash the screen", symbol: "lightning.fill", color: hue.orange, sub: "When a notification comes") { toggle(conf.flash) { v in put("flash", v) } } }
+    group("Keyboard and pointer") {
+        setting("Sticky keys", symbol: "hand-tap.fill", color: hue.green, sub: "Press modifier keys one after another instead of together. Press twice to lock a key") { toggle(conf.sticky) { v in put("sticky", v) } }
+        more("Dictation", "microphone.fill", hue.rose, "keyboard")
+        more("Pointer speed", "mouse.fill", hue.grey, "pointer")
+    }
+} }

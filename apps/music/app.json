@@ -1,0 +1,40 @@
+{
+  "id": "music",
+  "name": "Music",
+  "names": {
+    "it": "Musica",
+    "es": "Música",
+    "fr": "Musique",
+    "de": "Musik",
+    "pt": "Música"
+  },
+  "version": "27.0",
+  "author": "astraOS",
+  "about": "Play your songs, albums and playlists.",
+  "icon": "music",
+  "front": true,
+  "category": "media",
+  "words": [
+    "song",
+    "album",
+    "player",
+    "mp3",
+    "canzoni",
+    "brani",
+    "playlist"
+  ],
+  "opens": [
+    "mp3",
+    "flac",
+    "ogg",
+    "opus",
+    "m4a",
+    "aac",
+    "wav",
+    "wma"
+  ],
+  "allow": [
+    "files",
+    "programs"
+  ]
+}

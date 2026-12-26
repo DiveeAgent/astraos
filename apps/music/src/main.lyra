@@ -1,0 +1,81 @@
+app "Music"
+
+save songs = [:]             // path → what is known about it
+save hearts = []
+save lists = []              // playlists: [id, name, list]
+save volume = 80
+save last = none
+state where = "songs"; state find = ""; state album = none; state reading = true; state naming = none; state big = false
+state queue = []; state at = -1; state mix = false; state again = "no"
+let KINDS = ["mp3", "flac", "ogg", "opus", "m4a", "aac", "wav", "wma"]
+state player = Player(picture: "")
+
+on start { player.over = { step(1) }; gather(); if last != none and songs[last] != none { queue = [last]; at = 0 } }
+on open(l) { let p = l.filter { it.ext.lower() in KINDS }; for f in p { learn(f) }; if not p.empty { queue = p; go(0) } }
+on quit { player.close() }
+func walk(d, o, deep) { for f in try files.list(d) ?? [] { if f.dir { if deep < 6 { walk(f.path, o, deep + 1) } } else if (f.ext ?? "").lower() in KINDS { o.add(f) } } }
+/// Reads the folder; what is new is asked who it is.
+func gather() { let o = []; walk(files.folder("Music"), o, 0); let there = [:]; for f in o { there[f.path] = true }; for p in songs.keys() { if there[p] == none and not files.exists(p) { songs.remove(p) } }; for f in o { let s = songs[f.path]; if s == none or s.time != f.time { learn(f.path, f.time) } }; reading = false }
+func learn(p, stamp = 0) {
+    let r = try process.run(["ffprobe", "-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", p]) ?? none; let j = r != none and r.ok ? (try r.text.json() ?? [:]) : [:]
+    let tags = [:]; for x in [j.format?.tags] + (j.streams ?? []).map({ it.tags }) { for k, v in x ?? [:] { if tags[k.lower()] == none { tags[k.lower()] = v } } }
+    let s = [path: p, time: stamp, title: tags.title ?? p.stem, artist: tags.artist ?? tags.album_artist ?? "", album: tags.album ?? "", no: (tags.track ?? "0").split("/")[0].number() ?? 0, year: (tags.date ?? tags.year ?? "").slice(0, 4), len: (j.format?.duration ?? "0").number() ?? 0, cover: ""]
+    if (j.streams ?? []).any({ it.codec_type == "video" }) { let c = files.path("app:covers/" + (s.album + s.artist + (s.album == "" ? p : "")).base64().replace("/", "_").slice(0, 60) + ".jpg"); files.make(files.path("app:covers")); if not files.exists(c) { try process.run(["ffmpeg", "-v", "quiet", "-y", "-i", p, "-an", "-vf", "scale=600:-1", "-frames:v", "1", c]) }; if files.exists(c) { s.cover = c } }
+    songs[p] = s
+}
+func all_() { let l = songs.values(); return find.trim().empty ? l : l.filter({ s in s.title.like(find) or s.artist.like(find) or s.album.like(find) }) }
+func shown() { return where == "hearts" ? all_().filter({ s in s.path in hearts }) : where == "songs" ? all_().sortBy({ it.title.lower() }) : (lists.find({ it.id == where })?.list ?? []).map({ p in songs[p] }).filter({ it != none }) }
+func albums() { let o = [:]; for s in all_() { let k = s.album == "" ? "?" : s.album; if o[k] == none { o[k] = [name: k, artist: s.artist, cover: s.cover, year: s.year, list: []] }; o[k].list.add(s); if o[k].cover == "" { o[k].cover = s.cover } }; for k, a in o { a.list = a.list.sortBy({ it.no }) }; return o.values().sortBy({ it.name.lower() }) }
+func artists() { let o = [:]; for s in all_() { let k = s.artist == "" ? "?" : s.artist; if o[k] == none { o[k] = [name: k, cover: s.cover, list: []] }; o[k].list.add(s); if o[k].cover == "" { o[k].cover = s.cover } }; return o.values().sortBy({ it.name.lower() }) }
+func here() { return at >= 0 and at < queue.count ? songs[queue[at]] : none }
+func play(l, i = 0) { queue = l.map({ it.path }); if mix { let f = queue[i]; queue = [f] + queue.filter({ it != f }).shuffled(); go(0) } else { go(i) } }
+func go(i) { at = i; let s = here(); if s == none { return }; last = s.path; player.load(s.path); player.set("volume", volume); tell() }
+func step(d) { if queue.empty { return }; if again == "one" and d > 0 { player.seek(0); player.set("pause", false); return }; if d < 0 and player.pos > 4 { player.seek(0); return }; let n = at + d; if n >= queue.count { if again == "all" { go(0) } else { player.pause(); player.seek(0) } } else if n >= 0 { go(n) } }
+func toggle_() { if at >= 0 and player.path == "" { go(at) } else if at < 0 { let l = shown(); if not l.empty { play(l) } } else { player.toggle(); tell() } }
+/// What the desktop shows, and what it may be asked for.
+func tell() { let s = here(); if s != none { app.live(kind: "music", title: s.title, sub: s.artist, image: s.cover, on: not player.paused, at: player.pos, of: player.length, onToggle: { toggle_() }, onNext: { step(1) }, onBack: { step(-1) }) } }
+every 5 { if not player.paused { tell() } }
+func heart(p) { if p in hearts { hearts.remove(p) } else { hearts.add(p) } }
+
+component cover(src, w, r = 10) { stack { if src != "" { photo(src).fill() } else { stack { gap() }.fill().background(.press); symbol("music-notes", w * 0.4).color(.text3) } }.size(w, w).round(r).clip() }
+component song(s, i, l) { let on = here()?.path == s.path
+    row(gap: 12) {
+        stack { cover(s.cover, 38, 8); if on { stack { if player.paused { symbol("pause.fill", 15).color(#ffffff) } else { waves(#ffffff).size(20, 16) } }.size(38, 38).round(7).background(#00000088) } }.size(38, 38)
+        column(gap: 0) { text(s.title, 13.5).weight(on ? 600 : 500).color(on ? .accent : .text).lines(1); small(s.artist == "" ? t("Unknown artist") : s.artist).lines(1) }.fillWidth()
+        if win.width > 780 { text(s.album, 12.5).color(.text2).lines(1).width(190) }
+        iconButton(s.path in hearts ? "heart.fill" : "heart", tip: "Favourite") { heart(s.path) }.opacity(s.path in hearts ? 1 : 0.45); text(clockText(s.len), 12.5).digits().color(.text2).width(44).align(.end)
+    }.padding(10, 6).round(8).hover().id(s.path).onDouble { play(l, i) }.press(0.99).drag(s.path).context { command("Play", symbol: "play") { play(l, i) }; command("Play Next", symbol: "queue") { if queue.empty { play([s]) } else { queue.insert(at + 1, s.path) } }; submenu("Add to a playlist", symbol: "playlist") { for p in lists { command(p.name) { p.list.add(s.path) } }; line(); command("New Playlist", symbol: "plus") { naming = [name: "", list: [s.path]] } }
+        line(); let p = lists.find({ it.id == where }); if p != none { command("Remove from Playlist", symbol: "minus-circle") { p.list.removeAt(i) } }; command("Show in Files", symbol: "folder-open") { board.launch("files", [s.path.folder]) }; command("Move to Trash", symbol: "trash", red: true) { if confirm(t("Move “{}” to the trash?", s.title), "You can put it back from the trash.", yes: "Move to Trash", red: true) { files.trash(s.path); songs.remove(s.path); hearts.remove(s.path) } } } }
+component group_(a, round_) { let on = a.list.any({ it.path == here()?.path }); column(gap: 7, align: round_ ? .center : .start) { cover(a.cover, 150, round_ ? 75 : 14).shadow(12, 5); text(a.name == "?" ? t(round_ ? "Unknown artist" : "Unknown album") : a.name, 13.5).weight(600).lines(1).color(on ? .accent : .text); small(round_ ? t("{} songs", a.list.count) : a.artist).lines(1) }.width(150).id(a.name).onTap { album = a }.press(0.95) }
+
+window "Music", width: 980, height: 660, minWidth: 660, minHeight: 440 { let s = here()
+    column(gap: 0, align: .fill) { split {
+        sidebar(width: 200) {
+            sideItem("Songs", symbol: "music-note", selected: where == "songs") { where = "songs"; album = none }; sideItem("Albums", symbol: "vinyl-record", selected: where == "albums") { where = "albums"; album = none }; sideItem("Artists", symbol: "microphone-stage", selected: where == "artists") { where = "artists"; album = none }; sideItem("Favourites", symbol: "heart", selected: where == "hearts") { where = "hearts"; album = none }
+            section("Playlists"); for p in lists { sideItem(p.name, symbol: "playlist", selected: where == p.id, badge: str(p.list.count)) { where = p.id; album = none }.id(p.id).onDrop { x in for f in x.split("\n") { if songs[f] != none { p.list.add(f) } } }.context { command("Rename…", symbol: "pencil-simple") { naming = [p: p, name: p.name] }; command("Remove", symbol: "trash", red: true) { lists.remove(p); where = "songs" } } }
+            sideItem("New Playlist", symbol: "plus") { naming = [name: "", list: []] }
+        }
+        column(gap: 0, align: .fill) {
+            row(gap: 9) { if album != none { iconButton("caret-left.bold") { album = none } }; title(album != none ? (album.name == "?" ? "Unknown" : album.name) : where == "songs" ? "Songs" : where == "albums" ? "Albums" : where == "artists" ? "Artists" : where == "hearts" ? "Favourites" : lists.find({ it.id == where })?.name ?? "").lines(1); gap(); search($find).width(170); iconButton("folder-open", tip: "Show the folder") { files.make(files.folder("Music")); board.launch("files", [files.folder("Music")]) } }.height(52).padding(left: 22, right: 14)
+            if songs.count == 0 { if reading { column { ring(none, 34) }.center().fill() } else { nothing("app", "No music yet", "Songs in your Music folder appear here automatically.") } }
+            else if album != none { let l = album.list; scroll { column(gap: 4, align: .fill) { row(gap: 20) { cover(album.cover, 168, 16).shadow(18, 8); column(gap: 6) { title(album.name == "?" ? "Unknown" : album.name).lines(2); label(album.artist ?? "").color(.accent); small([album.year ?? "", t("{} songs", l.count), t("{} min", (l.map({ it.len }).sum() / 60).round())].filter({ it != "" }).join(" · ")); row(gap: 8) { button("Play", symbol: "play.fill", style: .main) { mix = false; play(l) }; button("Shuffle", symbol: "shuffle") { mix = true; play(l, floor(random() * l.count)) } }.padding(top: 8) }.fillWidth() }.padding(10, 12); for i, x in l { song(x, i, l) } }.padding(14, 4) }.fill() }
+            else if where in ["albums", "artists"] { scroll { grid(min: 160, gap: 20) { for a in (where == "albums" ? albums() : artists()) { group_(a, where == "artists") } }.padding(24, 8) }.fill() }
+            else { let l = shown(); if l.empty { nothing("music-note", "No Items", "") } else { scroll { column(gap: 1, align: .fill) { for i, x in l.slice(0, 500) { song(x, i, l) } }.padding(14, 4) }.fill() } }
+        } }.fill()
+        if s != none { divider(); row(gap: 14) {
+            row(gap: 11) { cover(s.cover, 48, 10).shadow(8, 3).onTap { big = true }.press(0.92); column(gap: 0) { text(s.title, 13.5).weight(600).lines(1); small(s.artist).lines(1) }.fillWidth() }.width(210)
+            column(gap: 4, align: .fill) {
+                row(gap: 14) { gap(); iconButton("shuffle", tip: "Shuffle", on: mix) { mix = not mix }; iconButton("skip-back.fill", tip: "Back") { step(-1) }; stack { symbol(player.paused ? "play.fill" : "pause.fill", 18).color(.onAccent) }.size(40, 40).round(20).background(.accent).onTap { toggle_() }.press(0.88).key("space") { toggle_() }; iconButton("skip-forward.fill", tip: "Next") { step(1) }; iconButton(again == "one" ? "repeat-once" : "repeat", tip: "Repeat", on: again != "no") { again = again == "no" ? "all" : again == "all" ? "one" : "no" }; gap() }
+                row(gap: 9) { text(clockText(player.pos), 11).digits().color(.text2).width(40).align(.end); slider(player.length > 0 ? player.pos / player.length : 0) { v in player.seek(v * player.length) }.fillWidth(); text(clockText(player.length > 0 ? player.length : s.len), 11).digits().color(.text2).width(40) }
+            }.fillWidth()
+            row(gap: 7) { iconButton(s.path in hearts ? "heart.fill" : "heart") { heart(s.path) }; symbol(volume == 0 ? "speaker-x" : "speaker-high", 16).color(.text2); slider($volume, from: 0, to: 100) { v in volume = v; player.set("volume", v) }.width(88) }
+        }.padding(16, 9).glass("panel").enter(.up) }
+        if player.wrong != "" { row { small(player.wrong).color(.red); gap(); iconButton("x") { player.wrong = "" } }.padding(18, 4) }
+    }
+    if big and s != none { stack { if s.cover != "" { photo(s.cover).fill().opacity(0.35).scale(1.2) }; stack { gap() }.fill().glass(.thick); column(gap: 18, align: .center) { gap(); cover(s.cover, min(win.height - 250, 360), 22).shadow(40, 18).scale(player.paused ? 0.9 : 1); text(s.title, 24).weight(600).lines(1); text(s.artist + (s.album == "" ? "" : "  —  " + s.album), 15).color(.text2).lines(1)
+        row(gap: 9) { text(clockText(player.pos), 11).digits().color(.text2); slider(player.length > 0 ? player.pos / player.length : 0) { v in player.seek(v * player.length) }.width(380); text(clockText(player.length), 11).digits().color(.text2) }
+        row(gap: 26) { iconButton("skip-back.fill") { step(-1) }.scale(1.3); iconButton(player.paused ? "play.fill" : "pause.fill") { toggle_() }.scale(1.8); iconButton("skip-forward.fill") { step(1) }.scale(1.3) }; gap() }.fill(); iconButton("caret-down.bold") { big = false }.at(1, 0).padding(16) }.fill().enter(.up).exit(.down).key("escape") { big = false } }
+    if naming != none { let ok = { let n = naming.name.trim(); if not n.empty { if naming.p != none { naming.p.name = n } else { let p = [id: uuid(), name: n, list: naming.list]; lists.add(p); where = p.id; album = none }; naming = none } }; sheet(close: { naming = none }, width: 320) { heading(naming.p != none ? "Rename…" : "New Playlist"); field($naming.name, hint: "Name", onEnter: ok).focus(); row { gap(); button("Cancel") { naming = none }; button("OK", style: .main, action: ok) } } }
+}
+menu "Playback" { command("Play or Pause", symbol: "play", keys: "cmd+p") { toggle_() }; command("Next", symbol: "skip-forward", keys: "cmd+right") { step(1) }; command("Back", symbol: "skip-back", keys: "cmd+left") { step(-1) }; line(); command("Shuffle", on: mix) { mix = not mix }; command("Repeat All", on: again == "all") { again = again == "all" ? "no" : "all" }; command("Repeat One", on: again == "one") { again = again == "one" ? "no" : "one" } }
+menu "File" { command("New Playlist", symbol: "plus", keys: "cmd+n") { naming = [name: "", list: []] }; command("Rescan Library", symbol: "arrows-clockwise", keys: "cmd+r") { reading = true; gather() } }

@@ -1,0 +1,79 @@
+app "Flashcards"
+
+let PALETTE = ["#0fa3b8", "#5e5ce6", "#ff375f", "#ff9f0a", "#30c559", "#bf5af2", "#0a84ff", "#ac8e68"]
+let DAY = 86400
+save decks = []               // [id, name, color, cards: [id, a, b, days, ease, due (0: new), seen, slips]]
+save cur = ""; save log = [:] // log: "2026-12-26": how many cards
+save fresh_ = 15              // new cards a day
+state study = none            // [deck, queue, open, done, again, turned]
+state find = ""; state form = none; state paste = none
+
+func deck() { return decks.find({ it.id == cur }) }
+func key_(x) { let d = date(x); return str(d.year) + "-" + str(d.month).pad(2, "0") + "-" + str(d.day).pad(2, "0") }
+func evening() { let d = date(now()); return time(d.year, d.month, d.day, 23, 59) }
+func newCard(a, b) { return [id: uuid(), a: a, b: b, days: 0, ease: 2.4, due: 0, seen: 0, slips: 0] }
+func old(d) { return d.cards.filter({ it.due > 0 and it.due <= evening() }) }
+func newOnes(d) { let k = key_(now()); return d.cards.filter({ it.due == 0 }).take(max(0, fresh_ - (d.begun?.day == k ? d.begun.n : 0))) }
+func todo(d) { return old(d).count + newOnes(d).count }
+func add(name, cards) { let d = [id: uuid(), name: name, color: PALETTE[decks.count % PALETTE.count], cards: cards, begun: none]; decks.add(d); cur = d.id; return d }
+func tables() { let l = []; for a in 2..10 { for b in 2..10 { l.add(newCard(a + " × " + b, str(a * b))) } }; add(t("Times tables"), l.shuffled()) }
+
+func begin(d) { let l = old(d).shuffled().addAll(newOnes(d)); if l.empty { l = d.cards.shuffled().take(20) }; if l.empty { return }; study = [deck: d, queue: l, open: false, done: 0, again: 0] }
+/// 0 again, 1 hard, 2 good, 3 easy: when the card comes back.
+func after(c, how) { if how == 0 { return 0 }; if c.days == 0 { return [0, 1, 1, 4][how] }; return max(c.days + 1, round(c.days * (how == 1 ? 1.2 : how == 2 ? c.ease : c.ease * 1.35))) }
+func answer(how) {
+    let s = study; if s == none or s.queue.empty { return }; if not s.open { s.open = true; return }; let c = s.queue.shift(); let k = key_(now())
+    if c.due == 0 { let b = s.deck.begun; s.deck.begun = b?.day == k ? [day: k, n: b.n + 1] : [day: k, n: 1] }; c.seen += 1; let n = after(c, how)
+    if how == 0 { c.slips += 1; c.days = 0; c.ease = max(1.3, c.ease - 0.2); c.due = now(); s.again += 1; s.queue.insert(min(4, s.queue.count), c) }
+    else { c.ease = max(1.3, min(3, c.ease + [0, -0.15, 0, 0.12][how])); c.days = n; c.due = now() + n * DAY; s.done += 1; log[k] = log.get(k, 0) + 1 }
+    s.open = false; if s.queue.empty { board.ask("sound", "done") }
+}
+func inDays(n) { return n < 1 ? t("now") : n == 1 ? t("1 day") : n < 31 ? t("{} days", n) : n < 365 ? t("{} months", round(n / 30)) : t("{} years", round(n / 365, to: 1)) }
+/// Lines as "word = meaning", with a tab, or as a table of a spreadsheet.
+func read_(s) { let l = []; for x in s.lines() { for by in ["\t", " = ", ";", " - ", "="] { if x.has(by) { let a = x.before(by).trim(); let b = x.after(by).trim(); if a != "" and b != "" { l.add(newCard(a, b)) }; break } } }; return l }
+func take_() { let p = files.pick(kinds: ["txt", "csv", "tsv"]); if p != none { try { paste.text = files.read(p.first ?? p) } catch e { alert("It cannot be read", e) } } }
+func give(d) { let to = files.save(d.name.replace("/", "-") + ".txt", title: "Export"); if to != none { try { files.write(to, d.cards.map({ it.a + "\t" + it.b }).join("\n") + "\n") } catch e { alert("It was not saved", e) } } }
+func key(k) { if study == none { return }; if k in [" ", "enter"] { answer(2) } else if study.open and k in ["1", "2", "3", "4"] { answer(k.number() - 1) } else if k == "escape" { study = none } }
+func week() { let x0 = evening(); let l = []; for i in 0..7 { let x = x0 - (6 - i) * DAY; l.add([n: log.get(key_(x), 0), name: dayName(date(x).weekday).slice(0, 1).upper(), today: i == 6]) }; return l }
+
+component big(c, open, color) {
+    column(gap: 18, align: .center) { gap(); text(c.a, c.a.count < 14 ? 46 : c.a.count < 60 ? 30 : 20).weight(600).center(); if open { stack { gap() }.size(64, 3).round(2).background(color).enter(.pop); text(c.b, c.b.count < 14 ? 38 : c.b.count < 60 ? 26 : 18).weight(500).color(color).center().enter(.up) } else { small("Do you know it? Press to look.").center() }; gap() }.padding(34).fill().round(14).background(.card).border(.line, 1).shadow(36, 14)
+}
+component choice(name, how, color, c) { column(gap: 2, align: .center) { text(name, 15).weight(600).color(#ffffff); text(inDays(after(c, how)), 11).color(#ffffffc8) }.padding(8, 9).fillWidth().round(10).background(color).onTap { answer(how) }.press(0.93).tip(str(how + 1)) }
+
+window "Flashcards", width: 920, height: 640, minWidth: 720, minHeight: 480 {
+    if study != none {
+        let s = study; column(gap: 0, align: .fill) {
+            row(gap: 14) { gap(76); text(s.deck.name, 15).weight(600).lines(1); progress(s.done / max(1, s.done + s.queue.count)).fillWidth(); small(t("{} left", s.queue.count)).digits(); button("Stop", style: .plain) { study = none } }.height(50).padding(18, 0)
+            if s.queue.empty { column(gap: 10, align: .center) { gap(); symbol("trophy.fill", 64).color(#ffd60a).enter(.pop); text("Done for now!", 27).weight(600); small(t("{} cards, {} of them more than once", s.done, s.again)); gap(8); button("Good", style: .main) { study = none }.key("enter").minWidth(140); gap() }.fill() }
+            else { let c = s.queue.first
+                row(gap: 0) { gap(); big(c, s.open, s.deck.color).width(min(620, win.width - 120)).onTap { if not s.open { s.open = true } }.press(0.985).id(c.id + s.done + s.again).enter(.right).exit(.left); gap() }.fill().padding(0, 14)
+                row(gap: 10) { gap(); row(gap: 10) { if s.open { choice("Again", 0, #ff453a, c); choice("Hard", 1, #ff9f0a, c); choice("I knew it", 2, #30b45a, c); choice("Easy", 3, #0a84ff, c) } else { button("Show the answer", style: .main) { s.open = true }.fillWidth() } }.width(min(560, win.width - 80)); gap() }.height(56)
+                small("Space shows and goes on, 1 to 4 say how it went.").center().padding(0, 14)
+            }
+        }.focus().onKey("any") { k in key(k) }
+    } else if decks.empty {
+        nothing("app", "Learn by heart", "Cards come back just before you forget them: a few minutes a day are enough.") { column(gap: 8, align: .fill) { button("New deck", style: .main, symbol: "plus") { form = [of: none, name: ""] }; button("Paste a list…", symbol: "clipboard-text") { paste = [text: "", name: "", to: none] }; button("Try the times tables", symbol: "x") { tables() } }.width(260) }
+    } else { let d = deck() ?? decks[0]; split {
+        sidebar(222) { section("Decks"); for x in decks { let n = todo(x); sideItem(x.name, symbol: "cards.fill", selected: x.id == d.id, badge: n > 0 ? str(n) : "") { cur = x.id }.context { command("Rename…", symbol: "pencil-simple") { form = [of: x, name: x.name] }; command("Export…", symbol: "export") { give(x) }; command("Delete", symbol: "trash", red: true) { if confirm(t("Delete “{}”?", x.name), t("{} cards are deleted with it.", x.cards.count), yes: "Delete", red: true) { decks.remove(x) } } } }; sideItem("New deck", symbol: "plus") { form = [of: none, name: ""] }
+            gap(); section("This week"); let w = week(); let top = max(10, w.map({ it.n }).max()); row(gap: 6, align: .end) { for x in w { column(gap: 4, align: .center) { gap(); stack { gap() }.width(13).height(max(3, 34 * x.n / top)).round(4).background(x.n == 0 ? .field : x.today ? .accent : app.accent.fade(0.5)).tip(t("{} cards", x.n)); text(x.name, 10).color(.text3) }.fillWidth() } }.height(66).padding(14, 6); gap(8) }
+        column(gap: 0, align: .fill) {
+            header(d.name) { tools { search($find, hint: "Search").width(170); iconButton("clipboard-text", tip: "Paste a list") { paste = [text: "", name: "", to: d] }; iconButton("plus", tip: "New card") { d.cards.insert(0, newCard("", "")); find = "" } } }
+            let n = todo(d); column(gap: 0, align: .fill) { row(gap: 16) {
+                stack { symbol("cards.fill", 27).color(#ffffff) }.size(54, 54).round(10).background(d.color)
+                column(gap: 1, align: .start) { text(n > 0 ? t("{} cards for today", n) : d.cards.empty ? t("No cards yet") : t("Nothing left for today"), 17).weight(600); small(t("{} cards · {} known well", d.cards.count, d.cards.tally({ it.days >= 21 }))) }; gap()
+                button(n > 0 ? "Learn" : "Practise", style: .main, symbol: "play.fill") { begin(d) }.disabled(d.cards.empty)
+            }.padding(16, 13).round(12).background(.card) }.padding(20, 8)
+            let l = find.trim() == "" ? d.cards : d.cards.filter({ it.a.like(find.trim()) or it.b.like(find.trim()) })
+            scroll { column(gap: 6, align: .fill) { for c in l.take(300) { row(gap: 10) {
+                field($c.a, hint: "Question").fillWidth(); symbol("arrow-right", 14).color(.text3); field($c.b, hint: "Answer").fillWidth(); text(c.due == 0 ? "new" : inDays(max(0, ceil((c.due - now()) / DAY))), 11.5).color(c.due > 0 and c.due <= evening() ? .accent : .text3).width(66); iconButton("trash", tip: "Delete") { d.cards.remove(c) }
+            }.id(c.id) }; if l.count > 300 { small(t("and {} more", l.count - 300)).center() } }.padding(20, 6) }.fill()
+        }
+    } }
+    if form != none { sheet(close: { form = none }, width: 320) { heading(form.of == none ? "New deck" : "Name of the deck"); let ok = { let n = form.name.trim(); if n != "" { if form.of == none { add(n, []) } else { form.of.name = n }; form = none } }; field($form.name, hint: "Spanish, history, signs…", onEnter: ok).focus(); row { gap(); button("Cancel") { form = none }; button("Done", style: .main, action: ok).disabled(form.name.trim() == "") } } }
+    if paste != none { let p = paste; let l = read_(p.text); sheet(close: { paste = none }, width: 460) {
+        heading("Paste a list"); small("One card on each line: the question, then a tab, “=” or “;”, then the answer."); editor($p.text).height(210); if p.to == none { field($p.name, hint: "Name of the deck") }
+        row(gap: 8) { button("Open a file…") { take_() }; gap(); button("Cancel") { paste = none }; button(t("Add {} cards", l.count), style: .main) { if p.to == none { add(p.name.trim() == "" ? t("New deck") : p.name.trim(), l) } else { p.to.cards.addAll(l) }; paste = none }.disabled(l.empty) }
+    } }
+}
+menu "Deck" { command("New deck…", symbol: "plus", keys: "cmd+n") { form = [of: none, name: ""] }; command("Paste a list…", symbol: "clipboard-text", keys: "cmd+shift+v") { paste = [text: "", name: "", to: deck()] }; command("Export…", symbol: "export", disabled: deck() == none) { give(deck()) }; line(); command("Learn", symbol: "play", keys: "cmd+enter", disabled: deck() == none) { begin(deck()) }; submenu("New cards a day") { for n in [5, 10, 15, 25, 50] { command(str(n), on: fresh_ == n) { fresh_ = n } } } }

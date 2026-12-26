@@ -1,0 +1,15 @@
+[package]
+name = "hardware"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "What a computer with astraOS shows of itself when it is activated"
+
+[dependencies]
+link = { path = "../link" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+ed25519-dalek = "2"
+getrandom = "0.3"

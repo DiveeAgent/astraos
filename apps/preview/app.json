@@ -1,0 +1,5 @@
+{
+  "id": "preview", "name": "Preview", "names": { "it": "Anteprima", "es": "Vista previa", "fr": "Aperçu", "de": "Vorschau", "pt": "Pré-visualização" },
+  "version": "27.0", "author": "astraOS", "about": "View images and PDFs.", "icon": "preview", "category": "work",
+  "words": ["pdf", "image", "picture", "immagine", "foto", "documento"], "opens": ["pdf", "png", "jpg", "jpeg", "webp", "gif", "bmp"], "allow": ["files", "programs"]
+}

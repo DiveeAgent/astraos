@@ -1,0 +1,11 @@
+Mines = Campo minato
+Your best time! = Il tuo tempo migliore!
+The field is clear! = Il campo è libero!
+That was a mine = Era una mina
+Try again: nobody saw it. = Riprova: nessuno ha visto.
+Best: {} = Migliore: {}
+A press digs, the other button or F sets a flag. = Un clic scava, il tasto destro o F mette una bandierina.
+Small = Piccolo
+Large = Grande
+Dig = Scava
+Flag = Bandierina

@@ -1,0 +1,74 @@
+app "Phone"
+
+let COLORS = [#b0606c, #b58749, #5c9172, #577fb8, #84689f, #57919b, #a96f5b, #7c7f8d]
+let KEYS = [["1", ""], ["2", "ABC"], ["3", "DEF"], ["4", "GHI"], ["5", "JKL"], ["6", "MNO"], ["7", "PQRS"], ["8", "TUV"], ["9", "WXYZ"], ["*", ""], ["0", "+"], ["#", ""]]
+state near = [:]
+state page = "recent"
+state list = none           // the calls of the phone, the newest first
+state why = ""              // why there are none
+state people = []
+state find = ""
+state num_ = ""             // on the keypad
+state only = false          // only those missed
+state minute = now()
+state asked = 0             // when a call was asked for
+
+on start { bring(); look(); recent() }
+on active { bring(); look(); recent() }
+on reopen { open("main") }
+on news(what) { if what == "phone" or what == "calls" { let had = near.call != none; look(); if had and near.call == none { spawn { sleep(1.5); recent() } } } else { bring() } }
+on open(l) { for f in l { let s = str(f); if s.starts("tel:") { num_ = tidy(s.slice(4).unurl()); page = "keys"; look(); if phone() != none and near.call == none { let who = person(num_); if confirm(t("Call {}?", who == none ? num_ : full(who)), t("With {}.", phone().name), yes: "Call") { call(num_) } } } } }
+every 1 { if near.call != none { minute = now() } else if phone() == none { look(); if phone() != none { recent() } } }
+
+func look() { near = try board.ask("near", [do: "look"]) ?? near }
+func say(do_, with = [:]) { try { board.ask("near", [do: "say", with: [do: do_, with: with]]) } catch e { alert("Something went wrong", str(e).t()) } }
+func bring() { try { people = files.read("~/.local/share/astra/contacts.json").json().filter({ (it.phones ?? []).count > 0 }) } catch e { people = [] } }
+func recent() { if phone() == none { return }; try { list = board.ask("near", [do: "calls"]).list; why = "" } catch e { if list == none { why = str(e) } } }
+func phone() { return (near.phones ?? []).first }
+func full(c) { let n = ((c.first ?? "") + " " + (c.last ?? "")).trim(); return n != "" ? n : (c.company ?? "") != "" ? c.company : c.phones[0].v }
+func tidy(s) { return s.letters().filter({ it in "0123456789+*#" }).join("") }
+/// The end of a number tells who it is, with or without the country.
+func tail(s) { let d = tidy(s).replace("+", ""); return d.count > 8 ? d.slice(d.count - 8) : d }
+func person(n) { let k = tail(n); return k.count < 5 ? none : people.find({ c in c.phones.some({ tail(it.v) == k }) }) }
+func name_(c) { let p = person(c.number ?? ""); return p != none ? full(p) : (c.name ?? "") != "" ? c.name : (c.number ?? "") != "" ? c.number : t("Unknown number") }
+func call(n) { if n == "" { return }; if phone() == none { alert("Phone Not Available", "Open MyAstra on the phone and check its connection."); return }; asked = now(); say("dial", [number: n]) }
+func how(c) { return c.how == "missed" ? "Missed" : c.how == "no" ? "Declined" : c.how == "out" ? "Outgoing" : "Incoming" }
+func day(m) { let d = m / 1000; let days = floor((now() - d) / 86400); return when(d, as: "date") == when(now(), as: "date") ? when(d, as: "time") : days < 6 ? when(d, as: "EEEE").cap() : when(d, as: "d MMM") }
+/// Several in a row with the same person are one line.
+func groups() { let o = []; for c in list ?? [] { if only and c.how != "missed" { continue }; let l = o.last; if l != none and tail(l.number) == tail(c.number) and l.number != "" and (l.how == "missed") == (c.how == "missed") { l.n += 1 } else { o.add([number: c.number, name: c.name, at: c.at, secs: c.secs, how: c.how, n: 1, id: str(c.at) + c.number]) } }; return o }
+
+component face(c, n, w) { if c != none and (c.face ?? "") != "" { photo(c.face).size(w, w).round(w / 2) } else { let l = c == none ? "" : ((c.first ?? "").first ?? "") + ((c.last ?? "").first ?? ""); let k = c == none ? #8e8e98 : COLORS[full(c).count % 8]; stack { if l == "" { symbol("user.fill", w * 0.5).color(#ffffff) } else { text(l, w * 0.38).weight(600).color(#ffffff) } }.size(w, w).round(w / 2).background(gradient(k.fade(0.85), k)) } }
+component round_(symbol_, tip_, on, k, act, w = 62) { column(gap: 6, align: .center) { stack { symbol(symbol_, w * 0.42).color(on ? #1a1a1a : #ffffff) }.size(w, w).round(w / 2).background(on ? #ffffff : k).light().press(0.88).onTap { act() }; text(tip_, 11.5).color(#ffffff.fade(0.8)) } }
+
+window main "Phone", width: 400, height: 640, minWidth: 360, minHeight: 540 { let c = near.call; let p = phone()
+    if c != none { let who = person(c.number ?? ""); let rings = c.state == "ring" and c.out != true
+        column(gap: 10, align: .center) { gap(54); text(rings ? t("Incoming call") : c.state == "ring" ? t("Calling…") : (c.since ?? 0) > 0 ? clockText(max(0, minute - c.since / 1000)) : t("On the phone now"), 14).digits().color(#ffffff.fade(0.75)); text(name_(c), 28).weight(600).color(#ffffff).lines(2).center(); if name_(c) != c.number { text(c.number ?? "", 13.5).color(#ffffff.fade(0.7)) }; gap(18); stack { face(who, name_(c), 132).shadow(34, 12) }.enter(.zoom); gap()
+            if rings { row(gap: 70) { round_("phone-x.fill", "Decline", false, #ff3b30, { say("decline") }); round_("phone.fill", "Answer", false, #30c85a, { say("answer") }) } }
+            else { row(gap: 70) { round_(near.mute == true ? "microphone-slash.fill" : "microphone.fill", near.mute == true ? "Unmute" : "Mute", near.mute == true, #ffffff.fade(0.22), { say("mute", [on: near.mute != true]); look() }); round_("phone-x.fill", "Hang Up", false, #ff3b30, { say("hangup") }) } }
+            text(t("Audio plays on {} or its headset.", p == none ? t("the phone") : p.name), 11.5).color(#ffffff.fade(0.6)).center().padding(24, 8); gap(6) }.fill().background(gradient(#4b3a78, #16121f)).enter(.fade) }
+    else { column(gap: 0, align: .fill) {
+        row { gap(76); gap(); if p != none { row(gap: 6) { stack { }.size(7, 7).round(4).background(#30c85a); small(p.name).lines(1) }.padding(right: 14) } }.height(52)
+        row { segment([recent: "Recents", people: "Contacts", keys: "Keypad"], $page).fillWidth() }.padding(14, 0).padding(bottom: 8)
+        if page == "keys" { keypad() } else if page == "people" { persons() } else { recents() }
+    }.fill() }
+}
+component recents() { let l = groups()
+    if phone() == none and list == none { column { gap(); nothing("device-mobile", near.id == none ? "Connect Your Phone" : "The phone is not available", near.id == none ? "Sign in to the same astraID on this computer and in MyAstra on your phone." : "Open MyAstra on the phone and check its connection.") { button("Open MyAstra", style: .main) { board.launch("phone") } }; gap() }.fill() }
+    else if list == none { column { gap(); if why == "" { ring(none, 26) } else { nothing("phone-x", "The calls cannot be read", why.t()) { button("Try Again") { why = ""; recent() } } }; gap() }.fill() }
+    else { column(gap: 0, align: .fill) { row(gap: 8) { chip("All", not only) { only = false }; chip("Missed", only) { only = true }; gap() }.padding(16, 2)
+        if l.empty { column { gap(); nothing("phone", only ? "No missed calls" : "No calls yet", ""); gap() }.fill() } else { scroll { column(gap: 0, align: .fill) { for g in l { let who = person(g.number); row(gap: 12) { face(who, "", 40); column(gap: 1) { text(name_(g) + (g.n > 1 ? " (" + str(g.n) + ")" : ""), 14).weight(600).lines(1).color(g.how == "missed" ? #ff453a : .text); row(gap: 4) { symbol(g.how == "out" ? "phone-outgoing" : g.how == "missed" ? "phone-x" : "phone-incoming", 12).color(.text2); small(t(how(g)) + (g.secs > 0 ? " · " + clockText(g.secs) : "")).lines(1) } }.fillWidth(); small(day(g.at)); if g.number != "" { iconButton("phone.fill", tip: "Call") { call(g.number) } } }.padding(10, 7).round(8).hover().id(g.id).onDouble { call(g.number) }.context { command("Call", symbol: "phone", disabled: g.number == "") { call(g.number) }; command("Copy Number", symbol: "copy", disabled: g.number == "") { clip.set(g.number) }; command("On the keypad", symbol: "dots-nine", disabled: g.number == "") { num_ = tidy(g.number); page = "keys" } } } }.padding(8, 4) }.fill() }
+    }.fill() }
+}
+component chip(name, on, act = none) { text(name, 12.5).weight(600).color(on ? .text : .text2).padding(12, 5).round(8).background(on ? .press : .clear).press(0.94).onTap { act() } }
+component persons() { let q = find.trim(); let l = people.filter({ c in q.empty or full(c).like(q) or c.phones.some({ tidy(it.v).has(tidy(q)) and tidy(q) != "" }) }).sortBy({ full(it).lower() })
+    column(gap: 0, align: .fill) { column(align: .fill) { search($find) }.padding(14, 2)
+        if l.empty { column { gap(); nothing("address-book", people.empty ? "No contacts yet" : "No Results", people.empty ? "Contacts from your phone sync automatically with your astraID." : ""); gap() }.fill() }
+        else { scroll { column(gap: 0, align: .fill) { for c in l { row(gap: 12) { face(c, "", 36); column(gap: 0) { text(full(c), 14).weight(600).lines(1); small(c.phones[0].v).lines(1) }.fillWidth(); iconButton("phone.fill", tip: "Call") { call(tidy(c.phones[0].v)) } }.padding(10, 6).round(8).hover().id(c.id).onDouble { call(tidy(c.phones[0].v)) }.context { for n in c.phones { command(t("Call {}", n.v), symbol: "phone") { call(tidy(n.v)) } }; command("Copy Number", symbol: "copy") { clip.set(c.phones[0].v) } } } }.padding(8, 6) }.fill() } }.fill()
+}
+component keypad() { let who = person(num_)
+    column(gap: 6, align: .center) { gap(); stack { text(num_ == "" ? " " : num_, num_.count > 14 ? 24 : 32).weight(500).digits().lines(1) }.height(44); small(who == none ? " " : full(who)).lines(1); gap(4)
+        grid(columns: 3, gap: 14) { for k in KEYS { column(gap: 0, align: .center) { gap(); text(k[0], 27).weight(500); if k[1] != "" { text(k[1], 9.5).weight(600).lines(1).color(.text2) }; gap() }.size(74, 74).round(37).background(.field).light().press(0.88).id(k[0]).onTap { num_ += k[0] } } }.width(250)
+        gap(6); row(gap: 14) { gap(74); stack { symbol("phone.fill", 30).color(#ffffff) }.size(74, 74).round(37).background(#30c85a).light().press(0.88).opacity(num_ == "" ? 0.45 : 1).onTap { call(num_) }; stack { if num_ != "" { symbol("backspace.fill", 25).color(.text2) } }.size(74, 74).press(0.88).onTap { num_ = num_.slice(0, max(0, num_.count - 1)) } }; gap()
+    }.fill().focus().onKey("any") { k in if k in "0123456789+*#" { num_ += k } else if k == "backspace" { num_ = num_.slice(0, max(0, num_.count - 1)) } else if k == "enter" { call(num_) } else if k == "escape" { num_ = "" } }.onKey("cmd+v") { spawn { num_ = tidy(try clip.get() ?? "") } }
+}
+menu "View" { command("Recents", keys: "cmd+1") { page = "recent" }; command("Contacts", keys: "cmd+2") { page = "people" }; command("Keypad", keys: "cmd+3") { page = "keys" } }

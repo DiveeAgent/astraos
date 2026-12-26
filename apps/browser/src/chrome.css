@@ -1,0 +1,54 @@
+/* Planet Browser: the look of astraOS on Firefox. */
+@-moz-document url("chrome://browser/content/browser.xhtml") {
+  :root {
+    --p-win: light-dark(#f0f0f2, #1b1b1e); --p-pill: light-dark(#e3e3e6, #2a2a2d); --p-pill-hot: light-dark(#d9d9dd, #353538);
+    --p-on: light-dark(#ffffff, #38383c); --p-ink: light-dark(#141416, #ffffff); --p-low: light-dark(#6a6a70, #a3a3a9); --p-accent: #e80a7e;
+    --toolbox-bgcolor: var(--p-win) !important; --toolbox-bgcolor-inactive: var(--p-win) !important; --toolbox-textcolor: var(--p-ink) !important; --toolbox-textcolor-inactive: var(--p-low) !important;
+    --toolbar-bgcolor: transparent !important; --toolbar-color: var(--p-ink) !important; --tabs-navbar-separator-style: none !important; --chrome-content-separator-color: transparent !important;
+    --toolbar-field-background-color: var(--p-pill) !important; --toolbar-field-color: var(--p-ink) !important; --toolbar-field-border-color: transparent !important;
+    --toolbar-field-focus-background-color: light-dark(#ffffff, #252527) !important; --toolbar-field-focus-color: var(--p-ink) !important; --toolbar-field-focus-border-color: var(--p-accent) !important;
+    --arrowpanel-background: light-dark(#fbfbfc, #242427) !important; --arrowpanel-color: var(--p-ink) !important; --arrowpanel-border-color: light-dark(#0000001a, #ffffff1f) !important; --arrowpanel-border-radius: 12px !important; --arrowpanel-menuitem-border-radius: 6px !important;
+    --color-accent-primary: var(--p-accent) !important; --focus-outline-color: var(--p-accent) !important; --button-background-color-primary: var(--p-accent) !important;
+    --tab-min-height: 30px !important; --tab-border-radius: 8px !important; --toolbarbutton-border-radius: 7px !important; --urlbar-min-height: 30px !important; --toolbarbutton-inner-padding: 8px !important;
+    --tab-selected-bgcolor: var(--p-on) !important; --tab-selected-textcolor: var(--p-ink) !important; --tab-hover-background-color: var(--p-pill-hot) !important; --tab-loading-fill: var(--p-accent) !important;
+    --toolbarbutton-icon-fill: var(--p-ink) !important; font-family: Inter, "Noto Sans", sans-serif !important;
+  }
+  /* the three lights of the window are drawn by the system, at the left */
+  #TabsToolbar { padding: 8px 10px 0 82px !important; background: none !important; }
+  :root[inFullscreen] #TabsToolbar { padding-left: 10px !important; }
+  .titlebar-buttonbox-container, .titlebar-spacer, #firefox-view-button, #sidebar-button { display: none !important; }
+  /* tabs */
+  .tabbrowser-tab { padding-inline: 3px !important; min-height: 32px !important; }
+  .tab-background { margin-block: 1px !important; border-radius: 9px !important; background: var(--p-pill) !important; outline: none !important; box-shadow: none !important; transition: background-color .18s ease; }
+  .tabbrowser-tab:hover .tab-background { background: var(--p-pill-hot) !important; }
+  .tabbrowser-tab[selected] .tab-background, .tabbrowser-tab[multiselected] .tab-background { background: var(--p-on) !important; box-shadow: 0 1px 3px #00000026, inset 0 0 0 1px light-dark(#00000012, #ffffff14) !important; }
+  /* the small mark over the tab one is in */
+  .tabbrowser-tab[selected]::after { content: ""; position: absolute; left: 50%; top: -5px; width: 16px; height: 3px; margin-left: -8px; border-radius: 2px; background: var(--p-ink); }
+  .tab-content { padding-inline: 9px 7px !important; } .tab-label { font-size: 12.5px !important; font-weight: 500 !important; }
+  .tab-icon-image { width: 16px !important; height: 16px !important; border-radius: 4px !important; }
+  .tab-close-button { width: 20px !important; height: 20px !important; padding: 5px !important; border-radius: 5px !important; opacity: .8; }
+  #tabbrowser-arrowscrollbox::part(scrollbutton-up), #tabbrowser-arrowscrollbox::part(scrollbutton-down) { border: 0 !important; }
+  #tabs-newtab-button > .toolbarbutton-icon, #new-tab-button > .toolbarbutton-icon { background: var(--p-pill) !important; border-radius: 9px !important; padding: 7px !important; width: 30px !important; height: 30px !important; }
+  #tabs-newtab-button:hover > .toolbarbutton-icon, #new-tab-button:hover > .toolbarbutton-icon { background: var(--p-pill-hot) !important; }
+  /* the bar below */
+  #nav-bar { padding: 6px 8px 8px !important; border: 0 !important; background: none !important; box-shadow: none !important; }
+  #navigator-toolbox { border: 0 !important; background: var(--p-win) !important; }
+  .urlbar-background, #urlbar-background { border-radius: 8px !important; border-width: 1.5px !important; box-shadow: none !important; outline: none !important; }
+  #urlbar[open] > .urlbar-background, #urlbar[open] > #urlbar-background { border-radius: 12px !important; box-shadow: 0 10px 30px #00000040 !important; }
+  #urlbar-container { max-width: 760px !important; } #urlbar:not([focused]) .urlbar-input { text-align: center !important; } .urlbar-input { font-size: 13px !important; }
+  .urlbarView-row-inner { border-radius: 7px !important; }
+  #urlbar .urlbarView-row[selected] > .urlbarView-row-inner { background: var(--p-accent) !important; color: #fff !important; }
+  #tabbrowser-tabpanels, .browserStack { background: var(--p-win) !important; }
+  .browserStack > browser { border-radius: 10px 10px 0 0 !important; }
+  :root[inFullscreen] .browserStack > browser { border-radius: 0 !important; }
+  menupopup, panel { --panel-border-radius: 12px !important; font-family: Inter, "Noto Sans", sans-serif !important; }
+  /* menus: those of the right button look like the ones of the system (the engine has had two sets of names for this) */
+  menupopup { --p-menu: light-dark(#f7f7f8, #242427); --p-edge: light-dark(#0000001f, #ffffff26);
+    --panel-background: var(--p-menu) !important; --panel-background-color: var(--p-menu) !important; --panel-color: var(--p-ink) !important; --panel-text-color: var(--p-ink) !important; --panel-border-color: var(--p-edge) !important; --panel-separator-color: var(--p-edge) !important;
+    --panel-padding: 6px !important; --menuitem-border-radius: 6px !important; --menuitem-padding: 5px 10px !important; }
+  menupopup menuitem, menupopup menu { font-size: 13px !important; min-height: 28px !important; }
+  menupopup :is(menuitem, menu)[_moz-menuactive]:not([disabled="true"]) { background-color: var(--p-accent) !important; color: #fff !important; fill: #fff !important; }
+  menupopup > menuseparator { margin-inline: 10px !important; }
+}
+@-moz-document url-prefix("about:") { :root { --color-accent-primary: #e80a7e !important; --in-content-primary-button-background: #e80a7e !important; } }
+@-moz-document url("chrome://browser/content/browser.xhtml") { #identity-box.chromeUI #identity-icon-label, #identity-box.chromeUI #identity-icon-box, #identity-box.chromeUI #identity-icon { display: none !important; } #identity-box.chromeUI { background: none !important; } }

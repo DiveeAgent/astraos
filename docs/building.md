@@ -1,0 +1,58 @@
+# Building astraOS
+
+`.github/workflows/build.yml` does all of this on a plain Ubuntu machine; it is the reference when something here is unclear.
+
+## Only the desktop
+
+Rust 1.100 is enough, on Linux and macOS. `tools/look.sh` runs the desktop without a screen, follows a small script (`tools/look.txt` is an example) and takes pictures.
+
+```sh
+tools/look.sh                                # build/look/*.png
+cargo build --release -p apkg -p lyra        # the tool for apps, and what runs them
+target/release/apkg check apps/notes         # reads an app and tells what is wrong
+```
+
+## The whole system
+
+Needs Linux or macOS with Python 3, Rust, `xorriso`, `clang`, `lld`, `llvm`, and for Miria's engines `zig`, `cmake` and `ninja`. About 25 GB of room.
+
+1. **FreeTNU**, the kernel and the ground of the system, in the version that `image/freetnu.txt` names. It lies in `freetnu/` (or anywhere else, with `FREETNU=path`).
+
+   ```sh
+   git clone --recurse-submodules -b "$(cat image/freetnu.txt)" https://github.com/tnuproject/freetnu
+   make -C freetnu third_party/limine/limine kernel userland kmods
+   ```
+
+2. **Packages** by others (drivers, Wine, the engine of the browser…) from [universev2](https://github.com/tnuproject/universev2). `image/packages.txt` names them.
+
+   ```sh
+   python3 tools/universe.py
+   ```
+
+3. **Our programs**, for the system. Rust's standard library for it is fetched into `toolchain/`; nothing is installed.
+
+   ```sh
+   cargo fetch --locked
+   cargo build --release -p apkg
+   sh tools/miria.sh
+   tools/build.sh -p astrad -p lyra -p guest -p link
+   tools/build.sh desktop
+   ```
+
+4. **The image.** The version comes from `Cargo.toml`.
+
+   ```sh
+   python3 image/build.py --iso --bundle      # build/image/astraOS-VERSION.iso and .tnuup
+   ```
+
+   The apps in it are signed with `keys/astraos-apps.key`, or with a key made on the spot when that is missing.
+
+To try it out: `python3 freetnu/tools/vm.py start build/image/astraOS-VERSION.iso --mem 6G`, or any virtual machine with 4 GB of memory.
+
+A changed version takes updates only from you: put your own address into `assets/source.txt` and your own public key into `assets/release/astraos.pub` (`astra-release key` makes one), and give it a name of its own.
+
+## The rest
+
+- MyAstra for Android: `python3 phone/pick.py`, then `gradle :app:assembleRelease` in `phone/`.
+- Astra Code for macOS, Windows and Linux: `cargo build --release -p stage`, then `tools/code.py`.
+- The look of Qt programs (`tools/qt`): `.github/workflows/qt.yml`.

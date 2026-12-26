@@ -1,0 +1,24 @@
+state layouts = []; state trial = ""; state swapOf = ""; state swapTo = ""
+func addSwap() { let k = swapOf.trim(); if k == "" or swapTo == "" { return none }; put("swaps", conf.swaps.filter({ it[0] != k }) + [[k, swapTo]]); swapOf = ""; swapTo = "" }
+let SHORT = [["Search", "Super"], ["Apps", "Super Shift A"], ["Show all windows", "Super ↑"], ["Windows of this app", "Super Alt ↑"], ["Change app", "Alt Tab"], ["Next window of this app", "Super `"], ["Lock", "Super L"], ["Close Window", "Super W"], ["Quit the app", "Super Q"], ["Minimize", "Super M"], ["Full screen", "F11"], ["Tile window", "Super Shift ←"], ["Next desktop", "Super Alt →"], ["Screenshot", "Super Shift 3"], ["Screenshot of a part", "Super Shift 4"], ["Screenshot with tools", "Super Shift 5"], ["Record the screen", "Super Shift R"], ["Pick a colour", "Super Shift C"], ["Quick note", "Super Shift N"], ["Call Miria", "Super Shift Space"], ["Dictation", "Super Shift D"], ["Emoji and signs", "Super ."], ["What was copied", "Super Shift V"], ["Zoom in", "Super Alt +"], ["Zoom out", "Super Alt −"], ["Read selected text", "Alt Esc"]]
+component keyboard() { if layouts.empty { spawn { layouts = board.ask("keys") } }; leaf("Keyboard", none) {
+    group { setting("Layout", symbol: "keyboard.fill", color: hue.grey) { picker(layouts, conf.keys) { v in put("keys", v) } }; row { editor($trial, hint: "Try it here").height(58).fillWidth() }.padding(12) }
+    group("While you write") {
+        setting("Double space inserts a full stop", symbol: "dot-outline.fill", color: hue.grey) { toggle(conf.dots) { v in put("dots", v) } }
+        setting("Capital letters at the beginning of a sentence", symbol: "text-aa.bold", color: hue.blue) { toggle(conf.caps) { v in put("caps", v) } }
+    }
+    group("Text replacements") {
+        for i, s in conf.swaps { row(gap: 10) { text(s[0], 13.5).weight(600).lines(1).width(110); symbol("arrow-right", 14).color(.text3); text(s[1], 13.5).lines(1).fillWidth(); iconButton("minus-circle", tip: "Remove") { put("swaps", conf.swaps.filter { it[0] != s[0] }) } }.padding(16, 7).id(s[0]) }
+        row(gap: 10) { field($swapOf, hint: "omw").width(110); symbol("arrow-right", 14).color(.text3); field($swapTo, hint: "On my way!", onEnter: addSwap).fillWidth(); button("Add", .main, disabled: swapOf.trim().empty or swapTo.empty, action: addSwap) }.padding(16, 10)
+    }
+    small("Text is replaced as you type, in emails, notes and messages.").padding(16, 0)
+    group("Dictation") { setting("Dictation", symbol: "microphone.fill", color: hue.rose, sub: "Dictate text in any app. Speech is processed on this computer.") { toggle(conf.dictation) { v in put("dictation", v) } } }
+    group("Shortcuts") { for s in SHORT { setting(s[0]) { row(gap: 4) { for k in s[1].words() { text(k.t(), 11.5).weight(600).padding(7, 3).round(7).background(.field).border(.line) } } } } }
+} }
+component pointer() { leaf("Mouse & Touchpad", none) {
+    group { setting("Speed", symbol: "cursor.fill", color: hue.blue) { symbol("person-simple-walk", 17).color(.text2); slider(conf.mouse_speed) { v in put("mouse_speed", v.round(to: 2)) }.width(220); symbol("person-simple-run", 17).color(.text2) }
+        setting("Natural scrolling", symbol: "hand-swipe-right.fill", color: hue.green, sub: "Content moves in the direction of your fingers") { toggle(conf.natural) { v in put("natural", v) } }
+        setting("Tap to click", symbol: "hand-tap.fill", color: hue.orange) { toggle(conf.tap_click) { v in put("tap_click", v) } }
+        setting("Right-click in the corner", symbol: "mouse-right-click.fill", color: hue.purple, sub: "Click the lower-right corner of the touchpad to right-click") { toggle(conf.right_corner) { v in put("right_corner", v) } } }
+    group("Gestures on the touchpad") { for g in [["hand-pointing.fill", "Two fingers", "Scroll; tap to right-click"], ["arrows-horizontal.bold", "Three fingers sideways", "Next desktop"], ["arrow-up.bold", "Three fingers up", "Show all windows"], ["arrow-down.bold", "Three fingers down", "Back to the desktop"]] { setting(g[1], symbol: g[0]) { small(g[2]) } } }
+} }
