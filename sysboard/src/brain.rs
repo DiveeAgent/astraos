@@ -46,7 +46,10 @@ impl Board {
     pub fn brain_stop(&mut self) { let mut g = self.miria.heard.lock().unwrap(); g.run += 1; g.stop = true; if g.pid != 0 { unsafe { libc::kill(g.pid as i32, libc::SIGTERM); } g.pid = 0; } }
     /// Read aloud with the voice of `l`, if there is one.
     pub fn brain_speak(&mut self, s: &str, l: &str) { if !self.conf.miria_voice || self.host.demo || crate::models::voice(l).is_none() { return; } let (s, l) = (s.to_string(), l.to_string()); let sh = self.miria.heard.clone(); let run = sh.lock().unwrap().run; self.miria.st = St::Speaks; let tx = self.host.tx.clone(); self.host.job(move || { crate::voice::say(&s, &l, &sh, run); let _ = tx.send((0, 7, Ok(Value::Null))); crate::wake(); }); }
-    pub fn miria_tick(&mut self, _dt: f32) { self.miria_voices(); if self.miria.st == St::Thinks { let n = { let g = self.miria.heard.lock().unwrap(); g.said.len() + g.looks.len() * 1000 }; if n != self.miria.wrote { self.miria.wrote = n; self.stale = true; } } if self.miria.st == St::Hears { self.miria.loud = if self.host.demo { 0.25 + 0.25 * (self.now as f32 * 3.0).sin().abs() } else { self.miria.heard.lock().unwrap().loud }; } }
+    pub fn miria_tick(&mut self, _dt: f32) {
+        self.miria_voices(); // (she has stopped listening by herself: now she writes it down)
+        if self.miria.st == St::Hears && !self.dict.on && self.miria.heard.lock().unwrap().stop { self.miria.st = St::Thinks; self.stale = true; }
+        if self.miria.st == St::Thinks { let n = { let g = self.miria.heard.lock().unwrap(); g.said.len() + g.looks.len() * 1000 }; if n != self.miria.wrote { self.miria.wrote = n; self.stale = true; } } if self.miria.st == St::Hears { self.miria.loud = if self.host.demo { 0.25 + 0.25 * (self.now as f32 * 3.0).sin().abs() } else { self.miria.heard.lock().unwrap().loud }; } }
 }
 /// The model runs as a server for this computer only, behind a word nobody
 /// else knows; it is started when it is first needed and rests by itself.
@@ -109,7 +112,7 @@ fn strip(s: &str) -> String { let mut o = String::new(); let mut t = false; for 
 fn hear(sh: &std::sync::Mutex<Shared>, run: u32, lang: &str, any: bool) -> Result<Value, String> {
     use std::io::Read; let mut c = std::process::Command::new("pw-record").args(["--rate", "16000", "--channels", "1", "--format", "s16", "-"]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn().map_err(|_| t("I can't use the microphone."))?; let mut o = c.stdout.take().unwrap(); let mut pcm: Vec<i16> = vec![]; let mut b = [0u8; 1600]; let (mut quiet, mut spoke, mut floor) = (0.0f32, false, 0.02f32); let t0 = std::time::Instant::now();
     while o.read_exact(&mut b).is_ok() { let s: Vec<i16> = b.chunks(2).map(|p| i16::from_le_bytes([p[0], p[1]])).collect(); let rms = (s.iter().map(|v| (*v as f32 / 32768.0).powi(2)).sum::<f32>() / s.len() as f32).sqrt(); pcm.extend(&s); floor = (floor * 0.98 + rms * 0.02).min(rms * 1.5 + 0.004); let loud = rms > (floor * 2.4).max(0.010); if loud { spoke = true; quiet = 0.0; } else { quiet += 0.05; } { let mut g = sh.lock().unwrap(); g.loud = (rms * 7.0).min(1.0); if g.run != run { break; } if g.stop { break; } } crate::wake(); let n = t0.elapsed().as_secs_f32(); if spoke && quiet > 1.1 || !spoke && n > 7.0 || n > 28.0 { break; } }
-    let _ = c.kill(); let _ = c.wait(); if sh.lock().unwrap().run != run { return Err(String::new()); } if !spoke { return Ok(json!({ "heard": "" })); } let (s, l) = crate::voice::words(&pcm, lang, any)?; Ok(json!({ "heard": s, "lang": l }))
+    let _ = c.kill(); let _ = c.wait(); { let mut g = sh.lock().unwrap(); if g.run != run { return Err(String::new()); } g.stop = true; } crate::wake(); if !spoke { return Ok(json!({ "heard": "" })); } let (s, l) = crate::voice::words(&pcm, lang, any)?; Ok(json!({ "heard": s, "lang": l }))
 }
 #[cfg(test)]
 mod tests { use super::*;
