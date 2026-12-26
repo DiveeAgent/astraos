@@ -121,7 +121,7 @@ fn over(part: &str, say: Say) -> Res<Value> {
     unsafe { libc::sync(); } fs::create_dir_all(&old).map_err(e("The disk could not be written"))?; for n in names(&fresh) { let a = format!("{at}/{n}"); if Path::new(&a).symlink_metadata().is_ok() { fs::rename(&a, format!("{old}/{n}")).map_err(e("The disk could not be written"))?; } fs::rename(format!("{fresh}/{n}"), &a).map_err(e("The disk could not be written"))?; }
     let _ = fs::remove_dir_all(format!("{at}/var/tpkg/installed")); fs::create_dir_all(format!("{at}/var/tpkg")).map_err(e("The disk could not be written"))?; for n in names("/var/tpkg") { if n != "cache" { sh("cp", &["-a", &format!("/var/tpkg/{n}"), &format!("{at}/var/tpkg/")])?; } }
     let _ = fs::remove_dir_all(&fresh); unsafe { libc::sync(); } let _ = wait(move || fs::remove_dir_all(&old), || {});
-    packs(&at, &mut h, say, 0.58, 0.86)?; again.retain(|n| !Path::new(&format!("{at}/var/tpkg/installed/{n}")).exists()); if !again.is_empty() { put(&format!("{at}/{AGAIN}"), (again.join("\n") + "\n").as_bytes())?; }
+    packs(&at, &mut h, say, 0.58, 0.86)?; again.extend(text(format!("{at}/{AGAIN}")).lines().map(String::from)); again.sort(); again.dedup(); again.retain(|n| !Path::new(&format!("{at}/var/tpkg/installed/{n}")).exists()); if !again.is_empty() { put(&format!("{at}/{AGAIN}"), (again.join("\n") + "\n").as_bytes())?; }
     step(say, "Making it start", 0.88); let boot = k["boot"].as_str().unwrap_or("").to_string(); if start(&boot, &id, &mut h).is_err() { disk::format(&boot, "fat", "ESP", (0, 0))?; start(&boot, &id, &mut h)?; } bios(&dev)?;
     step(say, "Looking at it once more", 0.94); same(&at)?; h.free().map_err(e("The disk could not be closed"))?; unsafe { libc::sync(); } step(say, "Done", 1.0); Ok(json!({ "disk": dev, "part": part }))
 }
@@ -134,21 +134,37 @@ fn groups(old: &str, new: &str) -> String {
 fn number() -> Res<String> { let mut b = [0u8; 16]; File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut b)).map_err(e("No random numbers"))?; Ok(hex(&b)) }
 fn hex(b: &[u8]) -> String { b.iter().map(|c| format!("{c:02x}")).collect() }
 fn fstab() -> String { format!("PARTLABEL={NAME} / ext4 defaults 0 1\nPARTLABEL=ESP /boot/efi vfat noauto 0 2\n") }
-/// Everything that makes it start is there, before anything is written.
-fn files() -> Res<()> { for f in ["/boot/freetnu".to_string(), format!("{BOOT}/limine.conf"), format!("{BOOT}/start.png"), format!("{BOOT}/start.splash"), format!("{LIMINE}/BOOTX64.EFI"), format!("{LIMINE}/limine-bios.sys"), format!("{LIMINE}/limine")] { let mut b = [0u8; 64]; if !File::open(&f).and_then(|mut x| x.read(&mut b)).is_ok_and(|n| n > 0) { log(&format!("install: {f} is missing")); return Err("This USB drive is incomplete. Create a new one.".into()); } } Ok(()) }
+/// Everything that makes it start is there, before anything is written. (The
+/// build of the image asks for the same: image/build.py, NEEDED_FILES.)
+fn files() -> Res<()> {
+    let there = |f: &str| { let mut b = [0u8; 64]; let ok = File::open(f).and_then(|mut x| x.read(&mut b)).is_ok_and(|n| n > 0); if !ok { log(&format!("install: {f} is missing")); } ok };
+    let mut gone: Vec<String> = ["/boot/freetnu".to_string(), format!("{BOOT}/limine.conf"), format!("{LIMINE}/BOOTX64.EFI")].into_iter().filter(|f| !there(f)).collect();
+    // for computers from before UEFI only
+    gone.extend([format!("{LIMINE}/limine-bios.sys"), format!("{LIMINE}/limine")].into_iter().filter(|f| !there(f) && !uefi()));
+    // (pictures: it starts without them too)
+    for f in ["start.png", "start.splash"] { there(&format!("{BOOT}/{f}")); }
+    if gone.is_empty() { Ok(()) } else { Err(format!("This USB drive is incomplete. Create a new one. ({})", gone.iter().map(|f| f.rsplit('/').next().unwrap_or(f)).collect::<Vec<_>>().join(", "))) }
+}
+/// Was this computer started by UEFI?
+fn uefi() -> bool { Path::new("/sys/firmware/efi").exists() }
 /// The small part of the disk from which the computer starts.
 fn start(boot: &str, id: &str, h: &mut Held) -> Res<()> {
     let at = format!("{WORK}/boot"); h.mount(boot, &at, &["-t", "vfat"])?; let conf = fs::read_to_string(format!("{BOOT}/limine.conf")).map_err(e("The installation drive is incomplete"))?.replace("@ROOT@", id);
     let copy = |from: &str, to: &str| -> Res<()> { let b = fs::read(from).map_err(e("The installation drive is incomplete"))?; let to = format!("{at}/{to}"); put(&to, &b)?; if fs::read(&to).ok().as_ref() != Some(&b) { return Err("The disk could not be written".into()); } Ok(()) };
-    copy("/boot/freetnu", "boot/freetnu")?; copy(&format!("{BOOT}/start.splash"), "boot/start.splash")?; copy(&format!("{BOOT}/start.png"), "boot/limine/start.png")?; copy(&format!("{LIMINE}/limine-bios.sys"), "boot/limine/limine-bios.sys")?; copy(&format!("{LIMINE}/BOOTX64.EFI"), "EFI/BOOT/BOOTX64.EFI")?; if Path::new(&format!("{LIMINE}/BOOTIA32.EFI")).exists() { copy(&format!("{LIMINE}/BOOTIA32.EFI"), "EFI/BOOT/BOOTIA32.EFI")?; }
+    copy("/boot/freetnu", "boot/freetnu")?; for (from, to) in [(format!("{BOOT}/start.splash"), "boot/start.splash"), (format!("{BOOT}/start.png"), "boot/limine/start.png"), (format!("{LIMINE}/limine-bios.sys"), "boot/limine/limine-bios.sys")] { if Path::new(&from).exists() { copy(&from, to)?; } } let conf = if Path::new(&format!("{BOOT}/start.splash")).exists() { conf } else { conf.lines().filter(|l| !l.contains("start.splash")).map(|l| l.to_string() + "\n").collect() }; copy(&format!("{LIMINE}/BOOTX64.EFI"), "EFI/BOOT/BOOTX64.EFI")?; if Path::new(&format!("{LIMINE}/BOOTIA32.EFI")).exists() { copy(&format!("{LIMINE}/BOOTIA32.EFI"), "EFI/BOOT/BOOTIA32.EFI")?; }
     let _ = fs::remove_file(format!("{at}/boot/freetnu.old")); put(&format!("{at}/boot/limine/limine.conf"), conf.as_bytes())?; put(&format!("{at}/EFI/BOOT/limine.conf"), conf.as_bytes())?; if let Ok(f) = File::open(format!("{at}/boot/limine/limine.conf")) { let _ = f.sync_all(); } let m = h.0.pop().unwrap_or_default(); sh("umount", &[&m]).map(|_| ())
 }
 /// For computers from before UEFI.
-fn bios(dev: &str) -> Res<()> { sh(&format!("{LIMINE}/limine"), &["bios-install", dev]).map(|_| ()).map_err(e("The start of the disk could not be written")) }
+fn bios(dev: &str) -> Res<()> { let r = sh(&format!("{LIMINE}/limine"), &["bios-install", dev]).map(|_| ()).map_err(e("The start of the disk could not be written")); if r.is_err() && uefi() { return Ok(()); } r }
 
 /// What the stick carries beside the system: it would be too much to hold in
-/// memory while it runs from there. ProtonTNU is among it.
+/// memory while it runs from there. ProtonTNU is among it. If something is wrong
+/// with it the system is installed all the same, and fetches it from the network.
 fn packs(at: &str, h: &mut Held, say: Say, from: f64, to: f64) -> Res<()> {
+    let had = h.0.len(); let Err(x) = beside(at, h, say, from, to) else { return Ok(()) }; log(&format!("install: without what lies beside the system: {x}"));
+    while h.0.len() > had { let m = h.0.pop().unwrap_or_default(); let _ = sh("umount", &[&m]); } let _ = fs::remove_dir_all(format!("{at}/var/tmp/astra")); put(&format!("{at}/{AGAIN}"), b"protontnu\n")
+}
+fn beside(at: &str, h: &mut Held, say: Say, from: f64, to: f64) -> Res<()> {
     // the stick is our image as it is, or a FAT one with the files of the image on it
     let mut stick = None; let side = format!("{WORK}/stick"); let mut fat = Held(vec![]); for d in disk::all().into_iter().filter(|d| d["stick"] == true) {
         if let Some(f) = d["dev"].as_str().and_then(|n| File::open(n).ok()) { if let Some(l) = disks::iso::folder(&f, "ASTRAOS", "packs") { stick = Some((Some(f), String::new(), l)); break; } }

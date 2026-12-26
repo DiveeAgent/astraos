@@ -1,0 +1,6 @@
+Installing astraOS works again. The images of 27.0 and 27.0.1 made on GitHub lacked a file the installation needs, and it ended with “This USB drive is incomplete”, on every computer. Download this image and create the USB drive again.
+Every new version is now installed on two test computers, one with UEFI and one with BIOS, before it is published.
+What only games need no longer stops an installation: if it cannot be read from the USB drive, it is downloaded later.
+If something is missing on a USB drive, the message says what.
+New system core, FreeTNU 0.5.17: installs on small laptops with eMMC storage (such as those with a Celeron N4500), and the computer stays fluid while files are copied to disks and USB drives.
+WPA3 Wi-Fi with Intel and recent Qualcomm cards. A wrong Wi-Fi password is noticed within seconds.

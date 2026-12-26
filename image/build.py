@@ -61,10 +61,14 @@ def licences(idx):
 
 # programs of others that ours start: without one of them something would wait for ever
 NEEDED = "curl nmcli tpkg wpctl pw-play pw-record mpv ffmpeg gsettings flatpak bwrap Xwayland unsquashfs 7z unzip zip pdftoppm heif-dec useradd usermod userdel gpasswd ps sha256sum tnu-update invidio dbus-update-activation-environment mkfs.ext4 mkfs.exfat mkfs.ntfs xdg-open firefox".split()
+NEEDED_FILES = ["usr/share/limine/limine", "usr/share/limine/limine-bios.sys", "usr/share/limine/BOOTX64.EFI", "System/Library/Astra/boot/limine.conf", "System/Library/Astra/boot/start.png", "System/Library/Astra/boot/start.splash"]
 def needed():
     there = {f for d in ("bin", "sbin", "usr/bin", "usr/sbin", "usr/libexec") if os.path.isdir(path(d)) for f in os.listdir(path(d))}
     gone = [n for n in NEEDED if n not in there]
     if gone: sys.exit("not in the image: " + " ".join(gone))
+    # what the installer looks for before it touches a disk (astrad/src/install.rs, files())
+    gone = [f for f in NEEDED_FILES if not os.path.isfile(path(f)) or not os.path.getsize(path(f))]
+    if gone: sys.exit("nobody could install this image, it has no " + ", ".join(gone))
 
 def pack_apps():
     """Our apps, packed anew each time and signed with the key they keep (an app

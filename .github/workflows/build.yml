@@ -94,7 +94,7 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*; sudo apt-get update -q >/dev/null || true
-          sudo apt-get install -yq --no-install-recommends xorriso zstd qemu-system-x86 qemu-system-gui >/dev/null
+          sudo apt-get install -yq --no-install-recommends xorriso zstd musl-tools qemu-system-x86 qemu-system-gui ovmf >/dev/null
           rustup toolchain install $RUST --profile minimal && rustup default $RUST; cargo fetch --locked
           tar --zstd -xf freetnu.tar.zst && rm freetnu.tar.zst; chmod +x build/miria/v*/*; python3 tools/universe.py | tail -3; df -h . | tail -1
       - name: Our programs
@@ -117,16 +117,25 @@ jobs:
           for k in 1 2 3 4; do sleep 30; python3 freetnu/tools/vm.py shot "pictures/$k.png"; done; python3 freetnu/tools/vm.py stop || true
           # a picture with nothing on it is small
           [ "$(stat -c %s pictures/4.png)" -gt 40000 ] || { ls -la pictures; exit 1; }
+      # on an empty disk of a computer with UEFI and of one from before, with the
+      # mouse, as people do it; the disk then has to start without the ISO
+      - name: Can it be installed?
+        id: installs
+        if: ${{ !cancelled() && steps.image.outcome == 'success' }}
+        run: |
+          sudo chmod 666 /dev/kvm || true; df -h . | tail -1
+          python3 tools/tryiso.py "out/astraOS-$V.iso" pictures/uefi && python3 tools/tryiso.py "out/astraOS-$V.iso" pictures/bios --bios
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: pictures, path: pictures, retention-days: 14 }
       - if: ${{ !cancelled() && steps.image.outcome == 'success' && !startsWith(github.ref, 'refs/tags/') }}
         uses: actions/upload-artifact@v4
         with: { name: "astraOS-${{ env.V }}", path: out, retention-days: 7, compression-level: 0 }
-      # (a draft may be made of a version that has not started here: whoever signs it
-      # looks at the pictures; what the runner signs by itself must have started)
+      # (no release, not even a draft, of what cannot be installed. A draft may be made
+      # of a version whose first pictures here were empty: whoever signs it looks at
+      # them; what the runner signs by itself must have started)
       - name: The release
-        if: ${{ !cancelled() && steps.image.outcome == 'success' && startsWith(github.ref, 'refs/tags/') }}
+        if: ${{ !cancelled() && steps.image.outcome == 'success' && steps.installs.outcome == 'success' && startsWith(github.ref, 'refs/tags/') }}
         env: { GH_TOKEN: "${{ github.token }}", ASTRA_OTA_KEY: "${{ secrets.ASTRA_OTA_KEY }}", STARTS: "${{ steps.starts.outcome }}" }
         run: |
           if [ "$(gh release view "v$V" --json isDraft -q .isDraft 2>/dev/null)" = false ]; then echo "$V is out already"; exit 1; fi
