@@ -57,8 +57,9 @@ impl Board {
     pub fn hush(&mut self) { self.eyes.reads = 0; self.brain_stop(); }
     pub fn read_out(&mut self, s: &str) {
         let s: String = s.trim().chars().take(20_000).collect(); if s.is_empty() { return; } if self.host.demo { self.said.push(format!("aloud: {s}")); return; }
-        if crate::models::voice(&self.conf.lang).is_none() { let (a, b) = (t("The voice is not installed"), t("Reading aloud requires an additional download, available in Settings > Miria.")); self.notify_own("speaker-high.fill", &a, &b); return; }
-        self.brain_stop(); let sh = self.miria.heard.clone(); let run = sh.lock().unwrap().run; self.eyes.reads = run; let l = self.conf.lang.clone(); self.host.job(move || { crate::voice::say(&s, &l, &sh, run); let mut g = sh.lock().unwrap(); if g.run == run { g.run += 1; } });
+        // (in the voice of its own language, if that is here)
+        let own = self.conf.lang.clone(); let Some(l) = crate::talk::guess(&s.chars().take(800).collect::<String>(), &own).map(String::from).into_iter().chain([own]).find(|l| crate::models::voice(l).is_some()) else { let (a, b) = (t("The voice is not installed"), t("Reading aloud requires an additional download, available in Settings > Miria.")); self.notify_own("speaker-high.fill", &a, &b); return; };
+        self.brain_stop(); let sh = self.miria.heard.clone(); let run = sh.lock().unwrap().run; self.eyes.reads = run; self.host.job(move || { crate::voice::say(&s, &l, &sh, run); let mut g = sh.lock().unwrap(); if g.run == run { g.run += 1; } });
     }
 }
 #[cfg(test)]

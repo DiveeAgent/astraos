@@ -1,5 +1,6 @@
-//! What Miria is made of: her mind, which comes in three sizes, her ear and
-//! her voice. All of it is fetched when it is wanted and stays on this computer.
+//! What Miria is made of: her mind, which comes in three sizes, her ear, and a
+//! voice for every language she speaks (a language pack). All of it is fetched
+//! when it is wanted and stays on this computer.
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -40,21 +41,31 @@ const VOICES: [(&str, File, File); 6] = [
 ];
 
 pub fn dir() -> PathBuf { crate::conf::home().join(".local/share/astra/models") }
-fn voice_of(lang: &str) -> &'static (&'static str, File, File) { VOICES.iter().find(|v| lang.starts_with(v.0)).unwrap_or(&VOICES[0]) }
-/// What belongs to a part: "light", "medium", "extra", "ear" or "voice".
-fn files(id: &str, lang: &str) -> Vec<&'static File> {
+/// The language pack for a language ("voice-it"), if there is one.
+pub fn pack(lang: &str) -> Option<String> { VOICES.iter().find(|v| lang.split(['-', '_']).next() == Some(v.0)).map(|v| format!("voice-{}", v.0)) }
+fn packs() -> impl Iterator<Item = String> { VOICES.iter().map(|v| format!("voice-{}", v.0)) }
+/// What belongs to a part: "light", "medium", "extra", "ear" or a language pack. The mouth is of all packs.
+fn files(id: &str) -> Vec<&'static File> {
     static E: File = EAR; static M: File = MOUTH; static T: [File; 3] = MINDS; static V: [(&str, File, File); 6] = VOICES;
-    match id { "light" => vec![&T[0]], "medium" => vec![&T[1]], "extra" => vec![&T[2]], "ear" => vec![&E], "voice" => { let v = &V[VOICES.iter().position(|v| v.0 == voice_of(lang).0).unwrap()]; vec![&M, &v.1, &v.2] } _ => vec![] }
+    match id { "light" => vec![&T[0]], "medium" => vec![&T[1]], "extra" => vec![&T[2]], "ear" => vec![&E], id => id.strip_prefix("voice-").and_then(|l| V.iter().find(|v| v.0 == l)).map_or(vec![], |v| vec![&M, &v.1, &v.2]) }
 }
 /// (the archive of the voice is not kept: what was in it is)
 fn here(f: &File) -> bool { if f.name.ends_with(".gz") { mouth().is_file() } else { dir().join(f.name).is_file() } }
 pub fn mouth() -> PathBuf { dir().join("piper/piper") }
 pub fn ear() -> PathBuf { dir().join(EAR.name) }
 /// The voice for this language, if it is here.
-pub fn voice(lang: &str) -> Option<PathBuf> { there("voice", lang).then(|| dir().join(voice_of(lang).1.name)) }
-pub fn there(id: &str, lang: &str) -> bool { let f = files(id, lang); !f.is_empty() && f.into_iter().all(here) }
+pub fn voice(lang: &str) -> Option<PathBuf> { let p = pack(lang)?; there(&p).then(|| dir().join(format!("{p}.onnx"))) }
+/// The mouth knows sounds of one sign only, while the lists of the voices have
+/// some of two ("aɪ"): it would end without a word. It never makes those, so
+/// they are taken out of the list.
+pub fn mend(voice: &std::path::Path) {
+    let p = PathBuf::from(format!("{}.json", voice.display())); let Some(s) = std::fs::read(&p).ok().and_then(|b| mended(&b)) else { return };
+    let n = p.with_extension("new"); if std::fs::write(&n, s).and_then(|_| std::fs::rename(&n, &p)).is_err() { let _ = std::fs::remove_file(&n); crate::log("miria: the list of a voice could not be written"); }
+}
+fn mended(b: &[u8]) -> Option<Vec<u8>> { let mut v: Value = serde_json::from_slice(b).ok()?; let m = v["phoneme_id_map"].as_object_mut()?; let n = m.len(); m.retain(|k, _| k.chars().count() == 1); (m.len() < n).then(|| serde_json::to_vec(&v).ok())? }
+pub fn there(id: &str) -> bool { let f = files(id); !f.is_empty() && f.into_iter().all(here) }
 /// The chosen mind, or another that is here.
-pub fn usable(want: &str) -> Option<PathBuf> { [want, "medium", "light", "extra"].into_iter().find(|i| ALL.iter().any(|m| m.id == *i) && there(i, "")).map(|i| dir().join(format!("miria-{i}.gguf"))) }
+pub fn usable(want: &str) -> Option<PathBuf> { [want, "medium", "light", "extra"].into_iter().find(|i| ALL.iter().any(|m| m.id == *i) && there(i)).map(|i| dir().join(format!("miria-{i}.gguf"))) }
 /// Her programs, in the make that is quickest on this processor.
 pub fn engine(name: &str) -> PathBuf {
     if let Some(d) = std::env::var_os("ASTRA_ENGINE") { return PathBuf::from(d).join(name); }
@@ -71,26 +82,41 @@ static STOP: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 fn note(id: &str, v: Option<f32>) { let mut g = AT.lock().unwrap(); let m = g.get_or_insert_with(HashMap::new); match v { Some(v) => { m.insert(id.into(), v); } None => { m.remove(id); } } drop(g); crate::wake(); }
 pub fn at(id: &str) -> Option<f32> { AT.lock().unwrap().as_ref().and_then(|m| m.get(id).copied()) }
 fn stopped(id: &str) -> bool { STOP.lock().unwrap().as_ref().is_some_and(|s| s.contains(id)) }
-pub fn state(lang: &str, ram: f32) -> Value {
-    let mut o = serde_json::Map::new(); for m in ALL { o.insert(m.id.into(), json!({ "size": m.size, "there": there(m.id, lang), "at": at(m.id), "about": m.about, "fits": ram + 0.6 >= m.ram, "best": m.best(ram) == m.id })); }
-    for id in ["ear", "voice"] { o.insert(id.into(), json!({ "size": files(id, lang).iter().map(|f| f.size).sum::<u64>(), "there": there(id, lang), "at": at(id) })); } o.into()
+pub fn state(ram: f32) -> Value {
+    let mut o = serde_json::Map::new(); for m in ALL { o.insert(m.id.into(), json!({ "size": m.size, "there": there(m.id), "at": at(m.id), "about": m.about, "fits": ram + 0.6 >= m.ram, "best": m.best(ram) == m.id })); }
+    for id in std::iter::once("ear".to_string()).chain(packs()) { let v = json!({ "size": size(&id), "there": there(&id), "at": at(&id) }); o.insert(id, v); } o.into()
 }
-pub fn drop_it(id: &str, lang: &str) { stop(id); for f in files(id, lang) { let _ = std::fs::remove_file(dir().join(f.name)); let _ = std::fs::remove_file(part(f)); } if id == "voice" { let _ = std::fs::remove_dir_all(dir().join("piper")); } crate::brain::rest(); }
+/// What is still to be fetched of a part, or what it takes when it is here (the mouth, which they share, is not counted then).
+pub fn size(id: &str) -> u64 { let all = there(id); files(id).into_iter().filter(|f| f.name != MOUTH.name || !all && !here(f)).map(|f| f.size).sum() }
+/// Whoever removes the English voice does not find it here again tomorrow.
+fn unwanted() -> PathBuf { dir().join("no-english") }
+pub fn drop_it(id: &str) {
+    stop(id); for f in files(id) { if f.name != MOUTH.name { let _ = std::fs::remove_file(dir().join(f.name)); let _ = std::fs::remove_file(part(f)); } }
+    if id.starts_with("voice-") { if id == "voice-en" { let _ = std::fs::write(unwanted(), ""); } if !packs().any(|p| there(&p) || busy(&p)) { let _ = std::fs::remove_dir_all(dir().join("piper")); } } else { crate::brain::rest(); }
+}
+fn busy(id: &str) -> bool { at(id).is_some_and(|a| a >= 0.0) }
 /// No longer wanted while it is on its way.
-pub fn stop(id: &str) { if at(id).is_some_and(|a| a >= 0.0) { STOP.lock().unwrap().get_or_insert_with(HashSet::new).insert(id.into()); } else { note(id, None); } }
+pub fn stop(id: &str) { if busy(id) { STOP.lock().unwrap().get_or_insert_with(HashSet::new).insert(id.into()); } else { note(id, None); } }
 fn part(f: &File) -> PathBuf { dir().join(format!("{}.part", f.name)) }
 fn long(p: &Path) -> u64 { std::fs::metadata(p).map_or(0, |d| d.len()) }
 fn room() -> u64 { use std::os::unix::ffi::OsStrExt; let Ok(c) = std::ffi::CString::new(dir().as_os_str().as_bytes()) else { return u64::MAX }; let mut s: libc::statvfs = unsafe { std::mem::zeroed() }; if unsafe { libc::statvfs(c.as_ptr(), &mut s) } != 0 { return u64::MAX; } s.f_bavail as u64 * s.f_frsize as u64 }
 
 /// Brings a part here. What a stop has left is gone on with.
-pub fn get(id: &str, lang: &str) {
-    let l = files(id, lang); if l.is_empty() || there(id, lang) || at(id).is_some_and(|a| a >= 0.0) { return; }
-    if let Some(s) = STOP.lock().unwrap().as_mut() { s.remove(id); } note(id, Some(0.0)); let id = id.to_string(); let gone = files(&id, lang);
+pub fn get(id: &str) {
+    let l = files(id); if l.is_empty() || there(id) || busy(id) { return; } if id == "voice-en" { let _ = std::fs::remove_file(unwanted()); }
+    if let Some(s) = STOP.lock().unwrap().as_mut() { s.remove(id); } note(id, Some(0.0)); let id = id.to_string();
     std::thread::spawn(move || {
-        let _ = std::fs::create_dir_all(dir()); for f in &l { if !here(f) { let _ = std::fs::OpenOptions::new().create(true).append(true).open(part(f)); } } let all: u64 = l.iter().map(|f| f.size).sum(); let mut done = 0; let mut end = None;
-        for f in l { if !here(f) { if let Err(e) = fetch(&id, f, done, all) { end = Some(e); break; } } done += f.size; } if end == Some(0.0) { for f in files(&id, "").into_iter().chain(gone) { let _ = std::fs::remove_file(part(f)); } }
+        let _ = std::fs::create_dir_all(dir()); for f in &l { if !here(f) { let _ = std::fs::OpenOptions::new().create(true).append(true).open(part(f)); } } let l: Vec<_> = l.into_iter().filter(|f| !here(f)).collect(); let all: u64 = l.iter().map(|f| f.size).sum(); let mut done = 0; let mut end = None;
+        for f in &l { if let Err(e) = alone(&id, f, done, all) { end = Some(e); break; } done += f.size; }
+        // (another pack may be waiting for the mouth)
+        if end == Some(0.0) { let others = packs().any(|p| p != id && busy(&p)); for f in l { if f.name != MOUTH.name || !others { let _ = std::fs::remove_file(part(f)); } } }
         crate::log(&format!("miria {id}: {}", match end { None => "here", Some(0.0) => "stopped", Some(-2.0) => "no room", _ => "did not arrive" })); note(&id, end.filter(|e| *e < 0.0));
     });
+}
+/// Two packs that are fetched together do not both write the mouth: the second waits, and then it is there.
+fn alone(id: &str, f: &File, before: u64, all: u64) -> Result<(), f32> {
+    static ONE: Mutex<()> = Mutex::new(()); if f.name != MOUTH.name { return fetch(id, f, before, all); }
+    loop { match ONE.try_lock() { Ok(_g) => return if here(f) { Ok(()) } else { fetch(id, f, before, all) }, Err(std::sync::TryLockError::Poisoned(_)) => return Err(-1.0), Err(_) => {} } if stopped(id) { return Err(0.0); } std::thread::sleep(Duration::from_millis(300)); }
 }
 fn fetch(id: &str, f: &File, before: u64, all: u64) -> Result<(), f32> {
     let p = part(f); let name = p.display().to_string(); if room() < f.size.saturating_sub(long(&p)) + (1 << 30) { return Err(-2.0); }
@@ -112,10 +138,26 @@ fn fetch(id: &str, f: &File, before: u64, all: u64) -> Result<(), f32> {
     Err(-1.0)
 }
 /// What did not arrive is tried again now and then.
-pub fn again(lang: &str) { for id in ["light", "medium", "extra", "ear", "voice"] { if at(id) == Some(-1.0) && files(id, lang).iter().any(|f| part(f).exists()) { get(id, lang); } } }
+pub fn again() { for id in ["light", "medium", "extra", "ear"].into_iter().map(String::from).chain(packs()) { if at(&id) == Some(-1.0) && files(&id).iter().any(|f| part(f).exists()) { get(&id); } } }
+/// English, which she always has, and the language of the system.
+pub fn voices(lang: &str) { get("voice-en"); if let Some(p) = pack(lang) { get(&p); } }
 /// What was begun and not finished, or was asked for in the setup, goes on.
 pub fn resume(lang: &str, on: bool, voice: bool) {
     let first = crate::conf::dir().join("first.json"); let mut want: Vec<String> = vec![]; if let Some(v) = std::fs::read(&first).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) { if let Some(m) = v["model"].as_str() { want.push(m.into()); } let _ = std::fs::remove_file(&first); }
-    if !on { return; } for m in ALL { if files(m.id, lang).iter().any(|f| part(f).exists()) && !want.iter().any(|w| w == m.id) { want.push(m.id.into()); } }
-    if !want.is_empty() || part(&EAR).exists() { want.push("ear".into()); if voice { want.push("voice".into()); } } for w in want { get(&w, lang); }
+    if !on { return; } for m in ALL { if files(m.id).iter().any(|f| part(f).exists()) && !want.iter().any(|w| w == m.id) { want.push(m.id.into()); } }
+    let begun = !want.is_empty() || part(&EAR).exists(); if begun { want.push("ear".into()); } for w in want { get(&w); }
+    if voice { for p in packs() { if files(&p)[1..].iter().any(|f| part(f).exists()) { get(&p); } } if begun { voices(lang); }
+        // (up to 27.0 there was only the voice of the system's language)
+        else if mouth().is_file() && !unwanted().exists() { get("voice-en"); } }
+}
+#[cfg(test)]
+mod tests { use super::*;
+    #[test] fn sounds_of_one_sign() {
+        let v = mended(r#"{"audio":{"sample_rate":22050},"phoneme_id_map":{"a":[14],"aɪ":[161],"ɪ":[74],"_":[0]}}"#.as_bytes()).unwrap(); let v: Value = serde_json::from_slice(&v).unwrap();
+        assert_eq!(v, json!({ "audio": { "sample_rate": 22050 }, "phoneme_id_map": { "a": [14], "ɪ": [74], "_": [0] } })); assert!(mended(&serde_json::to_vec(&v).unwrap()).is_none() && mended(b"no").is_none());
+    }
+    #[test] fn a_pack_for_a_language() {
+        assert_eq!(pack("it").as_deref(), Some("voice-it")); assert_eq!(pack("pt_BR").as_deref(), Some("voice-pt")); assert_eq!(pack("nl"), None); assert_eq!(pack(""), None);
+        for p in packs() { let f = files(&p); assert_eq!((f.len(), f[0].name), (3, MOUTH.name)); assert_eq!(f[1].name, format!("{p}.onnx")); assert_eq!(f[2].name, format!("{p}.onnx.json")); assert!(f[1].url.contains(&format!("/{}/", &p[6..]))); } assert!(files("voice-").is_empty() && files("voice").is_empty());
+    }
 }

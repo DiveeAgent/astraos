@@ -1,0 +1,8 @@
+Miria speaks your language: talk or write to her in another one and she answers in it, with the voice and the accent of that language.
+Language packs for English, Italian, Spanish, French, German and Portuguese in Settings > Miria. If the one you need is missing, Miria says so in English, and it can be downloaded right there in the conversation.
+Buttons, sliders and switches are back to their earlier shape. The rounded corners of windows and everything else stay as they are.
+Text is read aloud in the voice of its own language, if that pack is installed.
+Fixed: Miria was silent in every language but English, even with the voice installed.
+Fixed: Calculator showed fewer digits than it should, and trigonometric results were less precise.
+Fixed: Camera spoke of disks when no camera was connected.
+The English voice (64 MB) is downloaded once on computers that already use a voice in another language.
