@@ -13,11 +13,11 @@ state paper = false
 func write_(x) {
     if x == none or x != x { return "—" }
     if abs(x) > 1e300 { return "∞" }
-    if abs(x) >= 1e12 or x != 0 and abs(x) < 1e-7 { let p = floor(log10(abs(x))); return (x / pow(10, p)).round(7).text() + " × 10^" + p }
-    return x.round(7).text()
+    if abs(x) >= 1e12 or x != 0 and abs(x) < 1e-7 { let p = floor(log10(abs(x))); return (x / pow(10, p)).round(8).text() + " × 10^" + p }
+    return x.round(10).text()
 }
 /// A number as it stands in the line.
-func plain(x) { return str(x.round(7)).replace("-", "−") }
+func plain(x) { return str(x.round(10)).replace("-", "−") }
 
 func press(k) {
     wrong = false
@@ -57,7 +57,7 @@ component key_(k) {
     let name = k == "." ? (1.5).text().slice(1, 2) : k == "AC" and not line.empty ? "C" : k == "deg" ? (degrees ? "Deg" : "Rad") : faces[k] ?? k
     stack {
         if k == "del" { symbol("backspace", 24) } else { text(name, extra ? 16 : 25).weight(op or top ? 500 : 400).color(op ? .onAccent : .text) }
-    }.fill().round(12).background(op ? .accent : extra ? .field : top ? .press : .card).hover().press(0.88).onTap {
+    }.fill().round(22).background(op ? .accent : extra ? .field : top ? .press : .card).hover().press(0.88).onTap {
         if k == "deg" { degrees = not degrees }
         else if k == "mc" { memory = 0 } else if k == "mr" { if done { line = "" }; line += plain(memory); done = false } else if k == "m+" { memory += reckon(line) ?? 0 }
         else { press(k) }

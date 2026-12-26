@@ -39,7 +39,7 @@ func week() { let x0 = evening(); let l = []; for i in 0..7 { let x = x0 - (6 - 
 component big(c, open, color) {
     column(gap: 18, align: .center) { gap(); text(c.a, c.a.count < 14 ? 46 : c.a.count < 60 ? 30 : 20).weight(600).center(); if open { stack { gap() }.size(64, 3).round(2).background(color).enter(.pop); text(c.b, c.b.count < 14 ? 38 : c.b.count < 60 ? 26 : 18).weight(500).color(color).center().enter(.up) } else { small("Do you know it? Press to look.").center() }; gap() }.padding(34).fill().round(14).background(.card).border(.line, 1).shadow(36, 14)
 }
-component choice(name, how, color, c) { column(gap: 2, align: .center) { text(name, 15).weight(600).color(#ffffff); text(inDays(after(c, how)), 11).color(#ffffffc8) }.padding(8, 9).fillWidth().round(10).background(color).onTap { answer(how) }.press(0.93).tip(str(how + 1)) }
+component choice(name, how, color, c) { column(gap: 2, align: .center) { text(name, 15).weight(600).color(#ffffff); text(inDays(after(c, how)), 11).color(#ffffffc8) }.padding(8, 9).fillWidth().round(16).background(color).onTap { answer(how) }.press(0.93).tip(str(how + 1)) }
 
 window "Flashcards", width: 920, height: 640, minWidth: 720, minHeight: 480 {
     if study != none {

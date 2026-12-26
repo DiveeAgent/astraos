@@ -14,13 +14,13 @@ QMenu::indicator:checked { image: url(/usr/share/themes/Astra/qt/check-@m.png); 
 QMenu::right-arrow { image: url(/usr/share/themes/Astra/qt/right-@m.png); width: 14px; height: 14px; }
 QToolBar { background: @win; border: 0; padding: 4px 6px; spacing: 3px; }
 QToolBar::separator { background: @line; width: 1px; margin: 5px 5px; }
-QToolButton { background: transparent; border: 0; border-radius: 6px; padding: 5px 7px; }
+QToolButton { background: transparent; border: 0; border-radius: 8px; padding: 5px 7px; }
 QToolButton:hover { background: @soft; }
 QToolButton:pressed, QToolButton:checked { background: @hover; }
 QToolButton::menu-indicator { image: none; }
 QStatusBar { background: @win; border: 0; color: @dim; }
 QStatusBar::item { border: 0; }
-QPushButton { background: @soft; border: 0; border-radius: 7px; padding: 6px 16px; min-height: 20px; font-weight: 500; }
+QPushButton { background: @soft; border: 0; border-radius: 11px; padding: 6px 16px; min-height: 20px; font-weight: 500; }
 QPushButton:hover { background: @hover; }
 QPushButton:pressed { background: @line; }
 QPushButton:default { background: @accent; color: @ink; }
@@ -34,7 +34,7 @@ QSpinBox::up-button, QDoubleSpinBox::up-button, QDateTimeEdit::up-button { subco
 QSpinBox::down-button, QDoubleSpinBox::down-button, QDateTimeEdit::down-button { subcontrol-origin: border; subcontrol-position: bottom right; width: 20px; border: 0; background: transparent; }
 QSpinBox::up-arrow, QDoubleSpinBox::up-arrow, QDateTimeEdit::up-arrow { image: url(/usr/share/themes/Astra/qt/up-@m.png); width: 11px; height: 11px; }
 QSpinBox::down-arrow, QDoubleSpinBox::down-arrow, QDateTimeEdit::down-arrow { image: url(/usr/share/themes/Astra/qt/down-@m.png); width: 11px; height: 11px; }
-QComboBox { background: @soft; border: 0; border-radius: 7px; padding: 6px 26px 6px 12px; min-height: 20px; }
+QComboBox { background: @soft; border: 0; border-radius: 11px; padding: 6px 26px 6px 12px; min-height: 20px; }
 QComboBox:hover { background: @hover; }
 QComboBox:editable { background: @view; border: 1px solid @line; }
 QComboBox QLineEdit { border: 0; background: transparent; padding: 0; min-height: 0; }
@@ -59,7 +59,7 @@ QTabBar::tab:hover { background: @soft; }
 QTabBar::tab:selected { background: @soft; color: @text; }
 QCheckBox, QRadioButton { spacing: 8px; }
 QCheckBox::indicator, QGroupBox::indicator, QListView::indicator, QTreeView::indicator { width: 16px; height: 16px; border-radius: 5px; background: @soft; border: 1px solid @line; }
-QRadioButton::indicator { width: 16px; height: 16px; border-radius: 6px; background: @soft; border: 1px solid @line; }
+QRadioButton::indicator { width: 16px; height: 16px; border-radius: 9px; background: @soft; border: 1px solid @line; }
 QCheckBox::indicator:checked, QGroupBox::indicator:checked, QListView::indicator:checked, QTreeView::indicator:checked { background: @accent; border: 1px solid @accent; image: url(/usr/share/themes/Astra/qt/check-@k.png); }
 QRadioButton::indicator:checked { background: @accent; border: 1px solid @accent; image: url(/usr/share/themes/Astra/qt/dot-@k.png); }
 QGroupBox { border: 1px solid @line; border-radius: 8px; margin-top: 11px; padding: 12px 8px 8px 8px; font-weight: 600; }
@@ -68,9 +68,9 @@ QProgressBar { background: @soft; border: 0; border-radius: 4px; max-height: 8px
 QProgressBar::chunk { background: @accent; border-radius: 4px; }
 QSlider::groove:horizontal { height: 5px; background: @soft; border-radius: 2px; }
 QSlider::sub-page:horizontal { background: @accent; border-radius: 2px; }
-QSlider::handle:horizontal { background: #ffffff; border: 1px solid @line; width: 16px; height: 16px; margin: -6px 0; border-radius: 6px; }
+QSlider::handle:horizontal { background: #ffffff; border: 1px solid @line; width: 16px; height: 16px; margin: -6px 0; border-radius: 9px; }
 QSlider::groove:vertical { width: 5px; background: @soft; border-radius: 2px; }
-QSlider::handle:vertical { background: #ffffff; border: 1px solid @line; width: 16px; height: 16px; margin: 0 -6px; border-radius: 6px; }
+QSlider::handle:vertical { background: #ffffff; border: 1px solid @line; width: 16px; height: 16px; margin: 0 -6px; border-radius: 9px; }
 QScrollBar { background: transparent; border: 0; }
 QScrollBar:vertical { width: 11px; margin: 2px; }
 QScrollBar:horizontal { height: 11px; margin: 2px; }

@@ -40,7 +40,7 @@ component convert() {
     let x = reckon(amount.replace(",", ".").replace("*", "×").replace("/", "÷").replace("-", "−").trim());     // (a sum will do as well)
     let y = turned(x, from, to)
     column(gap: 12, align: .fill) {
-        grid(columns: 3, gap: 6) { for k in units.keys() { text(k.t(), 12.5).center().weight(500).color(sort == k ? .text : .text2).lines(1).padding(4, 8).round(7).background(sort == k ? .press : .card).hover().fillWidth().onTap { choose(k) } } }
+        grid(columns: 3, gap: 6) { for k in units.keys() { text(k.t(), 12.5).center().weight(500).color(sort == k ? .onAccent : .text).lines(1).padding(4, 8).round(11).background(sort == k ? .accent : .card).hover().fillWidth().onTap { choose(k) } } }
         card(padding: 14) {
             row { picker(names(), $from); gap() }
             field($amount, bare: true, size: 34, weight: 300).focus()

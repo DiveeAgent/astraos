@@ -9,7 +9,8 @@ pub type Act = u32;
 /// The colours of the system: each has a light and a dark side.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize, Hash)]
 pub enum Tone { Text, Text2, Text3, Accent, OnAccent, Window, Side, Card, Field, Line, Hover, Press, Panel, Menu, Red, Orange, Yellow, Green, Mint, Cyan, Blue, Indigo, Purple, Pink, Brown, Gray, White, Black, /// a red that can be read: for words that say what went wrong
-    Alarm }
+    Alarm, /// the chosen colour as it is, also in windows: for what is pressed and moved
+    Bright }
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 pub enum Col { C([f32; 4]), T(Tone, f32) }
 impl From<Tone> for Col { fn from(t: Tone) -> Col { Col::T(t, 1.0) } }

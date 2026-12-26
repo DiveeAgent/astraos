@@ -11,7 +11,7 @@ fn four(accent: &str, ink: &str, dark: bool) -> String {
     let p = |a: &'static str, b: &'static str| if dark { b } else { a }; let (win, side, card, view, menu, text) = (p("#f7f7f8", "#1b1b1e"), p("#f0f0f2", "#212124"), p("#ffffff", "#252528"), p("#ffffff", "#1f1f22"), p("#fbfbfc", "#2a2a2d"), p("rgba(23,22,26,.96)", "rgba(255,255,255,.96)"));
     let mut o = format!("/* written by astraOS */\n"); let names = [("window_bg_color", win), ("window_fg_color", text), ("view_bg_color", view), ("view_fg_color", text), ("headerbar_bg_color", win), ("headerbar_fg_color", text), ("headerbar_backdrop_color", win), ("sidebar_bg_color", side), ("sidebar_fg_color", text), ("sidebar_backdrop_color", side), ("secondary_sidebar_bg_color", side), ("card_bg_color", card), ("card_fg_color", text), ("dialog_bg_color", win), ("dialog_fg_color", text), ("popover_bg_color", menu), ("popover_fg_color", text), ("accent_bg_color", accent), ("accent_color", accent), ("accent_fg_color", ink)];
     for (n, c) in names { o += &format!("@define-color {n} {c};\n"); } o += &format!(":root {{ {} --window-radius: 14px; }}\n", names.iter().map(|(n, c)| format!("--{}: {c};", n.replace('_', "-"))).collect::<Vec<_>>().join(" "));
-    o += "window.csd { border-radius: 14px; }\nheaderbar { box-shadow: none; }\nbutton:not(.circular):not(.pill) { border-radius: 7px; }\nentry { border-radius: 7px; }\npopover > contents { border-radius: 12px; }\n.card, list.boxed-list { border-radius: 10px; }\n";
+    o += "window.csd { border-radius: 14px; }\nheaderbar { box-shadow: none; }\nbutton:not(.circular):not(.pill) { border-radius: 10px; }\nentry { border-radius: 7px; }\npopover > contents { border-radius: 12px; }\n.card, list.boxed-list { border-radius: 10px; }\n";
     // programs of GTK 4 without Adwaita's library do not ask for colours by name
     o += &format!("window.background {{ background-color: {win}; color: {text}; }}\nheaderbar {{ background: {win}; color: {text}; }}\ntextview, textview > text, listview, columnview, .view {{ background-color: {view}; color: {text}; }}\nbutton.suggested-action, switch:checked, check:checked, radio:checked, progressbar > trough > progress, scale > trough > highlight {{ background-color: {accent}; background-image: none; border-color: {accent}; color: {ink}; }}\nnotebook > stack {{ background-color: {view}; }}\nnotebook > header.top > tabs > tab:checked {{ box-shadow: inset 0 -3px {accent}; }}\n");
     o += "windowcontrols button { min-width: 13px; min-height: 13px; padding: 0; margin: 0 4px; border: 0; border-radius: 99px; box-shadow: none; -gtk-icon-size: 9px; transition: 160ms; }\nwindowcontrols button image { background: none; box-shadow: none; padding: 0; }\n";
@@ -23,8 +23,6 @@ fn qt(accent: &str, ink: &str, dark: bool) -> String {
     let mut s = QT.to_string(); for (n, c) in col { s = s.replace(&format!("@{n};"), &format!("{c};")).replace(&format!("@{n} "), &format!("{c} ")).replace(&format!("@{n}."), &format!("{c}.")); } format!("/* written by astraOS: {} */\n{s}", col.iter().filter(|c| c.1.starts_with('#')).map(|(n, c)| format!("{n}={c}")).collect::<Vec<_>>().join(" "))
 }
 const QT: &str = include_str!("qt.qss");
-/// The colour as our own buttons show it (ui::Theme::calm).
-fn calm(a: &str) -> String { let c = ui::Theme { quiet: true, accent: gfx::Color::parse(a).unwrap_or(gfx::hex(0xff0084)), ..Default::default() }.calm().0.map(|x| (x * 255.0).round() as u8); format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]) }
 fn put(p: &str, t: &str) { let p = home().join(".config").join(p); if std::fs::read_to_string(&p).is_ok_and(|o| o == t || !o.contains("astraOS")) { return; } let _ = std::fs::create_dir_all(p.parent().unwrap()); let _ = std::fs::write(p, t); }
 /// Our pointers as a theme that GTK, Qt and Firefox read (the format of Xcursor).
 #[cfg(target_os = "linux")]
@@ -45,7 +43,7 @@ fn xcur(l: &[(u32, u32, u32, (u32, u32), &[u32])]) -> Vec<u8> {
 fn a_pointer() { let p = [0xffffffffu32; 4]; let b = xcur(&[(24, 2, 2, (1, 1), &p), (48, 2, 2, (0, 0), &p)]); let g = |i: usize| u32::from_le_bytes(b[i..i + 4].try_into().unwrap()); assert_eq!((g(12), g(24), g(36)), (2, 40, 40 + 36 + 16)); assert_eq!((g(40), g(48), g(56), b.len()), (36, 24, 2, 40 + 2 * 52)); }
 /// Only on the system itself; the commands take their time, so apart.
 pub fn look(c: &Conf, dark: bool) {
-    if !cfg!(target_os = "linux") { return; } let accent = calm(&c.accent); let scale = 1.0; let ink = u32::from_str_radix(accent.trim_start_matches('#'), 16).is_ok_and(|a| gfx::hex(a).lum() > 0.72);
+    if !cfg!(target_os = "linux") { return; } let accent = c.accent.clone(); let scale = 1.0; let ink = u32::from_str_radix(accent.trim_start_matches('#'), 16).is_ok_and(|a| gfx::hex(a).lum() > 0.72);
     std::thread::spawn(move || {
         #[cfg(target_os = "linux")] pointers();
         let ink = if ink { "#17161a" } else { "#ffffff" }; put("gtk-3.0/gtk.css", &three(&accent, ink)); put("gtk-4.0/gtk.css", &four(&accent, ink, dark)); put("astra/qt.qss", &qt(&accent, ink, dark)); let theme = if dark { "Astra-dark" } else { "Astra" };

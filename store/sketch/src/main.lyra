@@ -71,7 +71,7 @@ component bar() {
         stack { gap() }.size(1, 24).background(.line)
         for c in COLORS { stack { stack { gap() }.size(19, 19).round(10).background(c).border(#80808060, 1) }.size(27, 27).round(14).border(c == color ? .accent : .clear, 2).onTap { color = c; if tool == "rub" { tool = "pen" } }.press(0.86) }
         stack { gap() }.size(1, 24).background(.line)
-        for i, w in WIDTHS { stack { stack { gap() }.size(5 + i * 4, 5 + i * 4).round(8).background(i == wide ? .accent : .text2) }.size(27, 27).round(7).background(i == wide ? .field : .clear).onTap { wide = i }.press(0.86) }
+        for i, w in WIDTHS { stack { stack { gap() }.size(5 + i * 4, 5 + i * 4).round(12).background(i == wide ? .accent : .text2) }.size(27, 27).round(9).background(i == wide ? .field : .clear).onTap { wide = i }.press(0.86) }
     }.padding(9, 7).round(12).glass(.panel).shadow(30, 10)
 }
 

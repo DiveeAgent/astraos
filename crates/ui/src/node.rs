@@ -119,8 +119,8 @@ impl Node {
             Kind::Text(t) => { let l = rich(&t.s, &style(t), &Lay { width: if a[0].is_finite() { a[0].max(1.0) } else { 0.0 }, align: Align::Start, lines: t.lines }, &parts(t)); [l.w.ceil(), l.h] }
             Kind::Symbol { size, .. } => [*size, *size], Kind::Gap => [0.0; 2], Kind::Rule => [1.0, 1.0],
             Kind::Image { src, .. } => { let (w, h) = gfx::assets::fetch(src, a[0].min(2000.0)).map_or((64.0f32, 64.0f32), |i| i.size()); let k = (a[0] / w).min(a[1] / h).min(1.0); [w * k, h * k] }
-            Kind::Toggle { .. } => if old() { [46.0, 26.0] } else { [38.0, 22.0] }, Kind::Check { .. } => if old() { [20.0, 20.0] } else { [18.0, 18.0] }, Kind::Slider { fat, up, .. } => if *up { [54.0, 150.0] } else if *fat { [200.0, 34.0] } else { [160.0, 24.0] },
-            Kind::Segment { items, .. } => { let w = items.iter().map(|i| segment_w(i)).fold(0.0, f32::max); [w * items.len() as f32 + 6.0, if old() { 32.0 } else { crate::kit::HIGH }] }
+            Kind::Toggle { .. } => [46.0, 26.0], Kind::Check { .. } => [20.0, 20.0], Kind::Slider { fat, up, .. } => if *up { [54.0, 150.0] } else if *fat { [200.0, 34.0] } else { [160.0, 24.0] },
+            Kind::Segment { items, .. } => { let w = items.iter().map(|i| segment_w(i)).fold(0.0, f32::max); [w * items.len() as f32 + 6.0, crate::kit::HIGH] }
             Kind::Field { size, bare, weight, .. } => [200.0, field_style(*size, *weight).size * 1.4 + if *bare { 0.0 } else if old() { 16.0 } else { 10.0 }], Kind::Editor { .. } => [300.0, 200.0], Kind::Term { .. } => [600.0, 380.0],
             Kind::Progress { ring, .. } => if *ring { [28.0, 28.0] } else { [140.0, 6.0] }, Kind::Canvas { size, .. } => *size, Kind::Waves { .. } => [120.0, 36.0], Kind::Drift { size, rows, .. } => [size * 4.0, *rows as f32 * size * 1.19 - size * 0.19],
         }
@@ -213,6 +213,6 @@ pub fn cells(items: &[String], w: f32) -> Vec<[f32; 2]> {
     let v: Vec<f32> = items.iter().map(|i| segment_w(i)).collect(); let n = v.len().max(1) as f32; let even = w / n; let sum: f32 = v.iter().sum(); let same = v.iter().all(|x| *x <= even + 1.0) || sum <= 0.0;
     let mut x = 0.0; v.iter().map(|k| { let k = if same { even } else { k * w / sum }; let r = [x, k]; x += k; r }).collect()
 }
-pub fn segment_w(i: &str) -> f32 { let (s, w, e) = if old() { (13.0, 44.0, 30.0) } else { (12.5, 36.0, 26.0) }; if i.starts_with("symbol:") { w } else { gfx::text(i, &Style::new(s, 500), &Lay::default()).w + e } }
-/// Whether this is a part of the desktop itself, whose controls are rounder and larger than those in windows.
+pub fn segment_w(i: &str) -> f32 { if i.starts_with("symbol:") { 44.0 } else { gfx::text(i, &Style::new(13.0, 500), &Lay::default()).w + 30.0 } }
+/// Whether this is a part of the desktop itself, whose fields are rounder and larger than those in windows.
 pub fn old() -> bool { gfx::Letters::now() }

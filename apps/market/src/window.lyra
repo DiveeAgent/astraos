@@ -69,7 +69,7 @@ component category() { let c = CATS.find({ it.id == cat }); leaf(c.name) {
 component linux() { leaf("Legacy Apps") {
     row(gap: 16) { symbol("package", 38).color(.text2); column(gap: 3) { text("Linux Apps", 16).weight(600); text("These apps come from Flathub and each run in a sandbox. They may look different from astraOS apps. Once installed, they appear in Applications.", 12.5).color(.text2) }.fillWidth() }.padding(16).round(12).background(.card)
     if not packs.empty { tiles(packs.map({ it.merge([kind: "pack"]) })) }
-    scroll(across: true) { row(gap: 7) { for c in CHIPS { text(c.name, 12.5).weight(500).color(chip == c.id ? .text : .text2).padding(12, 6).round(7).background(chip == c.id ? .press : .clear).hover().press(0.97).onTap { chip = c.id; spawn { hub(c.id) } }.id(c.id) } } }
+    scroll(across: true) { row(gap: 7) { for c in CHIPS { button(c.name, style: chip == c.id ? .main : .soft) { chip = c.id; spawn { hub(c.id) } }.id(c.id) } } }
     let l = apps[chip]; if l == none { waits({ spawn { hub(chip) } }) } else { tiles(l) }
 } }
 component found() { let r = apps["find " + find.trim()]; leaf(t("Results for “{}”", find.trim())) {

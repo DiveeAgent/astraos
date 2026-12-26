@@ -53,9 +53,9 @@ func one(r) {
         if not r.eat("(") { r.bad = true; return 0 }
         let x = sum_(r); r.eat(")"); let k = degrees ? pi / 180 : 1; r.percent = false
         match n {
-            "sin" { return sin(x * k).round(8) }
-            "cos" { return cos(x * k).round(8) }
-            "tan" { return tan(x * k).round(8) }
+            "sin" { return sin(x * k).round(14) }
+            "cos" { return cos(x * k).round(14) }
+            "tan" { return tan(x * k).round(14) }
             "asin" { return asin(x) / k }
             "acos" { return acos(x) / k }
             "atan" { return atan(x) / k }

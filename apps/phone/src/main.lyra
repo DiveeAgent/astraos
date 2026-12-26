@@ -31,7 +31,7 @@ component picture(p) { stack {
 } }
 component tile_(symbol_, name, sub, color_, on = false, act = none) { column(gap: 9, align: .start) {
     symbol(symbol_.before("."), 22).color(.text2); column(gap: 1) { text(name, 13.5).weight(600).lines(1); small(sub).lines(2) }
-}.padding(14).fillWidth().round(12).background(on ? .press : .field).press(0.96).onTap { if act != none { act() } } }
+}.padding(14).fillWidth().round(18).background(on ? .press : .field).press(0.96).onTap { if act != none { act() } } }
 
 window main "MyAstra", width: 760, height: 600, minWidth: 620, minHeight: 500 { let p = phone(); let c = near.call
     if near.id == none { column(gap: 0) { gap(); nothing("app", "Connect Your Phone", "Sign in to the same astraID on this computer and in MyAstra on your phone.") { button("Open Settings…", style: .main) { board.launch("settings", ["page:id"]) } }; gap() }.fill() }

@@ -66,9 +66,9 @@ window "Habits", width: 900, height: 620, minWidth: 720, minHeight: 440 {
     }
     if form != none { let f = form; sheet(close: { form = none }, width: 400) {
         heading(f.of == none ? "New habit" : "Edit"); field($f.name, hint: "Read, walk, drink water…", onEnter: ready).focus()
-        grid(columns: 10, gap: 6) { for s in SIGNS { stack { symbol(f.sign == s ? s + ".fill" : s, 18).color(f.sign == s ? #ffffff : .text2) }.size(31, 31).round(7).background(f.sign == s ? f.color : .field).onTap { f.sign = s }.press(0.86) } }
+        grid(columns: 10, gap: 6) { for s in SIGNS { stack { symbol(f.sign == s ? s + ".fill" : s, 18).color(f.sign == s ? #ffffff : .text2) }.size(31, 31).round(10).background(f.sign == s ? f.color : .field).onTap { f.sign = s }.press(0.86) } }
         row(gap: 7) { for c in PALETTE { stack { gap() }.size(24, 24).round(12).background(c).border(f.color == c ? .text : .clear, 2).onTap { f.color = c }.press(0.86) } }
-        label("On which days"); row(gap: 6) { for i in 0..7 { let on_ = i in f.days; stack { text(dayName(i).slice(0, 2), 12).weight(600).color(on_ ? #ffffff : .text2) }.height(34).fillWidth().round(7).background(on_ ? f.color : .field).onTap { f.days = on_ ? f.days.filter({ it != i }) : f.days.map({ it }).addAll([i]).sorted() }.press(0.9) } }
+        label("On which days"); row(gap: 6) { for i in 0..7 { let on_ = i in f.days; stack { text(dayName(i).slice(0, 2), 12).weight(600).color(on_ ? #ffffff : .text2) }.height(34).fillWidth().round(11).background(on_ ? f.color : .field).onTap { f.days = on_ ? f.days.filter({ it != i }) : f.days.map({ it }).addAll([i]).sorted() }.press(0.9) } }
         row { label("Remind me"); gap(); if f.ring { text(when(time(2026, 1, 1, floor(f.at / 60), f.at % 60), as: "time"), 14).weight(600).digits() }; toggle($f.ring) }; if f.ring { slider(f.at, from: 300, to: 1425, step: 15) { v in f.at = round(v) } }
         row { gap(); button("Cancel") { form = none }; button(f.of == none ? "Add" : "Done", style: .main) { ready() }.disabled(f.name.trim() == "" or f.days.empty) }
     } }

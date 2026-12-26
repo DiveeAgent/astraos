@@ -73,7 +73,7 @@ window "Sudoku", width: 880, height: 640, minWidth: 700, minHeight: 520 {
                     column(gap: 10, align: .center) { symbol("trophy.fill", 46).color(#ffd60a).enter(.pop); text(fresh ? "Your best time!" : "Solved!", 21).weight(600); small(t("{} · Mistakes: {} · Hints: {}", clockText(game.time), game.slips, game.helps)).center(); gap(4); button("New Game", style: .main) { asking = true }.fillWidth() }.padding(20).round(12).background(.card).enter(.pop)
                 } else {
                     row(gap: 0) { tool_("Undo", "arrow-counter-clockwise", false, back); gap(); tool_("Erase", "eraser", false, wipe); gap(); tool_("Notes", "pencil-simple", pencil, { pencil = not pencil }); gap(); tool_("Hint", "lightbulb", false, help_) }
-                    grid(columns: 3, gap: 8) { for n in 1..10 { let left = 9 - game.put.tally({ it == n }); stack { text(str(n), 27).weight(500).digits().color(left <= 0 ? .text3 : pencil ? .text : .accent).at(0.5, 0.36); text(left > 0 ? str(left) : "✓", 11).digits().color(.text3).at(0.5, 0.86) }.height(66).fillWidth().round(10).background(.field).onTap { write_(n) }.press(0.92).disabled(left <= 0) } }
+                    grid(columns: 3, gap: 8) { for n in 1..10 { let left = 9 - game.put.tally({ it == n }); stack { text(str(n), 27).weight(500).digits().color(left <= 0 ? .text3 : pencil ? .text : .accent).at(0.5, 0.36); text(left > 0 ? str(left) : "✓", 11).digits().color(.text3).at(0.5, 0.86) }.height(66).fillWidth().round(16).background(.field).onTap { write_(n) }.press(0.92).disabled(left <= 0) } }
                 }
                 gap(); small("Arrows choose a cell, N writes notes.").center(); gap(14)
             }.padding(right: 20, left: 16).width(276).background(.side)

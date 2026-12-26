@@ -25,7 +25,7 @@ every 0.5 { if film != none { film.now = now() } }
 window "Camera", width: 760, height: 600, minWidth: 460, minHeight: 400 {
     stack {
         stack { gap() }.fill().background(#000000)
-        if wrong == "none" { nothing("camera-slash", "No camera found", "Connected disks appear here automatically.").key("r") { look() } }
+        if wrong == "none" { nothing("camera-slash", "No camera found", "Connect a camera and it appears here automatically.").key("r") { look() } }
         else { image("live:camera").fill(); if player.wrong != "" { nothing("camera-slash", "The camera is not responding", "It may be in use by another app.") } }
         if flash { stack { gap() }.fill().background(#ffffff).enter(.none).exit(.fade) }
         if left > 0 { text(str(left), 150).weight(600).color(#ffffff).shadow(30).id("n" + left).enter(.pop).exit(.fade) }

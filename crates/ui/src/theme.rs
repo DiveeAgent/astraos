@@ -13,7 +13,7 @@ impl Theme {
         use Tone::*; let d = self.dark; let p = |a: u32, b: u32| hex(if d { b } else { a });
         match t {
             Text => if d { white(0.96) } else { hex(0x17161a).with_a(0.96) }, Text2 => if d { white(0.62) } else { hex(0x1c1b22).with_a(0.62) }, Text3 => if d { white(0.36) } else { hex(0x1c1b22).with_a(0.38) },
-            Accent => self.calm(), OnAccent => self.accent.ink(),
+            Accent => self.calm(), Bright => self.accent, OnAccent => self.accent.ink(),
             Window => if self.quiet { p(0xf7f7f8, 0x1b1b1e) } else { p(0xf6f5f8, 0x18171c) }, Side => if self.quiet { if d { white(0.028) } else { black(0.026) } } else { self.side() }, Card => match (d, self.quiet) { (true, true) => white(0.045), (true, _) => white(0.058), (_, true) => white(0.95), _ => white(0.92) }, Field => if d { white(0.085) } else { black(0.055) },
             Line => if d { white(0.095) } else { black(0.085) }, Hover => if d { white(0.075) } else { black(0.05) }, Press => if d { white(0.14) } else { black(0.10) },
             Panel => if d { hex(0x24222b).with_a(0.58) } else { hex(0xfbfafd).with_a(0.74) }, Menu => if d { hex(0x2a2831).with_a(0.72) } else { hex(0xfbfafd).with_a(0.86) },
@@ -23,7 +23,7 @@ impl Theme {
     }
     /// The glass at the side of a window.
     fn side(&self) -> Color { if self.dark { hex(0x1f1d26).with_a(0.62) } else { hex(0xf5f3f9).with_a(0.80) } }
-    /// The chosen colour without its neon edge: as it is on what one presses.
+    /// The chosen colour without its neon edge, for what is chosen, words and small signs in windows. Buttons and switches have it as it is (`Tone::Bright`).
     pub fn calm(&self) -> Color { if !self.quiet { return self.accent; } self.accent.mix(black(1.0), 0.06).mix(hex(0x808080), 0.07) }
     pub fn col(&self, c: Col) -> Color { match c { Col::C(c) => Color(c), Col::T(t, a) => self.tone(t).fade(a) } }
     pub fn fill(&self, f: &Fill) -> Paint {

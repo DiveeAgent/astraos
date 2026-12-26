@@ -27,7 +27,7 @@ window "Videos", width: 960, height: 620, minWidth: 520, minHeight: 340 {
             stack { gap() }.fill().background(#000000); image("live:videos").fit().fill()
             if player.busy { ring(none, 44) }; if player.wrong != "" { nothing("film-slate", player.wrong, player.path.name) }
             if little { let on = idle < 2 or player.paused
-                stack { row(gap: 20) { for b in [["clock-counter-clockwise", { player.skip(-10) }, 19], [player.paused ? "play.fill" : "pause.fill", { player.toggle() }, 30], ["corners-out", { small_() }, 19]] { stack { symbol(b[0], b[2]).color(#ffffff) }.size(b[2] + 24, b[2] + 24).round(14).background(#00000080).press(0.86).onTap { b[1]() } } } }.fill().background(#00000050).opacity(on ? 1 : 0)
+                stack { row(gap: 20) { for b in [["clock-counter-clockwise", { player.skip(-10) }, 19], [player.paused ? "play.fill" : "pause.fill", { player.toggle() }, 30], ["corners-out", { small_() }, 19]] { stack { symbol(b[0], b[2]).color(#ffffff) }.size(b[2] + 24, b[2] + 24).round(30).background(#00000080).press(0.86).onTap { b[1]() } } } }.fill().background(#00000050).opacity(on ? 1 : 0)
                 column { gap(); progress(player.length > 0 ? player.pos / player.length : 0) }.fill().padding(10, 8).opacity(on ? 1 : 0)
             } else { column(gap: 0, align: .fill) {
                 row(gap: 10) { gap(70); iconButton("caret-left.bold", tip: "Back") { back() }; text(player.path.stem, 14).weight(600).lines(1).fillWidth() }.height(52).padding(right: 14).background(#00000066).opacity(bar ? 1 : 0)
