@@ -25,7 +25,7 @@ jobs:
         with: { path: "~/.cargo/registry\ntarget", key: "test-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}", restore-keys: "test-" }
       - run: rustup toolchain install $RUST --profile minimal && rustup default $RUST
       - run: cargo test --workspace --locked --no-fail-fast
-      - run: cargo build -q --locked -p apkg && python3 tools/words.py # (is there a word without a translation?)
+      - run: cargo build -q --locked -p lyra --bin apkg && python3 tools/words.py # (is there a word without a translation?)
 
   # the kernel, its drivers and the programs of FreeTNU, once for each version of it
   freetnu:
@@ -102,7 +102,7 @@ jobs:
         run: |
           # (the key of the apps, in base64; without it they are signed for this image only)
           if [ -n "$APPS_KEY" ]; then mkdir -p keys; (umask 077; printf %s "$APPS_KEY" | base64 -d > keys/astraos-apps.key); fi
-          cargo build --release --locked -p apkg -p release
+          cargo build --release --locked -p lyra -p release
           tools/build.sh -p astrad -p lyra -p guest -p link; tools/build.sh desktop; ls -la target/x86_64-unknown-linux-musl/release | grep -v '\.d$'
       - name: The image
         run: |
@@ -125,6 +125,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         env: { GH_TOKEN: "${{ github.token }}", ASTRA_OTA_KEY: "${{ secrets.ASTRA_OTA_KEY }}" }
         run: |
+          if [ "$(gh release view "v$V" --json isDraft -q .isDraft 2>/dev/null)" = false ]; then echo "$V is out already"; exit 1; fi
           gh release view "v$V" >/dev/null 2>&1 || gh release create "v$V" --draft --verify-tag --title "astraOS $V" --notes-file "docs/releases/$V.txt"
           if [ -n "$ASTRA_OTA_KEY" ]; then
             target/release/astra-release make --version "$V" --bundle "out/astraOS-$V.tnuup" --iso "out/astraOS-$V.iso" --notes "docs/releases/$V.txt" --out signed

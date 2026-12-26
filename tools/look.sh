@@ -8,7 +8,7 @@
 # Everything lies in build/look; your own files are not touched.
 set -e
 cd "$(dirname "$0")/.."; d=$PWD/build/look; mkdir -p "$d/home"
-cargo build -q --release -p sysboard -p lyra -p apkg
+cargo build -q --release -p sysboard -p lyra
 [ -d build/apps ] || tools/apps.sh build/apps build/stub.key
 export ASTRA_APPS=$PWD/build/apps ASTRA_CONFIG=$d/conf ASTRA_SOCKET=$d/astra.sock ASTRA_RUN=$PWD/target/release/astra-run
 HOME=$d/home exec target/release/sysboard --script "${1:-tools/look.txt}" --out "${2:-build/look}" --size "${SIZE:-1440x900}" --scale "${SCALE:-1.5}"

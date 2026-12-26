@@ -8,7 +8,7 @@ Rust 1.100 is enough, on Linux and macOS. `tools/look.sh` runs the desktop witho
 
 ```sh
 tools/look.sh                                # build/look/*.png
-cargo build --release -p apkg -p lyra        # the tool for apps, and what runs them
+cargo build --release -p lyra                # what runs apps, and the tool that packs them (apkg)
 target/release/apkg check apps/notes         # reads an app and tells what is wrong
 ```
 
@@ -33,7 +33,7 @@ Needs Linux or macOS with Python 3, Rust, `xorriso`, `clang`, `lld`, `llvm`, and
 
    ```sh
    cargo fetch --locked
-   cargo build --release -p apkg
+   cargo build --release -p lyra
    sh tools/miria.sh
    tools/build.sh -p astrad -p lyra -p guest -p link
    tools/build.sh desktop
