@@ -12,7 +12,7 @@ on:
   push: { branches: [main], tags: ["v*"], paths-ignore: ["docs/**", "**.md"] }
   pull_request:
   workflow_dispatch:
-concurrency: { group: "build-${{ github.ref }}", cancel-in-progress: "${{ !startsWith(github.ref, 'refs/tags/') }}" }
+concurrency: { group: "build-${{ github.event_name }}-${{ github.ref }}", cancel-in-progress: "${{ !startsWith(github.ref, 'refs/tags/') }}" }
 permissions: { contents: read }
 env: { RUST: "1.100.1", CARGO_TERM_COLOR: never }
 jobs:
@@ -25,7 +25,7 @@ jobs:
         with: { path: "~/.cargo/registry\ntarget", key: "test-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}", restore-keys: "test-" }
       - run: rustup toolchain install $RUST --profile minimal && rustup default $RUST
       - run: cargo test --workspace --locked --no-fail-fast
-      - run: python3 tools/words.py
+      - run: cargo build -q --locked -p apkg && python3 tools/words.py # (is there a word without a translation?)
 
   # the kernel, its drivers and the programs of FreeTNU, once for each version of it
   freetnu:

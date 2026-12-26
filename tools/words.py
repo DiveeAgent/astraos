@@ -14,7 +14,8 @@ import glob, json, os, re, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); # marks of file formats and words that are looked for in letters: the same everywhere
 SAME = {"QUOTED-PRINTABLE", "WORK", "CELL", "MOBILE", "END:VCARD", "Path=", "in allegato", "ti allego", "vi allego", "pièce jointe", "im anhang", "em anexo", '<incomingServer type="imap"', "LicenseRef-proprietary", "Name=", "h:mm a", "XXXX XXXX XXXX XXXX …", "SHELL"}
 LANGS = ["it", "es", "fr", "de", "pt"]
-def lyra(*a): return subprocess.run([ROOT + "/target/release/apkg", "words", *a], check=True, capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout.split("\n")
+APKG = next((p for p in (ROOT + "/target/release/apkg", ROOT + "/target/debug/apkg") if os.path.exists(p)), None) or sys.exit("first: cargo build -p apkg")
+def lyra(*a): return subprocess.run([APKG, "words", *a], check=True, capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout.split("\n")
 def plain(s): return s.replace('\\"', '"').replace("\\u{2019}", "’").replace("\\u{201c}", "“").replace("\\u{201d}", "”").replace("\\u{2026}", "…")
 def letters(s): return re.search(r"[^\W\d_]{2}", s.replace("{}", "").replace("\\n", " "))
 SMALL = set(open(os.path.dirname(os.path.abspath(__file__)) + "/words-small.txt").read().split())
@@ -66,7 +67,7 @@ def main():
     src = sources()
     if not a:
         for l in LANGS: d = read(l); print(f"{l}: {sum(s in d for s in src)} of {len(src)}, {sum(s not in src for s in d)} of no use")
-        return
+        sys.exit(any(s not in read(l) for l in LANGS for s in src))
     d = read(a[0])
     if len(a) > 1:
         bad = 0
