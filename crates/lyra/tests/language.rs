@@ -28,6 +28,16 @@ fn run_in(words: &[(&str, &str)], src: &str) -> String {
 #[test] fn bindings() { assert_eq!(run("var a = [n: 1]\nfunc set(b) { b.value = 7 }\nset($a.n)\nlet r = a.n"), "7"); }
 #[test] fn quick() { let t = std::time::Instant::now(); assert_eq!(run("var r = 0\nfor i in 0..1000000 { r += i % 7 }"), "2999997"); eprintln!("a million rounds: {:?}", t.elapsed()); }
 
+/// What the Calculator (and the Converter in it) makes of a line; what is not a
+/// number is refused, and not taken for 0.
+#[test]
+fn the_calculator_reckons() {
+    let src = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../apps/calculator/src/reckon.lyra")).unwrap();
+    for (line, r) in [("1+2×3", "7"), ("5.", "5"), (".5+1", "1.5"), ("5.+1", "6"), ("200+10%", "220"), ("2(3+4)", "14"), ("−(2−5)", "3"), ("2^10", "1024"), ("5!", "120"), ("√9", "3"), ("sin(90)", "1"), ("0", "0"),
+        ("1.2.3", "none"), ("1.000.5", "none"), (".", "none"), ("2+", "none"), ("abc", "none"), ("", "none")] {
+        assert_eq!(run(&format!("var degrees = true\n{src}\nlet v = reckon(\"{line}\")\nlet r = v == none ? \"none\" : v")), r, "{line}");
+    }
+}
 /// What an app has not asked for, it may not do.
 #[test]
 fn an_app_stays_in_its_place() {
