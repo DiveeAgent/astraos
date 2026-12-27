@@ -39,6 +39,13 @@ You need a 64-bit PC (Intel or AMD, from about 2013 on) with 4 GB of memory, a U
 2. Write it to the stick with [balenaEtcher](https://etcher.balena.io), Rufus (in DD mode) or `dd`. This erases the stick.
 3. Start the computer from the stick. You can try astraOS first; **Install astraOS** puts it on the disk.
 
+astraOS can have the whole disk, or share it with Windows or another Linux: the installer makes room, and you choose the system whenever the computer starts. **Manage partitions** creates, resizes and deletes partitions by hand. Before you share a disk:
+
+- Back up what matters to you.
+- Turn off Secure Boot in the UEFI settings.
+- Shut Windows down completely (hold <kbd>Shift</kbd> while you click *Shut down*).
+- If Windows is encrypted with BitLocker, have the [recovery key](https://aka.ms/myrecoverykey) ready. An encrypted partition is made smaller in Windows itself, with *Shrink Volume* in Disk Management.
+
 From then on it keeps itself up to date from the releases of this repository.
 
 ## Build it
@@ -53,6 +60,7 @@ The whole system, with its kernel and packages, is built by [GitHub Actions](.gi
 
 | | |
 | --- | --- |
+| [`startup/`](startup) | what asks for the system when a computer with several starts |
 | [`sysboard/`](sysboard) | the desktop: windows, bar, Dock, panels, lock screen, setup |
 | [`crates/sysanim`](crates/sysanim) | the animation engine |
 | [`crates/gfx`](crates/gfx), [`crates/ui`](crates/ui) | drawing, and the controls every window is made of |

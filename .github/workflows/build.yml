@@ -89,6 +89,9 @@ jobs:
         with: { name: freetnu }
       - uses: actions/download-artifact@v4
         with: { name: miria, path: build/miria }
+      # (it builds what asks for the system at the start: startup/startup.c)
+      - uses: mlugg/setup-zig@v2
+        with: { version: 0.17.1 }
       - name: The version
         run: |
           v=$(sed -n 's/^version = "\([0-9.]*\)"$/\1/p' Cargo.toml | head -1 | sed 's/^\([0-9]*\.[0-9]*\)\.0$/\1/'); echo "V=$v" >> "$GITHUB_ENV"; echo "astraOS $v"
@@ -97,7 +100,7 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*; sudo apt-get update -q >/dev/null || true
-          sudo apt-get install -yq --no-install-recommends xorriso zstd musl-tools qemu-system-x86 qemu-system-gui ovmf >/dev/null
+          sudo apt-get install -yq --no-install-recommends xorriso zstd musl-tools qemu-system-x86 qemu-system-gui ovmf ntfs-3g dosfstools >/dev/null
           rustup toolchain install $RUST --profile minimal && rustup default $RUST; cargo fetch --locked
           tar --zstd -xf freetnu.tar.zst && rm freetnu.tar.zst; chmod +x build/miria/v*/*; python3 tools/universe.py | tail -3; df -h . | tail -1
       - name: Our programs
@@ -128,6 +131,12 @@ jobs:
         run: |
           sudo chmod 666 /dev/kvm || true; df -h . | tail -1
           python3 tools/tryiso.py "out/astraOS-$V.iso" pictures/uefi && python3 tools/tryiso.py "out/astraOS-$V.iso" pictures/bios --bios
+      # beside another system: it has to start afterwards, with all of its files
+      - name: Can it be installed beside Windows?
+        id: beside
+        if: ${{ !cancelled() && steps.image.outcome == 'success' }}
+        run: |
+          sudo chmod 666 /dev/kvm || true; python3 tools/tryiso.py "out/astraOS-$V.iso" pictures/beside --beside
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: pictures, path: pictures, retention-days: 14 }
@@ -138,7 +147,7 @@ jobs:
       # of a version whose first pictures here were empty: whoever signs it looks at
       # them; what the runner signs by itself must have started)
       - name: The release
-        if: ${{ !cancelled() && steps.image.outcome == 'success' && steps.installs.outcome == 'success' && startsWith(github.ref, 'refs/tags/') }}
+        if: ${{ !cancelled() && steps.image.outcome == 'success' && steps.installs.outcome == 'success' && steps.beside.outcome == 'success' && startsWith(github.ref, 'refs/tags/') }}
         env: { GH_TOKEN: "${{ github.token }}", ASTRA_OTA_KEY: "${{ secrets.ASTRA_OTA_KEY }}", STARTS: "${{ steps.starts.outcome }}" }
         run: |
           if [ "$(gh release view "v$V" --json isDraft -q .isDraft 2>/dev/null)" = false ]; then echo "$V is out already"; exit 1; fi

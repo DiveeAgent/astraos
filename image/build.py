@@ -60,8 +60,8 @@ def licences(idx):
     return "\n".join(o) + "\n"
 
 # programs of others that ours start: without one of them something would wait for ever
-NEEDED = "curl nmcli tpkg wpctl pw-play pw-record mpv ffmpeg gsettings flatpak bwrap Xwayland unsquashfs 7z unzip zip pdftoppm heif-dec useradd usermod userdel gpasswd ps sha256sum tnu-update invidio dbus-update-activation-environment mkfs.ext4 mkfs.exfat mkfs.ntfs xdg-open firefox".split()
-NEEDED_FILES = ["usr/share/limine/limine", "usr/share/limine/limine-bios.sys", "usr/share/limine/BOOTX64.EFI", "System/Library/Astra/boot/limine.conf", "System/Library/Astra/boot/start.png", "System/Library/Astra/boot/start.splash"]
+NEEDED = "curl nmcli tpkg wpctl pw-play pw-record mpv ffmpeg gsettings flatpak bwrap Xwayland unsquashfs 7z unzip zip pdftoppm heif-dec useradd usermod userdel gpasswd ps sha256sum tnu-update invidio dbus-update-activation-environment mkfs.ext4 mkfs.exfat mkfs.ntfs mkfs.vfat ntfsresize ntfsfix resize2fs dumpe2fs e2fsck fsck.vfat fsck.exfat xdg-open firefox".split()
+NEEDED_FILES = ["usr/share/limine/limine", "usr/share/limine/limine-bios.sys", "usr/share/limine/BOOTX64.EFI", "System/Library/Astra/boot/limine.conf", "System/Library/Astra/boot/start.png", "System/Library/Astra/boot/start.splash", "System/Library/Astra/boot/startup.efi", "System/Library/Astra/boot/art"]
 def needed():
     there = {f for d in ("bin", "sbin", "usr/bin", "usr/sbin", "usr/libexec") if os.path.isdir(path(d)) for f in os.listdir(path(d))}
     gone = [n for n in NEEDED if n not in there]
@@ -113,7 +113,8 @@ def dress(test):
     v = re.search(r"^Version=(\d+)([\d.]*)$", read(e + "application.ini"), re.M); write("System/Library/Astra/browser/engine.js", f'engine["{v[1]}"] = "{v[1]}{v[2]}";\n')
     # how it starts from a disk (astrad puts this there: astrad/src/install.rs)
     b = path("System/Library/Astra/boot"); os.makedirs(b, exist_ok=True); pics = art()
-    for f in ["start.png", "start.splash"]: shutil.copyfile(f"{pics}/{f}", f"{b}/{f}")
+    for f in ["start.png", "start.splash", "art"]: shutil.copyfile(f"{pics}/{f}", f"{b}/{f}")
+    chooser(b + "/startup.efi")
     write("System/Library/Astra/boot/limine.conf", limine("root=PARTUUID=@ROOT@ " + OPTIONS, ["start.splash"]))
     apps = path("System/Applications"); os.makedirs(apps, exist_ok=True)
     for f in ours: shutil.copyfile(f, os.path.join(apps, os.path.basename(f)))
@@ -154,6 +155,13 @@ def stage(test):
     base.edition_config = lambda idx: None
     base.stamp_version = lambda: dress(test)
     base.main()
+
+def chooser(to):
+    """what asks for the system where there are several (startup/startup.c)"""
+    if not shutil.which("zig"): sys.exit("zig is missing: it builds startup/startup.c")
+    subprocess.run(["zig", "cc", "-target", "x86_64-uefi", "-O2", "-ffreestanding", "-fno-stack-protector", "-fshort-wchar", "-mno-red-zone", "-nostdlib", "-Wall", "-Wextra", "-Wl,-e,EfiMain", "-o", to, ROOT + "/startup/startup.c"], check=True)
+    for x in glob.glob(os.path.splitext(to)[0] + ".*"):
+        if x != to: os.remove(x)
 
 def art():
     d = os.path.join(OUT, "art")
