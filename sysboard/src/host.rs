@@ -12,7 +12,8 @@ pub struct Net { pub name: String, pub signal: u8, pub locked: bool, pub saved: 
 pub struct Dev { pub name: String, pub mac: String, pub kind: String, pub paired: bool, pub on: bool, pub battery: Option<u8> }
 #[derive(Clone, PartialEq, Debug, Default, serde::Serialize)]
 pub struct Sys {
-    pub wifi: bool, pub wifi_there: bool, pub net: String, pub signal: u8, pub nets: Vec<Net>, pub joining: String, pub cable: bool,
+    pub wifi: bool, pub wifi_there: bool, pub net: String, pub signal: u8, pub nets: Vec<Net>, pub joining: String, pub cable: bool, /// there is a network port (a cable may be missing)
+    pub port: bool,
     pub bt: bool, pub bt_there: bool, pub devs: Vec<Dev>, pub volume: f32, pub mute: bool, pub mic: f32, pub outs: Vec<(String, String, bool)>, pub ins: Vec<(String, String, bool)>, pub light: f32, pub light_there: bool,
     pub battery: Option<f32>, pub charging: bool, pub left: String, pub saver: bool, pub name: String, pub user: String, pub full_name: String, pub version: String, pub cpu: String, pub gpu: String, pub ram: f32, pub disk: [f64; 2], pub awake: bool, /// what the maker calls the computer; whether there is a network at all
     pub model: String, pub online: bool,
@@ -102,7 +103,7 @@ fn look(s: &mut Sys, slow: bool) {
     s.battery = bat; s.charging = chg;
     let v = run("wpctl", &["get-volume", "@DEFAULT_AUDIO_SINK@"]); if let Some(q) = v.split_whitespace().nth(1).and_then(|q| q.parse().ok()) { s.volume = q; s.mute = v.contains("MUTED"); }
     s.light_there = false; for e in std::fs::read_dir("/sys/class/backlight").into_iter().flatten().flatten() { let p = e.path().display().to_string(); if let (Some(a), Some(m)) = (num(format!("{p}/brightness")), num(format!("{p}/max_brightness"))) { s.light = (a / m.max(1.0)) as f32; s.light_there = true; } }
-    s.cable = false; for e in std::fs::read_dir("/sys/class/net").into_iter().flatten().flatten() { let n = e.file_name().to_string_lossy().into_owned(); if n.starts_with("wl") { s.wifi_there = true; } else if n.starts_with('e') && read(&format!("/sys/class/net/{n}/operstate")) == "up" { s.cable = true; } }
+    s.cable = false; s.port = false; for e in std::fs::read_dir("/sys/class/net").into_iter().flatten().flatten() { let n = e.file_name().to_string_lossy().into_owned(); if n.starts_with("wl") { s.wifi_there = true; } else if !n.starts_with("lo") && !n.contains(':') { s.port |= std::path::Path::new(&format!("/sys/class/net/{n}/device")).exists(); if n.starts_with('e') && read(&format!("/sys/class/net/{n}/operstate")) == "up" { s.cable = true; } } }
     s.online = s.cable || !s.net.is_empty(); if !slow { return; }
     if s.wifi_there { s.wifi = run("nmcli", &["-t", "radio", "wifi"]).trim() == "enabled"; let k = SEEK.load(std::sync::atomic::Ordering::Relaxed); if k == 2 && !s.wifi { ok("nmcli", &["radio", "wifi", "on"]); }
         { static LAST: Mutex<Option<std::time::Instant>> = Mutex::new(None); let mut l = LAST.lock().unwrap(); if s.wifi && s.joining.is_empty() && l.is_none_or(|l| l.elapsed().as_secs() >= if s.nets.is_empty() || k > 0 { 9 } else { 120 }) { ok("nmcli", &["dev", "wifi", "rescan"]); *l = Some(std::time::Instant::now()); } } let saved = run("nmcli", &["-t", "-f", "NAME", "con", "show"]); let l = run("nmcli", &["-t", "-f", "IN-USE,SIGNAL,SECURITY,SSID", "dev", "wifi", "list", "--rescan", "no"]);
@@ -112,9 +113,15 @@ fn look(s: &mut Sys, slow: bool) {
 }
 fn demo_sys() -> Sys {
     let n = |name: &str, signal, locked, on| Net { name: name.into(), signal, locked, saved: on, on };
+    // (ASTRA_DEMO_NET: a computer without Wi-Fi, "cable" when at least a port is there)
+    if let Ok(k) = std::env::var("ASTRA_DEMO_NET") { return Sys { port: k == "cable", name: "astra".into(), user: "sole".into(), full_name: "Sole".into(), ram: 16.0, ..Default::default() }; }
     Sys { wifi: true, wifi_there: true, net: "Aurora".into(), signal: 82, nets: vec![n("Aurora", 82, true, true), n("Astra Guests", 70, false, false), n("Central Café", 55, false, false), n("FASTWEB-7F21", 40, true, false), n("TIM-19283746", 28, true, false)], bt: true, bt_there: true,
         devs: vec![Dev { name: "Aurora Buds".into(), kind: "headphones".into(), paired: true, on: true, battery: Some(86), mac: "1".into() }, Dev { name: "Tastiera".into(), kind: "keyboard".into(), paired: true, mac: "2".into(), ..Default::default() }],
         volume: 0.62, light: 0.74, light_there: true, mic: 0.7, battery: Some(0.82), left: "5:10".into(), name: "astra".into(), model: "A laptop".into(), online: true, user: "sole".into(), full_name: std::env::var("ASTRA_DEMO_NAME").unwrap_or("Sole".into()), version: "27.0".into(), cpu: "11th Gen Intel Core i7-11370H".into(), gpu: "Intel Iris Xe".into(), ram: 16.0, disk: [126e9, 512e9], outs: vec![("1".into(), "Altoparlanti".into(), true), ("2".into(), "Aurora Buds".into(), false)], ..Default::default() }
+}
+impl Sys {
+    /// Why no network is shown: still searching, no cable, or no card at all.
+    pub fn no_net(&self) -> &'static str { if self.wifi_there { "Searching for networks…" } else if self.port { "The network port of this computer has no connection. Check the cable." } else { "No Wi-Fi was found in this computer. Connect a cable or a USB network adapter." } }
 }
 /// Where the things in the Trash are.
 pub fn bin() -> std::path::PathBuf { crate::conf::home().join(".local/share/Trash/files") }

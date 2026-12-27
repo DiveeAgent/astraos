@@ -48,6 +48,8 @@ pub fn work(what: &str, w: &Value, p: &Peer, say: &mut dyn FnMut(Value)) -> Out 
         "finger.state" | "finger.stop" | "finger.wait" | "finger.add" | "finger.remove" => { if setup || rescue { return Err("not now".into()); } let k = &what[7..]; let u = if matches!(k, "add" | "remove") { sure(p, w)? } else { person(p)? }; let u = if p.uid == 0 { s("user") } else { u }; crate::finger::work(k, w, &u, say) }
         "user.switch" => { let u = s("user"); if !people::load().all.iter().any(|x| x.user == u) || !people::check(&u, &s("word")) { return Err("wrong".into()); } let mut a = people::load(); a.last = u.clone(); people::save(&a); end_board(Next { user: u, open: true }); Ok(Value::Null) }
         // is this computer activated? (the server says so)
+        // (whoever sets a computer up sees what it is made of; so does the system itself)
+        "parts" => { if !setup && !rescue && !crate::device::live() && p.uid != 0 { return Err("not now".into()); } Ok(crate::parts::look()) }
         "device" => Ok(crate::device::look()), "device.check" => { crate::device::check()?; Ok(crate::device::look()) }
         "developer" => { let u = sure(p, w)?; if w["on"] != true { crate::device::open(None)?; return Ok(Value::Null); } if crate::device::check()?.dev.is_empty() { return Err("Your astraID does not have developer access".into()); } log(&format!("developer options: {u}")); crate::device::open(Some(&u))?; Ok(Value::Null) }
         // what the Market has from the system itself: only what its list names, so

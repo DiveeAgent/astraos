@@ -38,7 +38,7 @@ on open(l) { for f in l { if f.starts("page:") { go(f.after("page:")) } } }
 on active { conf = board.ask("conf"); ask() }
 on news(k) { if k == "conf" { conf = board.ask("conf") }; if k == "face" { stamp += 1 } }
 every 1.5 { if win.id >= 0 { ask() } }
-func go(p) { page = p == "brightness" ? "display" : p == "updates" ? "update" : p; find = "" }
+func go(p) { page = p == "brightness" ? "display" : p == "updates" ? "update" : p; find = ""; ask() }
 
 window "Settings", width: 860, height: 620, minWidth: 720, minHeight: 440 {
     split {
@@ -78,7 +78,7 @@ component leaf(name, back, inside) {
         scroll { column(gap: 16, align: .fill) { inside() }.padding(left: 22, right: 22, top: 2, bottom: 26) }.fill()
     }.fill()
 }
-component more(name, sign, c, to, value = "") { setting(name, symbol: sign, color: c, onTap: { page = to }) { small(value).lines(1); symbol("caret-right", 12).color(.text3) } }
+component more(name, sign, c, to, value = "") { setting(name, symbol: sign, color: c, onTap: { go(to) }) { small(value).lines(1); symbol("caret-right", 12).color(.text3) } }
 /// What a page is for, in a sentence.
 component intro(words) { text(words, 12.5).color(.text2).padding(left: 12, right: 12, top: 0, bottom: 2) }
 

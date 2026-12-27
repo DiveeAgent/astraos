@@ -7,6 +7,7 @@ mod device;
 mod disk;
 mod finger;
 mod install;
+mod parts;
 mod people;
 mod rescue;
 mod session;

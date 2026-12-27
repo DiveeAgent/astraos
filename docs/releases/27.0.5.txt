@@ -1,0 +1,6 @@
+Computers on which neither keyboard and mouse nor the network worked: on a PC with an ASRock H810M-H and an Intel Core Ultra 5 225F no key did anything and no network was found. We have no such computer here, so we cannot promise that this was the cause; but a computer whose firmware keeps every device locked out of memory shows exactly these faults, and it works now. Please tell us if yours still does not.
+If a computer has no working keyboard or mouse, the installer and the first start now show a page called Hardware report after a while. Take a photo of it and send it to us: it says what the system found and why something did not start. It closes as soon as a key or the mouse answers.
+When no network is found, the page says whether the cable is missing or whether the computer has no network device that works, and the hardware report can be opened from there.
+Newer network chips by Realtek are recognised.
+Developer options in Settings no longer flash as switched off for a moment when they are on.
+New system core, FreeTNU 0.5.22.
