@@ -17,12 +17,14 @@ fn kernel(log: &str) -> Vec<String> {
 }
 /// The number people know: programs are told 100.5.21, so that none takes it for an old Linux.
 fn release(r: &str) -> &str { let r = r.split('-').next().unwrap_or(r); if r.starts_with("100.") { &r[2..] } else { r } }
+/// What the kernel has left out because its driver failed ("em0 failed, going on without it: ...").
+fn failed(s: &str) -> Vec<String> { s.lines().map(plain).filter(|l| !l.trim().is_empty()).collect() }
 /// Is there something to type or point with? (A PS/2 port is there even when nothing is in it: only a mouse on it answers.)
 fn hands(usb: &str, log: &str, power: &[String]) -> bool { usb.contains("keyboard or pointer") || log.contains("PS/2 mouse on") || log.contains("touchpad:") || power.iter().any(|t| t == "Battery") }
 pub fn look() -> Value {
     let usb = read("/proc/driver/usb"); let log = std::process::Command::new("dmesg").output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default(); let power: Vec<String> = names("/sys/class/power_supply").iter().map(|n| read(&format!("/sys/class/power_supply/{n}/type"))).collect();
     let id = |k: &str| read(&format!("/sys/class/dmi/id/{k}")); let mut v = vec![format!("astraOS {}, FreeTNU {}", read("/etc/os-release").lines().find_map(|l| l.strip_prefix("VERSION_ID=")).unwrap_or("").trim_matches('"'), release(&read("/proc/sys/kernel/osrelease"))), ["board_vendor", "board_name", "bios_version", "bios_date"].iter().map(|k| id(k)).filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" "), read("/proc/cpuinfo").lines().find_map(|l| l.strip_prefix("model name")).map_or(String::new(), |l| l.trim_start_matches([' ', '\t', ':']).to_string())];
-    v.extend(usb.lines().map(|l| l.trim_end().to_string()).filter(|l| !l.ends_with("  empty")));
+    v.extend(failed(&read("/proc/driver/failed"))); v.extend(usb.lines().map(|l| l.trim_end().to_string()).filter(|l| !l.ends_with("  empty")));
     let net: Vec<String> = names("/sys/class/net").into_iter().filter(|n| n != "lo" && n != "lo0").map(|n| format!("{n} {}", read(&format!("/sys/class/net/{n}/operstate")))).collect(); v.push(format!("network: {}", if net.is_empty() { "no card is used".into() } else { net.join(", ") }));
     let k = kernel(&log); v.extend(k); v.retain(|l| !l.trim().is_empty()); v.dedup();
     json!({ "hands": hands(&usb, &log, &power), "lines": v })

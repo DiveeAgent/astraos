@@ -2309,3 +2309,6 @@ Show hardware report = Mostra rapporto hardware
 Hardware report = Rapporto hardware
 Take a photo of this page and send it to us. Press any key to close it. = Fotografa questa pagina e inviacela. Premi un tasto qualsiasi per chiuderla.
 No keyboard or mouse has answered yet. Take a photo of this page and send it to us; it closes as soon as you type or move the mouse. = Nessuna tastiera e nessun mouse ha ancora risposto. Fotografa questa pagina e inviacela: si chiude appena premi un tasto o muovi il mouse.
+Some hardware is not in use = Dell'hardware non è in uso
+A driver stopped working, so astraOS started without it. Open Settings › General › About this computer to see the hardware report. = Un driver ha smesso di funzionare, quindi astraOS si è avviato senza. Apri Impostazioni › Generali › Informazioni su questo computer per vedere il rapporto hardware.
+What astraOS finds in this computer, on one page = Che cosa trova astraOS in questo computer, su una pagina

@@ -43,6 +43,7 @@ component about() { leaf("About this computer", "general") {
         if (drawn ?? "") != "" { setting("Rendered by", symbol: "paint-brush.fill", color: hue.pink, sub: drawn == "card" ? "" : "No graphics driver is in use. Performance is reduced.") { small(drawn == "card" ? "The graphics card" : "The processor") } }
         setting("Memory", symbol: "memory.fill", color: hue.orange) { small((sys.ram ?? 0).round() + " GB") }
         setting("Disk", symbol: "hard-drives.fill", color: hue.grey) { small(sys.disk == none ? "" : sys.disk[1].bytes()) }
+        setting("Hardware report", symbol: "clipboard-text.fill", color: hue.blue, sub: "What astraOS finds in this computer, on one page") { button("Show") { board.ask("parts") } }
     }
     group { setting("Licences", sub: "Open-source software and images included in astraOS", symbol: "scroll.fill", color: hue.grey, onTap: { if licences == "" { licences = try files.read("/usr/share/doc/astraos/LICENCES.txt") ?? "" }; open("licences") }) { symbol("caret-right", 14).color(.text3) } }
 } }

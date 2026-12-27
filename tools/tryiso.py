@@ -144,4 +144,4 @@ def two(d, drive, uefi, shot, there, slow):
                 if time.time() > end: shot(m, name); sys.exit(f"{name}: it does not start")
                 time.sleep(.5)
         finally: m.stop()
-main()
+if __name__ == "__main__": main()

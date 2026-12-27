@@ -203,7 +203,7 @@ def limine(options, modules):
     """The boot loader shows our picture and starts; its own words are black
     on black. In no place does it ask anything."""
     return LOOK + "\n/astraOS\n    protocol: limine\n    path: boot():/boot/freetnu\n" + "".join(f"    module_path: boot():/boot/{m}\n" for m in modules) + f"    cmdline: {options}\n"
-OPTIONS = "init=/sbin/bootd quiet splash vt=off panic=8"
+OPTIONS = "init=/sbin/bootd quiet splash vt=off panic=30"
 
 def beside(to):
     """The packages that lie beside the system on the stick (image/packs.py)."""
@@ -216,20 +216,23 @@ def beside(to):
     open(os.path.join(to, "list"), "w").write("".join(o))
 
 def iso(more):
-    lim = FREETNU + "/third_party/limine"; r = os.path.join(OUT, "iso"); shutil.rmtree(r, ignore_errors=True)
+    # ASTRA_LIMINE: a newer Limine for the ISO on computers without UEFI. The one that
+    # installed systems have (9.6.7) does not find the drive that Ventoy pretends to be.
+    lim = FREETNU + "/third_party/limine"; old = os.environ.get("ASTRA_LIMINE") or lim; r = os.path.join(OUT, "iso"); shutil.rmtree(r, ignore_errors=True)
     for d in ["boot/limine", "EFI/BOOT"]: os.makedirs(os.path.join(r, d))
     a = art()
     shutil.copyfile(KERNEL, r + "/boot/freetnu")
     subprocess.run([sys.executable, FREETNU + "/tools/pgzip.py", OUT + "/initrd.tar", r + "/boot/initrd.tar"], check=True)
     shutil.copyfile(a + "/start.png", r + "/boot/limine/start.png"); shutil.copyfile(a + "/start.splash", r + "/boot/start.splash")
     open(r + "/boot/limine/limine.conf", "w").write(limine(f"{OPTIONS} astra.live{' ' + more if more else ''}", ["initrd.tar", "start.splash"]))
-    for f in (["limine-bios.sys", "limine-bios-cd.bin"] if PC else []) + ["limine-uefi-cd.bin"]: shutil.copy(f"{lim}/{f}", r + "/boot/limine/")
+    for f in ["limine-bios.sys", "limine-bios-cd.bin"] if PC else []: shutil.copy(f"{old}/{f}", r + "/boot/limine/")
+    shutil.copy(lim + "/limine-uefi-cd.bin", r + "/boot/limine/")
     for f in ["BOOTX64.EFI", "BOOTIA32.EFI"] if PC else [EFI]: shutil.copy(f"{lim}/{f}", r + "/EFI/BOOT/")
     beside(r + "/packs")
     out = os.path.join(OUT, f"astraOS-{VERSION}{SUFFIX}.iso")
     subprocess.run(["xorriso", "-as", "mkisofs", "-R", "-r", "-J", "-V", "ASTRAOS", *(["-b", "boot/limine/limine-bios-cd.bin", "-no-emul-boot", "-boot-load-size", "4", "-boot-info-table", "-hfsplus", "-apm-block-size", "2048"] if PC else []),
                     "--efi-boot", "boot/limine/limine-uefi-cd.bin", "-efi-boot-part", "--efi-boot-image", "--protective-msdos-label", r, "-o", out], check=True, stderr=subprocess.DEVNULL)
-    if PC: subprocess.run([lim + "/limine", "bios-install", out], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if PC: subprocess.run([old + "/limine", "bios-install", out], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     print(f"{out} ({os.path.getsize(out) >> 20} MiB)")
 
 def bundle():

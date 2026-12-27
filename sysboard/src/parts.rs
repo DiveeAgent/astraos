@@ -13,14 +13,20 @@ use sysanim::{Anim, Spring};
 const FIRST: f32 = 12.0;
 const MUTE: f32 = 150.0;
 const AGAIN: f32 = 6.0;
-pub struct Parts { t: f32, next: f32, touched: bool, asked: bool, by_hand: bool, lines: Vec<String>, on: bool, a: Anim }
-impl Default for Parts { fn default() -> Parts { Parts { t: 0.0, next: 0.0, touched: false, asked: false, by_hand: false, lines: vec![], on: false, a: Anim::at(0.0) } } }
+pub struct Parts { t: f32, next: f32, touched: bool, asked: bool, by_hand: bool, lines: Vec<String>, on: bool, a: Anim, told: bool }
+impl Default for Parts { fn default() -> Parts { Parts { t: 0.0, next: 0.0, touched: false, asked: false, by_hand: false, lines: vec![], on: false, a: Anim::at(0.0), told: false } } }
 #[cfg(test)]
 impl Parts { pub fn on(&self) -> bool { self.on } }
 impl Board {
     /// Somebody typed, or moved the mouse. true: that closed the sheet, and does nothing else.
     pub fn parts_touch(&mut self, i: &In) -> bool {
         let p = &mut self.parts; p.touched = true; if !p.on { return false; } let go = !p.by_hand || matches!(i, In::Button(_, true) | In::Key(_, true)); if go { p.on = false; p.a.set_with(0.0, Spring::new(0.35, 1.0)); self.stale = true; } true
+    }
+    /// A driver that failed is left out by the kernel, and the rest goes on. Whoever
+    /// misses the device is told once, when the desktop has been there for a moment.
+    fn parts_left_out(&mut self) {
+        self.parts.told = true; if self.host.demo || !left_out(&std::fs::read_to_string("/proc/driver/failed").unwrap_or_default()) { return; }
+        self.notify_own("warning.fill", &t("Some hardware is not in use"), &t("A driver stopped working, so astraOS started without it. Open Settings › General › About this computer to see the hardware report."));
     }
     pub fn parts_show(&mut self) { let p = &mut self.parts; p.by_hand = true; p.on = true; p.a.set_with(1.0, Spring::new(0.42, 0.95)); self.parts_ask(); self.stale = true; }
     fn parts_ask(&mut self) {
@@ -32,7 +38,7 @@ impl Board {
         if !p.touched && !p.on && !p.lines.is_empty() && (v["hands"] != true || p.t >= MUTE) { p.on = true; p.by_hand = false; p.a.set_with(1.0, Spring::new(0.6, 1.0)); }
     }
     pub fn parts_tick(&mut self, dt: f32) -> bool {
-        let first = self.setup.is_some(); let p = &mut self.parts; let go = p.a.tick(dt); if !first && !p.on { return go; } p.t += dt; if p.on || !p.touched { p.next += dt; let due = if p.on { AGAIN } else if p.t < MUTE { FIRST } else { AGAIN }; if p.next >= due { p.next = 0.0; if !self.host.demo || p.on { self.parts_ask(); } } } go
+        let first = self.setup.is_some(); let p = &mut self.parts; let go = p.a.tick(dt); p.t += dt; if !first && !p.on { if !p.told && p.t > 20.0 && !self.lock.on { self.parts_left_out(); } return go; } if p.on || !p.touched { p.next += dt; let due = if p.on { AGAIN } else if p.t < MUTE { FIRST } else { AGAIN }; if p.next >= due { p.next = 0.0; if !self.host.demo || p.on { self.parts_ask(); } } } go
     }
     pub fn parts_draw(&mut self, c: &mut Rec) {
         let p = &self.parts; let k = p.a.val().clamp(0.0, 1.0); if k < 0.004 { return; } let (w, h) = (self.w, self.h);
@@ -45,6 +51,8 @@ impl Board {
         });
     }
 }
+/// Is a device among it (and not only a program that was ended)?
+fn left_out(s: &str) -> bool { s.lines().any(|l| l.contains("going on without it")) }
 #[cfg(test)]
 mod tests {
     use crate::{board::{Board, In}, conf::Conf};
@@ -55,5 +63,6 @@ mod tests {
         let mut b = new(); b.parts_say(say(true)); assert!(!b.parts.on(), "a keyboard is there: nothing to report"); b.parts_say(say(false)); assert!(b.parts.on()); b.input(In::Move(5.0, 5.0)); assert!(!b.parts.on(), "the mouse works after all"); b.parts_say(say(false)); assert!(!b.parts.on(), "and it does not come back");
         let mut b = new(); for _ in 0..200 { b.parts_tick(1.0); } b.parts_say(say(true)); assert!(b.parts.on(), "a keyboard is there and says nothing for minutes");
     }
+    #[test] fn what_was_left_out() { assert!(super::left_out("em0 failed, going on without it: KASSERT (k+1 k+2)\n")); assert!(!super::left_out("")); assert!(!super::left_out("tar failed, the program is ended: x\n")); }
     #[test] fn asked_for() { let mut b = new(); b.input(In::Move(5.0, 5.0)); b.parts_show(); assert!(b.parts.on()); b.input(In::Move(9.0, 9.0)); assert!(b.parts.on(), "it stays while the mouse moves"); b.input(In::Button(0, true)); assert!(!b.parts.on()); }
 }

@@ -123,6 +123,11 @@ jobs:
       - name: The image
         id: image
         run: |
+          if [ "$ASTRA_ARCH" = x86_64 ]; then
+            # (for the ISO only, see image/build.py)
+            mkdir limine; curl -fsSL --retry 5 -o limine.tar.xz https://github.com/limine-bootloader/limine/releases/download/v12.12.0/limine-binary.tar.xz
+            echo "112c67884dcd7c9d3c2305fa039776915ac1bd7d3eb971cb3e744ebb9218ad30  limine.tar.xz" | sha256sum -c; tar xf limine.tar.xz -C limine --strip-components=1; make -C limine >/dev/null; export ASTRA_LIMINE="$PWD/limine"
+          fi
           python3 image/build.py --iso --bundle; rm -f keys/astraos-apps.key
           mkdir -p out; mv build/image*/"$FILE.iso" build/image*/"$FILE.tnuup" out/; (cd out && sha256sum astraOS-* > "SHA256SUMS-$ASTRA_ARCH" && cat SHA256SUMS-* && ls -la)
       - name: Does it start?
@@ -149,6 +154,14 @@ jobs:
         if: ${{ !cancelled() && steps.image.outcome == 'success' && matrix.arch == 'x86_64' }}
         run: |
           sudo chmod 666 /dev/kvm || true; python3 tools/tryiso.py "out/astraOS-$V.iso" pictures/beside --beside
+      # from a stick made with Ventoy, as many people start it
+      - name: Does it start with Ventoy?
+        id: ventoy
+        if: ${{ !cancelled() && steps.image.outcome == 'success' && matrix.arch == 'x86_64' }}
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          sudo chmod 666 /dev/kvm || true; sudo apt-get install -yq --no-install-recommends exfatprogs >/dev/null
+          tools/ventoystick.sh "out/astraOS-$V.iso" stick.img; python3 tools/tryventoy.py stick.img pictures/ventoy; python3 tools/tryventoy.py stick.img pictures/ventoy-bios --bios; rm -f stick.img
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: "pictures-${{ matrix.arch }}", path: pictures, retention-days: 14 }
@@ -160,7 +173,7 @@ jobs:
         with: { name: "${{ env.FILE }}", path: out, retention-days: 7, compression-level: 0 }
       # (no release, not even a draft, of what cannot be installed. A draft may be made
       # of a version whose first pictures here were empty: whoever signs it looks at them)
-      - if: ${{ !cancelled() && (steps.image.outcome != 'success' || steps.installs.outcome != 'success' || steps.beside.outcome == 'failure') }}
+      - if: ${{ !cancelled() && (steps.image.outcome != 'success' || steps.installs.outcome != 'success' || steps.beside.outcome == 'failure' || steps.ventoy.outcome == 'failure') }}
         run: exit 1
 
   release:

@@ -1,0 +1,6 @@
+A part that fails no longer stops the computer. On a ThinkPad with an 11th generation Intel Core processor, started from a USB stick made with Ventoy, astraOS stopped with "The computer had a problem and had to stop". Now a driver that fails is left out and everything else starts. We have no such computer here and do not know yet which part it was, so please tell us how it goes on yours.
+If a part had to be left out, a notification says so. The hardware report names it: Settings, General, About this computer, Hardware report.
+If the computer still has to stop, the page now says why in small letters at the bottom, and stays for half a minute. A photo of it is what we need to find the cause.
+On older computers without UEFI, or set to legacy BIOS, astraOS did not start at all from a stick made with Ventoy ("Could not determine boot drive"). It does now.
+Every version is now also started from a stick made with Ventoy before it comes out.
+New system core, FreeTNU 0.5.23.

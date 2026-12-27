@@ -2309,3 +2309,6 @@ Show hardware report = Mostrar informe de hardware
 Hardware report = Informe de hardware
 Take a photo of this page and send it to us. Press any key to close it. = Haz una foto de esta página y envíanosla. Pulsa cualquier tecla para cerrarla.
 No keyboard or mouse has answered yet. Take a photo of this page and send it to us; it closes as soon as you type or move the mouse. = Ningún teclado ni ratón ha respondido todavía. Haz una foto de esta página y envíanosla; se cierra en cuanto pulses una tecla o muevas el ratón.
+Some hardware is not in use = Hay hardware que no se usa
+A driver stopped working, so astraOS started without it. Open Settings › General › About this computer to see the hardware report. = Un controlador dejó de funcionar, así que astraOS se inició sin él. Abre Ajustes › General › Acerca de este ordenador para ver el informe de hardware.
+What astraOS finds in this computer, on one page = Lo que astraOS encuentra en este ordenador, en una página
