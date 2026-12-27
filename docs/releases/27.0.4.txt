@@ -8,5 +8,6 @@ On ARM there are no programs for Windows, no Steam and no NVIDIA driver, because
 Computers with an Intel or AMD processor take the other image, astraOS-27.0.4.iso, as before.
 The Calculator no longer counts a number with two decimal points as 0, and a disk that is write-protected is called that. Thanks to Itvus for both.
 When a .deb package holds several apps, the main one is added and not its settings. Why a program cannot be added is now said in your language.
+⌘⇧N makes a new folder in Files and Notes, a new alarm in Clock and a new project in Astra Code; everywhere else it still opens a sticky note.
 AppImage programs show their name and icon already when you open the first one, and those for ARM that start with a program of 32 bits work.
 New system core, FreeTNU 0.5.21.
