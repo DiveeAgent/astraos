@@ -15,16 +15,18 @@ const AGAIN: f64 = 30.0;
 fn offer(p: &Value) -> Option<String> { let c = &p["can"]; c["pack"].as_str().map(String::from).or_else(|| c["card"].as_str().map(|n| format!("{CARD}{n}"))) }
 fn sign(k: &str) -> &'static str { match k { "graphics" => "graphics-card.fill", "wifi" => "wifi-high.bold", "ethernet" => "network.bold", "sound" => "speaker-high.fill", _ => "cpu.fill" } }
 fn state(k: &str) -> &'static str { match k { "good" => "Works", "basic" => "Works, without 3D acceleration", "idle" => "Not in use: the screen belongs to the other graphics card", "failed" => "The driver did not start", _ => "There is no driver for it yet" } }
+/// (the number and its unit stay on one line)
+fn size(n: f64) -> String { crate::control::size(n).replace(' ', "\u{a0}") }
 /// What a driver is, what it costs, and what one agrees to.
 fn about(c: &Value) -> String {
     let what = if c["best"] == true { t("NVIDIA's own driver, for games and 3D. By turning it on you accept the NVIDIA Software License.") } else { t("Open-source driver, experimental. If the screen stays dark, turn the computer off and on again: it then starts without the driver.") };
-    match c["size"].as_f64() { Some(n) if n > 0.0 => format!("{what} {}", tf("Size: {}", &crate::control::size(n))), _ => what }
+    match c["size"].as_f64() { Some(n) if n > 0.0 => format!("{what} {}", tf("Download: {}", &size(n))), _ => what }
 }
 /// While trying things out (ASTRA_DEMO_DRIVERS: what astrad would say).
 pub fn demo_root(d: &str) -> Option<Value> { match d { "drivers" => Some(demo()), "drivers.state" => Some(demo()["work"].clone()), _ => None } }
 pub fn demo() -> Value {
     std::env::var("ASTRA_DEMO_DRIVERS").ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| json!({ "parts": [{ "kind": "graphics", "name": "Intel Graphics (Tiger Lake)", "id": "8086:9a49", "state": "good" }, { "kind": "graphics", "name": "NVIDIA GeForce RTX 3050", "id": "10de:25a2", "state": "idle", "can": { "pack": "nvidia-driver", "on": false, "best": true, "size": 521000000 } }, { "kind": "wifi", "name": "Intel Wi-Fi", "id": "8086:a0f0", "state": "good" }, { "kind": "ethernet", "name": "Realtek Ethernet", "id": "10ec:8168", "state": "good" }, { "kind": "sound", "name": "Intel Audio", "id": "8086:a0c8", "state": "good" }],
-        "more": [{ "pack": "printing", "name": "Printers and Scanners", "about": "Finds printers and scanners on USB and in the network and sets them up.", "size": 290000000, "on": false }], "work": { "left": [], "failed": {}, "done": [] } }))
+        "more": [{ "pack": "printing", "name": "Printers and Scanners", "about": "Finds printers and scanners on USB and in the network and sets them up.", "size": 36000000, "on": false }], "work": { "left": [], "failed": {}, "done": [] } }))
 }
 
 impl Board {
@@ -38,7 +40,7 @@ impl Board {
         let all = |k: &str| v[k].as_array().cloned().unwrap_or_default(); let mut pick = |id: String| { let on = s.pick.contains(&id); toggle(on, a.on(Msg::Set(S::Driver(id, !on)))) }; let title = |x: &str| text(t(x), 12.5).weight(600).col(Tone::Text2).pad4(12.0, 0.0, 0.0, 0.0); let str = |v: &Value| v.as_str().unwrap_or("").to_string();
         let one = |sym: &'static str, name: String, sub: String, badge_: bool, right: View| row().gap(12.0).pad2(13.0, 9.0).min_h(46.0).fill_w().add(symbol(sym, 21.0).col(Tone::Text2)).add(column().gap(2.0).fill_w().add(row().gap(8.0).add(text(name, 13.5).weight(500).lines(1)).kids(badge_.then(|| badge(&t("Recommended"))))).add(text(sub, 12.0).lead(1.35).col(Tone::Text2).fill_w())).add(right);
         let mut can: Vec<View> = all("parts").iter().filter_map(|p| { let id = offer(p)?; Some(one("graphics-card.fill", str(&p["name"]), about(&p["can"]), p["can"]["best"] == true, pick(id))) }).collect();
-        can.extend(all("more").iter().map(|p| one("printer.fill", t(&str(&p["name"])), format!("{} {}", t(&str(&p["about"])), tf("Size: {}", &crate::control::size(p["size"].as_f64().unwrap_or(0.0)))), false, pick(str(&p["pack"])))));
+        can.extend(all("more").iter().map(|p| one("printer.fill", t(&str(&p["name"])), format!("{} {}", t(&str(&p["about"])), tf("Download: {}", &size(p["size"].as_f64().unwrap_or(0.0)))), false, pick(str(&p["pack"])))));
         let there: Vec<View> = all("parts").iter().map(|p| { let k = p["state"].as_str().unwrap_or(""); one(sign(p["kind"].as_str().unwrap_or("")), str(&p["name"]), t(state(k)), false, match k { "good" => symbol("check-circle.fill", 19.0).col(gfx::hex(0x30d158)), "basic" | "idle" => symbol("minus-circle.fill", 19.0).col(Tone::Text3), _ => symbol("warning-circle.fill", 19.0).col(Tone::Orange) }) }).collect();
         let mut c = column().gap(8.0).align(Side::Fill).fill_w(); if !can.is_empty() { c = c.add(title("Choose what to install")).add(group(can)).add(text(t("Downloads continue while you finish the setup. Graphics drivers start after a restart."), 12.0).col(Tone::Text2).pad4(12.0, 0.0, 12.0, 8.0)); }
         if !there.is_empty() { c = c.add(title("Found in this computer")).add(group(there)); } scroll(c).fill()

@@ -6,6 +6,12 @@ Xbox and other game controllers, touch screens, pens, and USB serial adapters su
 Disks and CD drives of many computers from about 2005 to 2012 were not found, above all with more than 4 GB of memory. They are now.
 A phone that shares its internet over USB stays connected. The system used to switch it back and forth until it gave up.
 Network cards whose signals get lost on the way (seen on an Acer Aspire VN7) are now asked by the system itself, so the cable works there too.
+Wi-Fi cards by Realtek, Qualcomm Atheros and MediaTek from about 2009 on have drivers now, taken over from Linux. We could only try them with simulated cards, so tell us how yours does.
+An iPhone shares its internet over USB, and adapters for Wi-Fi or network that begin as a CD drive switch over by themselves.
+Touchpads of laptops that are connected like an old PS/2 mouse scroll and know gestures with two and three fingers.
+The first start shows the parts of the computer and lets you choose which drivers to add. The same page is in Settings, General, Drivers.
+Printers and scanners: one package, in the Market and on the page for drivers. They set themselves up when you connect them.
+The driver by NVIDIA is offered only for cards that it supports, from the GTX 16 and RTX 20 series on.
 Gaming mice that also report as a keyboard no longer hold the Ctrl key, and a second mouse or touchpad no longer lets go of what you are dragging.
 Recovery can install a version of your choice, older ones too. Your files, apps and settings stay.
 The hardware report says more about the network, and repeats itself less.

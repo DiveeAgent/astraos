@@ -26,7 +26,7 @@ component choice(c, name, sign, sub) { let left = driving?.left ?? []; let waits
         if waits { if driving?.now?.pack == c.pack { progress(driving.now.part).width(110) } else { small("Waiting…") } } else { toggle(c.on) { v in spawn { drive(c, v) } } } } }
 component drivers() { if parts == none { spawn { partsAsk() } }; leaf("Drivers", "general") {
     intro("astraOS already has the drivers it needs to start. These can be added.")
-    let can = (parts?.parts ?? []).filter { it.can != none }; let size = { c in (c.size ?? 0) > 0 ? " " + t("Size: {}", c.size.bytes()) : "" }
+    let can = (parts?.parts ?? []).filter { it.can != none }; let size = { c in (c.size ?? 0) > 0 ? " " + t("Download: {}", c.size.bytes()) : "" }
     if parts == none { group { setting("Looking at the parts of this computer…") { progress(none).width(110) } } }
     if not can.empty or not (parts?.more ?? []).empty { group("Choose what to install") {
         for p in can { choice(p.can, p.name, "graphics-card.fill", t(p.can.best == true ? "NVIDIA's own driver, for games and 3D. By turning it on you accept the NVIDIA Software License." : "Open-source driver, experimental. If the screen stays dark, turn the computer off and on again: it then starts without the driver.") + size(p.can)) }
