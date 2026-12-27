@@ -45,7 +45,7 @@ func one(r) {
     if r.eat("√") { return sqrt(one(r)) }
     if c >= "0" and c <= "9" or c == "." {
         var n = ""; while r.now() >= "0" and r.now() <= "9" or r.now() == "." { n += r.now(); r.i += 1 }
-        return n.number() ?? 0
+        let x = n.number(); if x == none { r.bad = true; return 0 }; return x
     }
     if c >= "a" and c <= "z" {
         var n = ""; while r.now() >= "a" and r.now() <= "z" { n += r.now(); r.i += 1 }
