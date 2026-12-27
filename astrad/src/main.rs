@@ -2,6 +2,7 @@
 //! desktop as the person who uses it, starts it again should it ever stop,
 //! and does for it what only an administrator may: accounts, light of the
 //! screen, clock, power, updates.
+mod card;
 mod device;
 mod disk;
 mod finger;

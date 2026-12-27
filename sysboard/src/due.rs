@@ -13,7 +13,9 @@ use std::{collections::HashMap, path::PathBuf, time::SystemTime};
 pub struct One { pub id: String, pub title: String, pub text: String, pub symbol: String, pub at: f64, pub days: Vec<u8>, pub h: u32, pub m: u32, pub ring: bool }
 #[derive(Default)]
 pub struct Dues { all: HashMap<String, (Option<SystemTime>, Vec<One>)>, last: f64, wrote: f64 }
-fn dir() -> PathBuf { crate::conf::home().join(".local/share/astra/due") }
+#[cfg(not(test))] fn dir() -> PathBuf { crate::conf::home().join(".local/share/astra/due") }
+/// (what the person who runs the tests has to remember wakes the screen, also in the tests)
+#[cfg(test)] fn dir() -> PathBuf { std::env::temp_dir().join("astra-nothing-is-due") }
 impl One {
     fn when(&self, t: &Time) -> f64 { if self.days.is_empty() { self.at } else if self.days.contains(&((t.wday as u8 + 6) % 7)) { lang::secs(t.y, t.mon as i32, t.day as i32, self.h as i32, self.m as i32, 0) } else { 0.0 } }
 }

@@ -9,25 +9,36 @@ its kernel, its programs and drivers built, the packages (tools/universe.py) and
 our own programs (tools/build.sh): see docs/building.md. The version comes from
 one place: Cargo.toml. --test: a console on the serial port
 and a password for root ("freetnu"), for the test machine only.
+
+ASTRA_ARCH=aarch64 makes the one for 64-bit ARM (computers and virtual machines
+with UEFI), in build/image-aarch64: astraOS-VERSION-aarch64.iso and .tnuup.
 """
 import argparse, glob, os, re, shutil, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 FREETNU = os.path.abspath(os.environ.get("FREETNU") or next((p for p in (ROOT + "/freetnu", ROOT + "/../freetnu") if os.path.isdir(p)), ""))
-OUT = os.path.join(ROOT, "build/image")
+ARCH = os.environ.get("ASTRA_ARCH", "x86_64")
+PC = ARCH == "x86_64"
+if not PC and ARCH != "aarch64": sys.exit(f"ASTRA_ARCH={ARCH}?")
+SUFFIX = "" if PC else "-" + ARCH
+OUT = os.path.join(ROOT, "build/image" + SUFFIX)
 STAGE = os.path.join(OUT, "root")
-OURS = os.path.join(ROOT, "target/x86_64-unknown-linux-musl/release")
-sys.path.insert(0, os.path.join(FREETNU, "tools"))
-os.environ["FREETNU_EDITION"] = "minimal"
-import build_rootfs as base
+OURS = os.path.join(ROOT, f"target/{ARCH}-unknown-linux-musl/release")
+KERNEL = os.path.join(FREETNU, f"kernel/target/{ARCH}-unknown-none{'' if PC else '-softfloat'}/release/freetnu")
+EFI = "BOOTX64.EFI" if PC else "BOOTAA64.EFI"
+sys.path[:0] = [os.path.join(FREETNU, "tools"), HERE]
+os.environ.update(FREETNU_EDITION="minimal", FREETNU_ARCH=ARCH)
+import build_rootfs as base, packs
 
 VERSION = re.search(r'^version = "(\d+\.\d+)\.(\d+)"', open(ROOT + "/Cargo.toml").read(), re.M)
 VERSION = VERSION[1] if VERSION[2] == "0" else f"{VERSION[1]}.{VERSION[2]}"
 VERSION = os.environ.get("ASTRA_VERSION") or VERSION  # (only to try an update out)
 SITE = open(ROOT + "/assets/site.txt").read().strip()
 SOURCE = open(ROOT + "/assets/source.txt").read().strip()
-UPDATES = f"# where new versions of astraOS come from\nChannel=stable\nServer={SOURCE}/releases/latest/download\nAutoCheck=no\n"
+# (has copies of the ISO and of the bundle for updates, and is faster: tools/cdn.py)
+MIRROR = open(ROOT + "/assets/mirror.txt").read().strip()
+UPDATES = f"# where new versions of astraOS come from\nChannel=stable\nServer={SOURCE}/releases/latest/download\nMirror={MIRROR}\nAutoCheck=no\n"
 
 # services of FreeTNU that are not for us: its own updates and login, the text consoles
 GONE = ["36-updated", "60-update-check", "70-firstboot", "80-sddm", "90-getty-tty0", "92-getty-tty2", "93-getty-tty3", "94-getty-tty4", "95-getty-tty5", "96-getty-tty6"]
@@ -40,8 +51,7 @@ def write(rel, text, mode=0o644):
     with open(p, "wb" if isinstance(text, bytes) else "w") as f: f.write(text)
     os.chmod(p, mode)
 def read(rel): return open(path(rel)).read()
-def packages():
-    return [n for l in open(HERE + "/packages.txt") for n in l.split("#")[0].split()]
+def packages(): return packs.names(ARCH)
 
 def licences(idx):
     """Everything in the system that is not ours, and under what terms."""
@@ -49,7 +59,7 @@ def licences(idx):
     for n in sorted(os.listdir(path("var/tpkg/installed"))):
         m = idx.get(n, {})
         if m: o.append(f"{n} {m['Version']}\n    {m.get('License', '')}\n    {m.get('Homepage', '')}")
-    r = subprocess.run(["cargo", "metadata", "--format-version", "1", "--offline", "--locked", "--filter-platform", "x86_64-unknown-linux-musl"], capture_output=True, text=True, cwd=ROOT)
+    r = subprocess.run(["cargo", "metadata", "--format-version", "1", "--offline", "--locked", "--filter-platform", ARCH + "-unknown-linux-musl"], capture_output=True, text=True, cwd=ROOT)
     if r.returncode: sys.exit("cargo metadata: " + r.stderr.strip()[-400:])
     import json
     o += ["", "Libraries within our own programs", ""]
@@ -61,7 +71,8 @@ def licences(idx):
 
 # programs of others that ours start: without one of them something would wait for ever
 NEEDED = "curl nmcli tpkg wpctl pw-play pw-record mpv ffmpeg gsettings flatpak bwrap Xwayland unsquashfs 7z unzip zip pdftoppm heif-dec useradd usermod userdel gpasswd ps sha256sum tnu-update invidio dbus-update-activation-environment mkfs.ext4 mkfs.exfat mkfs.ntfs mkfs.vfat ntfsresize ntfsfix resize2fs dumpe2fs e2fsck fsck.vfat fsck.exfat xdg-open firefox".split()
-NEEDED_FILES = ["usr/share/limine/limine", "usr/share/limine/limine-bios.sys", "usr/share/limine/BOOTX64.EFI", "System/Library/Astra/boot/limine.conf", "System/Library/Astra/boot/start.png", "System/Library/Astra/boot/start.splash", "System/Library/Astra/boot/startup.efi", "System/Library/Astra/boot/art"]
+NEEDED_FILES = (["usr/share/limine/limine", "usr/share/limine/limine-bios.sys"] if PC else []) + ["usr/share/limine/" + EFI, "System/Library/Astra/boot/limine.conf", "System/Library/Astra/boot/start.png", "System/Library/Astra/boot/start.splash", "System/Library/Astra/boot/startup.efi", "System/Library/Astra/boot/art"]
+if not PC: NEEDED.remove("invidio")
 def needed():
     there = {f for d in ("bin", "sbin", "usr/bin", "usr/sbin", "usr/libexec") if os.path.isdir(path(d)) for f in os.listdir(path(d))}
     gone = [n for n in NEEDED if n not in there]
@@ -95,13 +106,15 @@ def dress(test):
         os.makedirs(path("System/Core"), exist_ok=True)
         shutil.copyfile(f"{OURS}/{n}", path(f"System/Core/{n}")); os.chmod(path(f"System/Core/{n}"), 0o755)
     # what Miria thinks and listens with (tools/miria.sh)
-    for l in ["v2", "v3", "v4"]:
+    for l in ["v2", "v3", "v4"] if PC else ["a80", "a82"]:
         for n in ["llama-server", "whisper-cli"]:
             f = f"{ROOT}/build/miria/{l}/{n}"
             if not os.path.exists(f): sys.exit("Miria has no engine: sh tools/miria.sh")
             write(f"System/Core/miria/{l}/{n}", open(f, "rb").read(), 0o755)
     shutil.copytree(ROOT + "/assets", path("System/Library/Astra"), dirs_exist_ok=True, ignore=shutil.ignore_patterns(".DS_Store", "*.svg", "release", "legal", "site.txt", "source.txt", "licences.json"))
     write("System/Library/Astra/site", SITE + "\n")
+    # (what the Market has for one kind of processor only: Steam, Wine, NVIDIA's driver)
+    import json; write("System/Library/Astra/linux/packs.json", json.dumps([p for p in json.loads(read("System/Library/Astra/linux/packs.json")) if p.get("only", ARCH) == ARCH], ensure_ascii=False))
     # our letters, for the browser and the programs of Linux too; the large ones lie only there
     f = path("usr/share/fonts/astra"); os.makedirs(f, exist_ok=True); shutil.move(path("System/Library/Astra/fonts/more"), f + "/more")
     for x in glob.glob(ROOT + "/assets/fonts/*.ttf"):
@@ -147,7 +160,7 @@ def dress(test):
         if os.path.exists(path(f)): os.remove(path(f))
 
 def stage(test):
-    if not os.path.exists(f"{OURS}/sysboard"): sys.exit("our programs are not built: tools/build.sh")
+    if not os.path.exists(f"{OURS}/sysboard"): sys.exit(f"our programs are not built{'' if PC else ' for ' + ARCH}: tools/build.sh")
     os.makedirs(OUT, exist_ok=True)
     base.STAGE, base.OUT, base.DESKTOP, base.SERVER = STAGE, os.path.join(OUT, "initrd.tar"), True, False
     base.DESKTOP_PKGS, base.LIVE_DESKTOP_PKGS, base.OFFLINE_PKGS, base.VERSION = packages(), [], [], VERSION
@@ -159,7 +172,7 @@ def stage(test):
 def chooser(to):
     """what asks for the system where there are several (startup/startup.c)"""
     if not shutil.which("zig"): sys.exit("zig is missing: it builds startup/startup.c")
-    subprocess.run(["zig", "cc", "-target", "x86_64-uefi", "-O2", "-ffreestanding", "-fno-stack-protector", "-fshort-wchar", "-mno-red-zone", "-nostdlib", "-Wall", "-Wextra", "-Wl,-e,EfiMain", "-o", to, ROOT + "/startup/startup.c"], check=True)
+    subprocess.run(["zig", "cc", "-target", ARCH + "-uefi", "-O2", "-ffreestanding", "-fno-stack-protector", "-fshort-wchar", *(["-mno-red-zone"] if PC else []), "-nostdlib", "-Wall", "-Wextra", "-Wl,-e,EfiMain", "-o", to, ROOT + "/startup/startup.c"], check=True)
     for x in glob.glob(os.path.splitext(to)[0] + ".*"):
         if x != to: os.remove(x)
 
@@ -192,14 +205,13 @@ def limine(options, modules):
     return LOOK + "\n/astraOS\n    protocol: limine\n    path: boot():/boot/freetnu\n" + "".join(f"    module_path: boot():/boot/{m}\n" for m in modules) + f"    cmdline: {options}\n"
 OPTIONS = "init=/sbin/bootd quiet splash vt=off panic=8"
 
-# what is installed along with the system, but would be too much for the live
-# one, which is held in memory: it lies beside it on the stick
-BESIDE = ["protontnu"]
 def beside(to):
+    """The packages that lie beside the system on the stick (image/packs.py)."""
+    want = packs.beside(ARCH)
     idx = base.universe_index(); have = set(os.listdir(path("var/tpkg/installed"))); os.makedirs(to); o = []
-    for n in BESIDE:
+    for n in want:
         if n not in idx: sys.exit(f"{n} is not in universev2")
-    for n in reversed([n for n in base.closure(BESIDE, idx) if n not in have]):
+    for n in reversed([n for n in base.closure(want, idx) if n not in have] if want else []):
         f = os.path.basename(idx[n]["Filename"]); shutil.copyfile(os.path.join(base.UNIVERSE_OUT, idx[n]["Filename"]), os.path.join(to, f)); o.append(f"{n} {f} {idx[n]['SHA256']}\n")
     open(os.path.join(to, "list"), "w").write("".join(o))
 
@@ -207,17 +219,17 @@ def iso(more):
     lim = FREETNU + "/third_party/limine"; r = os.path.join(OUT, "iso"); shutil.rmtree(r, ignore_errors=True)
     for d in ["boot/limine", "EFI/BOOT"]: os.makedirs(os.path.join(r, d))
     a = art()
-    shutil.copyfile(FREETNU + "/kernel/target/x86_64-unknown-none/release/freetnu", r + "/boot/freetnu")
+    shutil.copyfile(KERNEL, r + "/boot/freetnu")
     subprocess.run([sys.executable, FREETNU + "/tools/pgzip.py", OUT + "/initrd.tar", r + "/boot/initrd.tar"], check=True)
     shutil.copyfile(a + "/start.png", r + "/boot/limine/start.png"); shutil.copyfile(a + "/start.splash", r + "/boot/start.splash")
     open(r + "/boot/limine/limine.conf", "w").write(limine(f"{OPTIONS} astra.live{' ' + more if more else ''}", ["initrd.tar", "start.splash"]))
-    for f in ["limine-bios.sys", "limine-bios-cd.bin", "limine-uefi-cd.bin"]: shutil.copy(f"{lim}/{f}", r + "/boot/limine/")
-    for f in ["BOOTX64.EFI", "BOOTIA32.EFI"]: shutil.copy(f"{lim}/{f}", r + "/EFI/BOOT/")
+    for f in (["limine-bios.sys", "limine-bios-cd.bin"] if PC else []) + ["limine-uefi-cd.bin"]: shutil.copy(f"{lim}/{f}", r + "/boot/limine/")
+    for f in ["BOOTX64.EFI", "BOOTIA32.EFI"] if PC else [EFI]: shutil.copy(f"{lim}/{f}", r + "/EFI/BOOT/")
     beside(r + "/packs")
-    out = os.path.join(OUT, f"astraOS-{VERSION}.iso")
-    subprocess.run(["xorriso", "-as", "mkisofs", "-R", "-r", "-J", "-V", "ASTRAOS", "-b", "boot/limine/limine-bios-cd.bin", "-no-emul-boot", "-boot-load-size", "4", "-boot-info-table", "-hfsplus", "-apm-block-size", "2048",
+    out = os.path.join(OUT, f"astraOS-{VERSION}{SUFFIX}.iso")
+    subprocess.run(["xorriso", "-as", "mkisofs", "-R", "-r", "-J", "-V", "ASTRAOS", *(["-b", "boot/limine/limine-bios-cd.bin", "-no-emul-boot", "-boot-load-size", "4", "-boot-info-table", "-hfsplus", "-apm-block-size", "2048"] if PC else []),
                     "--efi-boot", "boot/limine/limine-uefi-cd.bin", "-efi-boot-part", "--efi-boot-image", "--protective-msdos-label", r, "-o", out], check=True, stderr=subprocess.DEVNULL)
-    subprocess.run([lim + "/limine", "bios-install", out], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if PC: subprocess.run([lim + "/limine", "bios-install", out], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     print(f"{out} ({os.path.getsize(out) >> 20} MiB)")
 
 def bundle():
@@ -226,11 +238,11 @@ def bundle():
     from universev2, by the list in astra.profile."""
     import gzip, tarfile, io, mkota
     notes = f"{ROOT}/docs/releases/{VERSION}.txt"; notes = open(notes).read().strip().replace("\n", "\\n") if os.path.exists(notes) else f"astraOS {VERSION}"
-    mkota.STAGE = STAGE; now = int(time.time()); out = os.path.join(OUT, f"astraOS-{VERSION}.tnuup")
+    mkota.STAGE = STAGE; now = int(time.time()); out = os.path.join(OUT, f"astraOS-{VERSION}{SUFFIX}.tnuup")
     with gzip.open(out, "wb", compresslevel=9) as z, tarfile.open(fileobj=z, mode="w|", format=tarfile.GNU_FORMAT) as t:
         def put(name, data, mode=0o644):
             i = tarfile.TarInfo(name); i.size = len(data); i.mode = mode; i.mtime = now; t.addfile(i, io.BytesIO(data))
-        put("UPDATE/manifest", f"Version: {VERSION}\nCodename: \nReleased: {time.strftime('%Y-%m-%d', time.gmtime(now))}\nNotes: {notes}\n".encode())
+        put("UPDATE/manifest", f"Version: {VERSION}\nCodename: \nReleased: {time.strftime('%Y-%m-%d', time.gmtime(now))}\n{'' if PC else f'Architecture: {ARCH}' + chr(10)}Notes: {notes}\n".encode())
         put("UPDATE/post-update", f"""/usr/sbin/tnu-update migrate
 # 27.5.2 and before took their updates from our own server: from now on they come
 # from the releases of the project
@@ -239,9 +251,11 @@ if grep -q '://bank[.]' /etc/tnu-update.conf; then
 {UPDATES}END
     rm -f /var/tnu-update/incoming/*
 fi
+# since 27.0.4 the bundle may also come from a mirror
+grep -q '^Mirror=' /etc/tnu-update.conf || echo 'Mirror={MIRROR}' >> /etc/tnu-update.conf
 """.encode(), 0o755)
         mkota.add_system(t, now, mkota.owned())
-        put("boot/freetnu", open(FREETNU + "/kernel/target/x86_64-unknown-none/release/freetnu", "rb").read())
+        put("boot/freetnu", open(KERNEL, "rb").read())
     print(f"{out} ({os.path.getsize(out) >> 20} MiB)")
 
 if __name__ == "__main__":

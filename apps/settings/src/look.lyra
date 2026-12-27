@@ -77,11 +77,18 @@ func resolution(i) {
     if confirm("Keep this resolution?", t("Reverting automatically in {} seconds.", "15"), yes: "Keep") { put("mode", m.w + "x" + m.h + "@" + m.hz) } else { board.ask("display", [back: true]) }
     sleep(1); modes = board.ask("modes")
 }
-component display() { if modes.empty { spawn { modes = board.ask("modes") } }; leaf("Display", none) {
+/// A driver that starts only when it is asked for: {name, on, runs, failed}, or none.
+state adapter = none; state adapterSeen = false
+func useAdapter(on) {
+    if on and not confirm("Try the graphics driver?", "The desktop gets faster with it, but it has not been tested on many computers yet. If the screen stays dark, turn the computer off and on again: it then starts without the driver.", yes: "Try It") { let a = adapter; adapter = none; adapter = a; return }
+    try { adapter = board.root("card.want", [on: on]); power("restart") } catch e { alert("Something went wrong", e) }
+}
+component display() { if modes.empty { spawn { modes = board.ask("modes") } }; if not adapterSeen { adapterSeen = true; spawn { adapter = try board.root("card", none) ?? none } }; leaf("Display", none) {
     if sys.light_there { group { setting("Brightness", symbol: "sun.fill", color: hue.orange) { slider(sys.light ?? 1, from: 0.05, to: 1) { v in sys.light = v; board.ask("light", v) }.width(260) } } }
     group { setting("Size of text and windows", symbol: "text-aa.bold", color: hue.blue) { segment([[id: 0, name: "Automatic"], [id: 0.85, name: "Smaller"], [id: 1.15, name: "Larger"], [id: 1.3, name: "Largest"]], conf.scale) { v in put("scale", v) }.width(330) }
         if modes.count > 0 { setting("Resolution", symbol: "monitor.fill", color: hue.indigo) { let is = modes.findIndex { it.on }; picker([[id: "auto", name: "Automatic"]].addAll(modes.map({ m, i in [id: i, name: m.w + " × " + m.h + "  " + m.hz + " Hz"] })), (conf.mode ?? "") == "" or is == none ? "auto" : is) { i in resolution(i) } } } }
     group { more("Screen off and sleep", "moon.fill", hue.indigo, "battery") }
+    if adapter?.name != none { group { setting("Graphics driver (experimental)", symbol: "graphics-card.fill", color: hue.green, sub: adapter.failed ? "The driver did not work, so the computer started without it." : adapter.runs ? "The graphics card draws the desktop." : "Without it the processor draws the desktop.") { toggle(adapter.on) { v in useAdapter(v) } } } }
     group { setting("Night light", symbol: "moon-stars.fill", color: hue.orange, sub: "Warmer colours, easier on the eyes in the evening") { toggle(conf.night) { v in put("night", v) } }; if conf.night { setting("Warmth", symbol: "thermometer-hot.fill", color: hue.red) { slider(conf.night_warm) { v in put("night_warm", v) }.width(260) } } }
 } }
 let AFTER = [[id: 60, name: "1 minute"], [id: 120, name: "2 minutes"], [id: 300, name: "5 minutes"], [id: 600, name: "10 minutes"], [id: 900, name: "15 minutes"], [id: 1200, name: "20 minutes"], [id: 1800, name: "30 minutes"], [id: 3600, name: "1 hour"], [id: 7200, name: "2 hours"], [id: 0, name: "Never"]]

@@ -11,6 +11,8 @@ pub fn sub(n: &str) -> String { site().replacen("://", &format!("://{n}."), 1) }
 pub fn domain() -> &'static str { SITE.trim().split("://").nth(1).unwrap_or("") }
 /// Where its source is, and the versions that computers take.
 pub fn source() -> &'static str { include_str!("../../../assets/source.txt").trim() }
+/// What has copies of the files of the versions, and is faster (tools/cdn.py).
+pub fn mirror() -> &'static str { include_str!("../../../assets/mirror.txt").trim() }
 /// Whose it is: "© 2026 …", from assets/rights.txt
 pub fn rights() -> &'static str { include_str!("../../../assets/rights.txt").trim() }
 /// The version of astraOS that this was made for: "27.0"

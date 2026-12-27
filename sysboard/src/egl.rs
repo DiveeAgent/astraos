@@ -16,6 +16,8 @@ type P = *mut c_void; type Attr = i32;
 struct Egl { dpy: P, find: unsafe extern "C" fn(*const c_char) -> P, make: unsafe extern "C" fn(P, P, u32, P, *const Attr) -> P, drop: unsafe extern "C" fn(P, P) -> u32, mods: Option<unsafe extern "C" fn(P, i32, i32, *mut u64, *mut u32, *mut i32) -> u32>, reset: Option<unsafe extern "C" fn() -> u32>, dma: bool }
 unsafe impl Sync for Egl {} unsafe impl Send for Egl {}
 static E: OnceLock<Egl> = OnceLock::new(); static ON: AtomicBool = AtomicBool::new(false); static GOOD: AtomicU32 = AtomicU32::new(0);
+/// This card has never shown a picture of ours: programs are not to use it either.
+pub static LAME: AtomicBool = AtomicBool::new(false);
 /// Does the card draw, and can it read and write the memory of others?
 pub fn on() -> bool { ON.load(Relaxed) }
 pub fn shares() -> bool { on() && E.get().is_some_and(|e| e.dma) }

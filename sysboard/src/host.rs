@@ -39,6 +39,8 @@ pub fn demo_finger(d: &str) -> Option<Value> {
         "finger.add" => { for i in 0..=8 { *NOW.lock().unwrap() = json!({ "finger": "right-index-finger", "at": i, "of": 8, "again": if i == 3 { "Lift the finger and try again".into() } else { Value::Null } }); std::thread::sleep(Duration::from_millis(500)); } HAS.lock().unwrap().push("right-index-finger"); Value::Null }
         "finger.remove" => { HAS.lock().unwrap().clear(); Value::Null } _ => return None })
 }
+/// A graphics card whose driver starts on request (ASTRA_DEMO_CARD: "off", "on" or "failed").
+pub fn demo_card(d: &str) -> Option<Value> { let k = std::env::var("ASTRA_DEMO_CARD").ok()?; matches!(d, "card" | "card.want").then(|| json!({ "name": "amdgpu", "on": k != "off", "runs": k == "on", "failed": k == "failed" })) }
 /// The last thing astrad said while it is at a long work.
 pub static NOW: Mutex<Value> = Mutex::new(Value::Null);
 pub fn root(what: &str, with: Value) -> Result<Value, String> { root_with(what, with, &mut |_| {}) }

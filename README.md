@@ -35,7 +35,9 @@ astraOS runs on the [FreeTNU](https://github.com/tnuproject/freetnu) kernel and 
 
 You need a 64-bit PC (Intel or AMD, from about 2013 on) with 4 GB of memory, a USB stick of 8 GB and an internet connection for the setup.
 
-1. Download the ISO from the [latest release](https://github.com/tnuproject/astraos/releases/latest).
+With AMD graphics the processor draws the desktop for now. The driver of the card is there, but it has not been seen working on enough computers: it can be switched on in *Settings › Display*. If you try it, [tell us](https://github.com/tnuproject/astraos/issues) how it goes.
+
+1. Download the ISO from the [latest release](https://github.com/tnuproject/astraos/releases/latest): `astraOS-VERSION.iso`. (`astraOS-VERSION-aarch64.iso` is for [64-bit ARM](#on-64-bit-arm).)
 2. Write it to the stick with [balenaEtcher](https://etcher.balena.io), Rufus (in DD mode) or `dd`. This erases the stick.
 3. Start the computer from the stick. You can try astraOS first; **Install astraOS** puts it on the disk.
 
@@ -47,6 +49,14 @@ astraOS can have the whole disk, or share it with Windows or another Linux: the 
 - If Windows is encrypted with BitLocker, have the [recovery key](https://aka.ms/myrecoverykey) ready. An encrypted partition is made smaller in Windows itself, with *Shrink Volume* in Disk Management.
 
 From then on it keeps itself up to date from the releases of this repository.
+
+### On 64-bit ARM
+
+`astraOS-VERSION-aarch64.iso` is a first version for ARM. It is tried in virtual machines of QEMU with UEFI, which UTM on a Mac with Apple silicon uses too. Give the machine 4 GB of memory, a disk of 30 GB, the ISO as a USB drive and `virtio-gpu-pci` as its display.
+
+A Raspberry Pi, a laptop with Snapdragon or a phone needs drivers that [FreeTNU](https://github.com/tnuproject/freetnu) does not have yet. If you try astraOS on such a board, [tell us](https://github.com/tnuproject/astraos/issues) how far it gets.
+
+Programs for Windows, Steam and NVIDIA's own driver exist only for Intel and AMD processors. Linux programs (.deb, AppImage, Flatpak) work when they are made for ARM.
 
 ## Build it
 

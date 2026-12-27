@@ -1,4 +1,5 @@
-# astraOS itself: tests, the USB stick (ISO) and the bundle for updates.
+# astraOS itself: tests, the USB stick (ISO) and the bundle for updates, for
+# computers with an Intel or AMD processor and for those with a 64-bit ARM one.
 #
 # - every push: the tests
 # - by hand ("Run workflow") or for a tag vX.Y: everything, started once in a
@@ -30,6 +31,7 @@ jobs:
   # the kernel, its drivers and the programs of FreeTNU, once for each version of it
   freetnu:
     if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') }}
+    strategy: { fail-fast: false, matrix: { arch: [x86_64, aarch64] } }
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -41,7 +43,7 @@ jobs:
           echo "tag=$t" >> "$GITHUB_OUTPUT"; echo "commit=$c" >> "$GITHUB_OUTPUT"
       - id: have
         uses: actions/cache@v4
-        with: { path: freetnu.tar.zst, key: "freetnu-${{ steps.v.outputs.tag }}-${{ steps.v.outputs.commit }}" }
+        with: { path: freetnu.tar.zst, key: "freetnu-${{ matrix.arch }}-${{ steps.v.outputs.tag }}-${{ steps.v.outputs.commit }}" }
       - if: steps.have.outputs.cache-hit != 'true'
         uses: actions/checkout@v4
         with: { repository: tnuproject/freetnu, ref: "${{ steps.v.outputs.tag }}", submodules: true, path: freetnu }
@@ -49,74 +51,84 @@ jobs:
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*; sudo apt-get update -q >/dev/null || true
           sudo apt-get install -yq --no-install-recommends musl-tools build-essential clang lld llvm zstd >/dev/null
-          rustup toolchain install stable --profile minimal --target x86_64-unknown-none && rustup default stable
-          make -C freetnu third_party/limine/limine kernel userland kmods
+          rustup toolchain install stable --profile minimal --component rust-src --target ${{ matrix.arch }}-unknown-none && rustup default stable
+          case ${{ matrix.arch }} in
+            x86_64) make -C freetnu third_party/limine/limine kernel userland kmods;;
+            # (as `make iso-arm` does there, without an image of FreeTNU itself)
+            aarch64) make -C freetnu third_party/limine/limine; freetnu/tools/karm.sh; (cd freetnu/userland && cargo build --release --target aarch64-unknown-none);;
+          esac
           # (what the image is made from; the rest of the build stays behind)
           tar --zstd -cf freetnu.tar.zst --exclude=.git --exclude='*/target/*/release/deps' --exclude='*/target/*/release/build' --exclude='*/target/*/release/.fingerprint' --exclude='*/target/release' --exclude=drm-obj --exclude=nvidia-obj freetnu
       - run: ls -la freetnu.tar.zst
       - uses: actions/upload-artifact@v4
-        with: { name: freetnu, path: freetnu.tar.zst, retention-days: 1, compression-level: 0 }
+        with: { name: "freetnu-${{ matrix.arch }}", path: freetnu.tar.zst, retention-days: 1, compression-level: 0 }
 
   # the programs Miria thinks and listens with
   miria:
     if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') }}
+    strategy: { fail-fast: false, matrix: { arch: [x86_64, aarch64] } }
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - id: have
         uses: actions/cache@v4
-        with: { path: "build/miria/v2\nbuild/miria/v3\nbuild/miria/v4", key: "miria-${{ hashFiles('tools/miria.sh') }}-1" }
+        with: { path: "build/miria/v2\nbuild/miria/v3\nbuild/miria/v4\nbuild/miria/a80\nbuild/miria/a82", key: "miria-${{ matrix.arch }}-${{ hashFiles('tools/miria.sh') }}-1" }
       - if: steps.have.outputs.cache-hit != 'true'
         uses: mlugg/setup-zig@v2
         with: { version: 0.17.1 }
       - if: steps.have.outputs.cache-hit != 'true'
-        run: sudo apt-get install -yq --no-install-recommends ninja-build cmake >/dev/null; sh tools/miria.sh
+        run: sudo apt-get install -yq --no-install-recommends ninja-build cmake >/dev/null; ASTRA_ARCH=${{ matrix.arch }} sh tools/miria.sh
       - uses: actions/upload-artifact@v4
-        with: { name: miria, path: "build/miria/v*", retention-days: 1 }
+        with: { name: "miria-${{ matrix.arch }}", path: "build/miria/[va][0-9]*", retention-days: 1 }
 
   image:
     needs: [test, freetnu, miria]
     if: ${{ !cancelled() && needs.test.result == 'success' && needs.freetnu.result == 'success' && needs.miria.result == 'success' }}
+    strategy: { fail-fast: false, matrix: { arch: [x86_64, aarch64] } }
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    permissions: { contents: write }
+    timeout-minutes: 120
+    # (what the tools here build for: tools/build.sh, image/build.py. FILE is the name of what comes out)
+    env: { ASTRA_ARCH: "${{ matrix.arch }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
-        with: { path: "~/.cargo/registry\ntarget\ntoolchain/sysroot\ntoolchain/dl", key: "image-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}", restore-keys: "image-" }
+        with: { path: "~/.cargo/registry\ntarget\ntoolchain/sysroot\ntoolchain/dl", key: "image-${{ matrix.arch }}-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}", restore-keys: "image-${{ matrix.arch }}-" }
       - uses: actions/download-artifact@v4
-        with: { name: freetnu }
+        with: { name: "freetnu-${{ matrix.arch }}" }
       - uses: actions/download-artifact@v4
-        with: { name: miria, path: build/miria }
+        with: { name: "miria-${{ matrix.arch }}", path: build/miria }
       # (it builds what asks for the system at the start: startup/startup.c)
       - uses: mlugg/setup-zig@v2
         with: { version: 0.17.1 }
       - name: The version
         run: |
-          v=$(sed -n 's/^version = "\([0-9.]*\)"$/\1/p' Cargo.toml | head -1 | sed 's/^\([0-9]*\.[0-9]*\)\.0$/\1/'); echo "V=$v" >> "$GITHUB_ENV"; echo "astraOS $v"
+          v=$(sed -n 's/^version = "\([0-9.]*\)"$/\1/p' Cargo.toml | head -1 | sed 's/^\([0-9]*\.[0-9]*\)\.0$/\1/'); f=astraOS-$v; [ "$ASTRA_ARCH" = x86_64 ] || f=$f-$ASTRA_ARCH; echo "V=$v" >> "$GITHUB_ENV"; echo "FILE=$f" >> "$GITHUB_ENV"; echo "$f"
           case "$GITHUB_REF" in refs/tags/*) [ "$GITHUB_REF_NAME" = "v$v" ] || { echo "the tag is $GITHUB_REF_NAME, Cargo.toml says $v"; exit 1; }; [ -s "docs/releases/$v.txt" ] || { echo "docs/releases/$v.txt is missing"; exit 1; };; esac
       - name: What it needs
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*; sudo apt-get update -q >/dev/null || true
-          sudo apt-get install -yq --no-install-recommends xorriso zstd musl-tools qemu-system-x86 qemu-system-gui ovmf ntfs-3g dosfstools >/dev/null
+          case $ASTRA_ARCH in x86_64) q="qemu-system-x86 ovmf";; aarch64) q="qemu-system-arm qemu-efi-aarch64 ipxe-qemu";; esac
+          sudo apt-get install -yq --no-install-recommends xorriso zstd musl-tools $q qemu-system-gui ntfs-3g dosfstools >/dev/null
           rustup toolchain install $RUST --profile minimal && rustup default $RUST; cargo fetch --locked
-          tar --zstd -xf freetnu.tar.zst && rm freetnu.tar.zst; chmod +x build/miria/v*/*; python3 tools/universe.py | tail -3; df -h . | tail -1
+          tar --zstd -xf freetnu.tar.zst && rm freetnu.tar.zst; chmod +x build/miria/*/*; python3 tools/universe.py | tail -3; df -h . | tail -1
       - name: Our programs
         env: { APPS_KEY: "${{ secrets.ASTRA_APPS_KEY }}" }
         run: |
           # (the key of the apps, in base64; without it they are signed for this image only)
           if [ -n "$APPS_KEY" ]; then mkdir -p keys; (umask 077; printf %s "$APPS_KEY" | base64 -d > keys/astraos-apps.key); fi
           cargo build --release --locked -p lyra -p release
-          tools/build.sh -p astrad -p lyra -p guest -p link; tools/build.sh desktop; ls -la target/x86_64-unknown-linux-musl/release | grep -v '\.d$'
+          tools/build.sh -p astrad -p lyra -p guest -p link; tools/build.sh desktop; ls -la target/$ASTRA_ARCH-unknown-linux-musl/release | grep -v '\.d$'
       - name: The image
         id: image
         run: |
           python3 image/build.py --iso --bundle; rm -f keys/astraos-apps.key
-          mkdir -p out; mv "build/image/astraOS-$V.iso" "build/image/astraOS-$V.tnuup" out/; (cd out && sha256sum astraOS-* > SHA256SUMS && cat SHA256SUMS && ls -la)
+          mkdir -p out; mv build/image*/"$FILE.iso" build/image*/"$FILE.tnuup" out/; (cd out && sha256sum astraOS-* > "SHA256SUMS-$ASTRA_ARCH" && cat SHA256SUMS-* && ls -la)
       - name: Does it start?
         id: starts
+        if: ${{ matrix.arch == 'x86_64' }}
+        continue-on-error: true
         run: |
           sudo chmod 666 /dev/kvm || true; export VM_PORT=4700; mkdir -p pictures freetnu/build/test
           python3 freetnu/tools/vm.py start "out/astraOS-$V.iso" --mem 6G --cpu host -- -enable-kvm -global VGA.xres=1600 -global VGA.yres=1000 -global VGA.vgamem_mb=64
@@ -130,31 +142,48 @@ jobs:
         if: ${{ !cancelled() && steps.image.outcome == 'success' }}
         run: |
           sudo chmod 666 /dev/kvm || true; df -h . | tail -1
-          python3 tools/tryiso.py "out/astraOS-$V.iso" pictures/uefi && python3 tools/tryiso.py "out/astraOS-$V.iso" pictures/bios --bios
+          python3 tools/tryiso.py "out/$FILE.iso" pictures/uefi; [ "$ASTRA_ARCH" != x86_64 ] || python3 tools/tryiso.py "out/$FILE.iso" pictures/bios --bios
       # beside another system: it has to start afterwards, with all of its files
       - name: Can it be installed beside Windows?
         id: beside
-        if: ${{ !cancelled() && steps.image.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.image.outcome == 'success' && matrix.arch == 'x86_64' }}
         run: |
           sudo chmod 666 /dev/kvm || true; python3 tools/tryiso.py "out/astraOS-$V.iso" pictures/beside --beside
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: pictures, path: pictures, retention-days: 14 }
-      - if: ${{ !cancelled() && steps.image.outcome == 'success' && !startsWith(github.ref, 'refs/tags/') }}
+        with: { name: "pictures-${{ matrix.arch }}", path: pictures, retention-days: 14 }
+      # (then somebody has to look at it: the runner does not sign it by itself)
+      - if: ${{ steps.starts.outcome == 'failure' }}
+        run: touch out/unsure
+      - if: ${{ !cancelled() && steps.image.outcome == 'success' }}
         uses: actions/upload-artifact@v4
-        with: { name: "astraOS-${{ env.V }}", path: out, retention-days: 7, compression-level: 0 }
+        with: { name: "${{ env.FILE }}", path: out, retention-days: 7, compression-level: 0 }
       # (no release, not even a draft, of what cannot be installed. A draft may be made
-      # of a version whose first pictures here were empty: whoever signs it looks at
-      # them; what the runner signs by itself must have started)
+      # of a version whose first pictures here were empty: whoever signs it looks at them)
+      - if: ${{ !cancelled() && (steps.image.outcome != 'success' || steps.installs.outcome != 'success' || steps.beside.outcome == 'failure') }}
+        run: exit 1
+
+  release:
+    needs: image
+    if: ${{ !cancelled() && needs.image.result == 'success' && startsWith(github.ref, 'refs/tags/') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "astraOS-*", path: out, merge-multiple: true }
       - name: The release
-        if: ${{ !cancelled() && steps.image.outcome == 'success' && steps.installs.outcome == 'success' && steps.beside.outcome == 'success' && startsWith(github.ref, 'refs/tags/') }}
-        env: { GH_TOKEN: "${{ github.token }}", ASTRA_OTA_KEY: "${{ secrets.ASTRA_OTA_KEY }}", STARTS: "${{ steps.starts.outcome }}" }
+        env: { GH_TOKEN: "${{ github.token }}", ASTRA_OTA_KEY: "${{ secrets.ASTRA_OTA_KEY }}" }
         run: |
-          if [ "$(gh release view "v$V" --json isDraft -q .isDraft 2>/dev/null)" = false ]; then echo "$V is out already"; exit 1; fi
+          V=${GITHUB_REF_NAME#v}; if [ "$(gh release view "v$V" --json isDraft -q .isDraft 2>/dev/null)" = false ]; then echo "$V is out already"; exit 1; fi
+          if [ -e out/unsure ]; then unset ASTRA_OTA_KEY; rm out/unsure; fi
+          cd out; cat SHA256SUMS-* > SHA256SUMS; rm SHA256SUMS-*; sha256sum -c SHA256SUMS; [ "$(wc -l < SHA256SUMS)" = 4 ]; cd ..; ls -la out
           gh release view "v$V" >/dev/null 2>&1 || gh release create "v$V" --draft --verify-tag --title "astraOS $V" --notes-file "docs/releases/$V.txt"
-          if [ -n "$ASTRA_OTA_KEY" ] && [ "$STARTS" = success ]; then
-            target/release/astra-release make --version "$V" --bundle "out/astraOS-$V.tnuup" --iso "out/astraOS-$V.iso" --notes "docs/releases/$V.txt" --out signed
-            gh release upload "v$V" --clobber out/* signed/stable.manifest signed/stable.manifest.sig; gh release edit "v$V" --draft=false --latest
+          if [ -n "$ASTRA_OTA_KEY" ]; then
+            rustup toolchain install $RUST --profile minimal && rustup default $RUST
+            for a in x86_64 aarch64; do f=astraOS-$V; [ $a = x86_64 ] || f=$f-$a; cargo run -q --release --locked -p release -- make --version "$V" --arch $a --bundle "out/$f.tnuup" --iso "out/$f.iso" --notes "docs/releases/$V.txt" --out signed; done
+            gh release upload "v$V" --clobber out/* signed/stable*.manifest signed/stable*.manifest.sig; gh release edit "v$V" --draft=false --latest
           else
             unset ASTRA_OTA_KEY; gh release upload "v$V" --clobber out/*; echo "a draft: tools/sign.sh $V signs and publishes it" >> "$GITHUB_STEP_SUMMARY"
           fi

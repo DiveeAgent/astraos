@@ -29,7 +29,8 @@ const MINDS: [File; 3] = [
 // Whisper (MIT)
 const EAR: File = f!("miria-ear.bin", hf!("ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin"), 190085487, "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb");
 // Piper (MIT) with eSpeak NG (GPL-3.0), a program of its own
-const MOUTH: File = f!("voice.tar.gz", "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz", 26460462, "a50cb45f355b7af1f6d758c1b360717877ba0a398cc8cbe6d2a7a3a26e225992");
+#[cfg(target_arch = "aarch64")] const MOUTH: File = f!("voice.tar.gz", "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_aarch64.tar.gz", 26004717, "fea0fd2d87c54dbc7078d0f878289f404bd4d6eea6e7444a77835d1537ab88eb");
+#[cfg(not(target_arch = "aarch64"))] const MOUTH: File = f!("voice.tar.gz", "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz", 26460462, "a50cb45f355b7af1f6d758c1b360717877ba0a398cc8cbe6d2a7a3a26e225992");
 // The voices: all free to use (public domain, CC0; the French one CC BY 4.0, SIWIS)
 const VOICES: [(&str, File, File); 6] = [
     ("en", f!("voice-en.onnx", say!("en/en_US/ljspeech/medium/en_US-ljspeech-medium.onnx"), 63531379, "6f52a751e2349abe7a76735eb09dc1875298c77ea2342ffd2fef79ff81b87f22"), f!("voice-en.onnx.json", say!("en/en_US/ljspeech/medium/en_US-ljspeech-medium.onnx.json"), 4972, "141d612cc0a95ed7efc1ca936b845c2364967f2e9217c5dbfcf69fc4d6c65860")),
@@ -71,8 +72,8 @@ pub fn engine(name: &str) -> PathBuf {
     if let Some(d) = std::env::var_os("ASTRA_ENGINE") { return PathBuf::from(d).join(name); }
     #[cfg(target_arch = "x86_64")]
     let l = if is_x86_feature_detected!("avx512f") && is_x86_feature_detected!("avx512bw") && is_x86_feature_detected!("avx512dq") && is_x86_feature_detected!("avx512vl") && is_x86_feature_detected!("avx512cd") && is_x86_feature_detected!("avx512vbmi") && is_x86_feature_detected!("avx512vnni") { "v4" } else if is_x86_feature_detected!("avx2") && is_x86_feature_detected!("fma") && is_x86_feature_detected!("f16c") && is_x86_feature_detected!("bmi2") { "v3" } else { "v2" };
-    #[cfg(not(target_arch = "x86_64"))]
-    let l = "v2";
+    #[cfg(target_arch = "aarch64")]
+    let l = if std::arch::is_aarch64_feature_detected!("dotprod") && std::arch::is_aarch64_feature_detected!("fp16") { "a82" } else { "a80" };
     Path::new("/System/Core/miria").join(l).join(name)
 }
 

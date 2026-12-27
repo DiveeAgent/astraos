@@ -5,6 +5,7 @@ toolchain/sysroot/
 build/
 .DS_Store
 toolchain/link/
+toolchain/link-*/
 __pycache__/
 *.jks
 *.keystore

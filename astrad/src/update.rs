@@ -10,6 +10,9 @@ use std::time::{Duration, Instant};
 
 type Out = Result<Value, String>;
 const DIR: &str = "/var/tnu-update/incoming";
+/// The lists for other processors have their name at the end (as tnu-update knows).
+#[cfg(target_arch = "x86_64")] const SUFFIX: &str = "";
+#[cfg(not(target_arch = "x86_64"))] const SUFFIX: &str = "-aarch64";
 /// So long without a byte, and it is given up.
 const GONE: Duration = Duration::from_secs(600);
 static ON: AtomicBool = AtomicBool::new(false);
@@ -29,14 +32,25 @@ fn nums(v: &str) -> Vec<u32> { v.split('.').map(|x| x.chars().take_while(|c| c.i
 fn here() -> String { std::fs::read_to_string("/etc/os-release").unwrap_or_default().lines().find_map(|l| l.strip_prefix("VERSION_ID=")).map(|v| v.trim_matches('"').to_string()).unwrap_or_default() }
 fn size(p: &Path) -> u64 { std::fs::metadata(p).map_or(0, |m| m.len()) }
 
-/// `url` into `to`, from where it was.
-fn bring(url: &str, to: &Path, all: u64, gone: Duration, held: &dyn Fn() -> bool, now: &mut dyn FnMut(u64)) -> Result<(), String> {
+/// A mirror (Mirror= in tnu-update.conf) may have a copy of the bundle, and be faster than the server. It is asked for
+/// the first byte: only one of the same length that can be had in parts will do. What is new is said by the server alone.
+fn copy(mirror: &str, name: &str, all: u64) -> Option<String> {
+    let u = format!("{}/{name}", mirror.trim_end_matches('/')); if !mirror.starts_with("http") { return None; } let o = Command::new("curl").args(["-fsSL", "--connect-timeout", "6", "--max-time", "12", "-r", "0-0", "-D", "-", "-o", "/dev/null", &u]).stdin(Stdio::null()).output().ok()?; let h = String::from_utf8_lossy(&o.stdout).to_lowercase();
+    (o.status.success() && h.lines().filter_map(|l| l.strip_prefix("content-range:")?.rsplit('/').next()?.trim().parse::<u64>().ok()).next_back() == Some(all)).then_some(u)
+}
+fn sum(p: &Path) -> std::io::Result<String> { use sha2::Digest; use std::io::Read; let mut f = std::fs::File::open(p)?; let mut h = sha2::Sha256::new(); let mut b = vec![0u8; 1 << 20]; loop { let n = f.read(&mut b)?; if n == 0 { break; } h.update(&b[..n]); } Ok(h.finalize().iter().map(|x| format!("{x:02x}")).collect()) }
+/// Slower than this for a while (bytes in a second), and the copy is left for the server.
+const LAZY: &str = "60000";
+/// The first of `urls` into `to`, from where it was. The others are for when it fails: it is taken off the list then,
+/// and the next one goes on at the same place.
+fn bring(urls: &mut Vec<String>, to: &Path, all: u64, gone: Duration, held: &dyn Fn() -> bool, now: &mut dyn FnMut(u64)) -> Result<(), String> {
     let mut last = (size(to), Instant::now()); if last.0 > all { let _ = std::fs::remove_file(to); last.0 = 0; } let mut wait = 1;
     loop {
         now(size(to)); if size(to) == all { return Ok(()); } if held() { std::thread::sleep(Duration::from_millis(200)); last.1 = Instant::now(); continue; }
-        let mut c = Command::new("curl").args(["-fsSL", "--connect-timeout", "10", "--speed-time", "30", "--speed-limit", "1", "-C", "-", "-o"]).arg(to).arg(url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| format!("curl: {e}"))?;
+        let spare = urls.len() > 1; let mut c = Command::new("curl").args(["-fsSL", "--connect-timeout", "10", "--speed-time", if spare { "15" } else { "30" }, "--speed-limit", if spare { LAZY } else { "1" }, "-C", "-", "-o"]).arg(to).arg(&urls[0]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| format!("curl: {e}"))?;
         let done = loop { if let Ok(Some(s)) = c.try_wait() { break s.code(); } let n = size(to); if n != last.0 { last = (n, Instant::now()); wait = 1; } now(n); if held() { let _ = c.kill(); let _ = c.wait(); break None; } std::thread::sleep(Duration::from_millis(250)); };
         if held() { continue; } if size(to) == all { continue; }
+        if spare && size(to) < all { crate::log(&format!("update: the copy at {} stopped at {} of {all} (curl: {done:?}), the server goes on", urls[0], size(to))); urls.remove(0); continue; }
         // (more than there should be, or a server that begins at the front)
         if size(to) > all || matches!(done, Some(33 | 36)) { let _ = std::fs::remove_file(to); }
         if done == Some(22) || last.1.elapsed() > gone { return Err(if done == Some(22) { "The server does not have this version any more".into() } else { "The update server cannot be reached.".into() }); }
@@ -50,14 +64,18 @@ fn field(t: &str, k: &str) -> String { t.lines().find_map(|l| l.strip_prefix(&fo
 fn fetch(news: &Value, again: bool, say: &mut dyn FnMut(Value)) -> Result<(), String> {
     *FILE.lock().unwrap() = None;
     let base = conf("Server").trim_end_matches('/').to_string(); let ch = Some(conf("Channel")).filter(|c| !c.is_empty()).unwrap_or("stable".into()); if base.is_empty() { return Ok(()); }
-    let man = curl(&[&format!("{base}/{ch}.manifest")])?; let sig = curl(&[&format!("{base}/{ch}.manifest.sig")])?; let t = String::from_utf8_lossy(&man).to_string(); let name = field(&t, "Bundle"); let all: u64 = field(&t, "Size").parse().unwrap_or(0);
+    let ch = format!("{ch}{SUFFIX}"); let man = curl(&[&format!("{base}/{ch}.manifest")])?; let sig = curl(&[&format!("{base}/{ch}.manifest.sig")])?; let t = String::from_utf8_lossy(&man).to_string(); let name = field(&t, "Bundle"); let all: u64 = field(&t, "Size").parse().unwrap_or(0);
     // (anything else: tnu-update knows what to do)
     if all == 0 || name.contains('/') || !name.ends_with(".tnuup") || !again && news["version"].as_str() != Some(&field(&t, "Version")) { return Ok(()); }
     if again && nums(&field(&t, "Version")) < nums(&here()) { return Err("The server has an older version than the one installed".into()); }
     let dir = PathBuf::from(DIR); std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?; let to = dir.join(&name); let part = dir.join(format!("{name}.part")); *FILE.lock().unwrap() = Some(to.display().to_string()); if size(&to) == all && dir.join(format!("{name}.manifest")).exists() { return Ok(()); }
     for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() { let n = e.file_name().to_string_lossy().to_string(); if n.ends_with(".tnuup.part") && e.path() != part { let _ = std::fs::remove_file(e.path()); } }
     let mut last = u64::MAX; let t0 = Instant::now(); let mut told = Instant::now(); let from = size(&part);
-    bring(&format!("{base}/{name}"), &part, all, GONE, &|| HOLD.load(SeqCst), &mut |n| { if n == last && told.elapsed().as_secs() < 2 { return; } last = n; told = Instant::now(); let v = (n.saturating_sub(from)) as f64 / t0.elapsed().as_secs_f64().max(0.5); at(json!({ "step": "bring", "got": n, "size": all, "part": n as f64 / all as f64, "left": if v > 1000.0 { json!((all - n) as f64 / v) } else { Value::Null } }), say); })?;
+    let here = format!("{base}/{name}"); let mut from_ = copy(&conf("Mirror"), &name, all).map_or(vec![here.clone()], |c| vec![c, here.clone()]); if from_.len() > 1 { crate::log(&format!("update: from {}", from_[0])); } let want = field(&t, "SHA256").to_lowercase();
+    let mut now = |n: u64| { if n == last && told.elapsed().as_secs() < 2 { return; } last = n; told = Instant::now(); let v = (n.saturating_sub(from)) as f64 / t0.elapsed().as_secs_f64().max(0.5); at(json!({ "step": "bring", "got": n, "size": all, "part": n as f64 / all as f64, "left": if v > 1000.0 { json!((all - n) as f64 / v) } else { Value::Null } }), say); };
+    let mirrored = from_.len() > 1; bring(&mut from_, &part, all, GONE, &|| HOLD.load(SeqCst), &mut now)?;
+    // (a copy that is not one: once more, all of it from the server)
+    if mirrored && want.len() == 64 && sum(&part).is_ok_and(|s| s != want) { crate::log("update: the copy is not the bundle that was signed, it comes from the server"); let _ = std::fs::remove_file(&part); bring(&mut vec![here], &part, all, GONE, &|| HOLD.load(SeqCst), &mut now)?; }
     // the list first: without it nobody would look at the signature
     for (x, d) in [("manifest", &man), ("manifest.sig", &sig)] { std::fs::write(dir.join(format!("{name}.{x}")), d).map_err(|e| e.to_string())?; } std::fs::rename(&part, &to).map_err(|e| e.to_string())
 }
@@ -81,12 +99,19 @@ mod tests {
     /// A server that sends slowly, breaks off, and knows where to go on.
     fn server(d: Vec<u8>, breaks: usize) -> (u16, std::sync::Arc<Mutex<Vec<u64>>>) {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap(); let p = l.local_addr().unwrap().port(); let seen = std::sync::Arc::new(Mutex::new(vec![])); let s2 = seen.clone();
-        std::thread::spawn(move || for (i, c) in l.incoming().flatten().enumerate() { let mut c = c; let mut b = [0u8; 4096]; let n = c.read(&mut b).unwrap_or(0); let q = String::from_utf8_lossy(&b[..n]).to_string(); let from: usize = q.lines().find_map(|l| l.strip_prefix("Range: bytes=")?.strip_suffix('-')?.parse().ok()).unwrap_or(0); s2.lock().unwrap().push(from as u64);
+        std::thread::spawn(move || for (i, c) in l.incoming().flatten().enumerate() { let mut c = c; let mut b = [0u8; 4096]; let n = c.read(&mut b).unwrap_or(0); let q = String::from_utf8_lossy(&b[..n]).to_string(); let from: usize = q.lines().find_map(|l| l.strip_prefix("Range: bytes=")?.split('-').next()?.parse().ok()).unwrap_or(0); if q.contains("Range: bytes=0-0") { let _ = write!(c, "HTTP/1.1 206 Partial Content\r\nContent-Length: 1\r\nContent-Range: bytes 0-0/{}\r\nConnection: close\r\n\r\nx", d.len()); continue; } s2.lock().unwrap().push(from as u64);
             let _ = write!(c, "HTTP/1.1 {}\r\nContent-Length: {}\r\nContent-Range: bytes {from}-{}/{}\r\nConnection: close\r\n\r\n", if from > 0 { "206 Partial Content" } else { "200 OK" }, d.len() - from, d.len() - 1, d.len()); let end = if i < breaks { (from + d.len() / 3).min(d.len()) } else { d.len() }; for x in d[from..end].chunks(20_000) { if c.write_all(x).is_err() { break; } std::thread::sleep(Duration::from_millis(12)); } });
         (p, seen)
     }
     fn file(n: &str) -> PathBuf { let p = std::env::temp_dir().join(format!("astrad-{}-{n}", std::process::id())); let _ = std::fs::remove_file(&p); p }
-    #[test] fn goes_on_where_it_was() { let d: Vec<u8> = (0..900_000u32).map(|x| (x * 7 % 251) as u8).collect(); let (p, seen) = server(d.clone(), 2); let f = file("a"); let mut l = vec![]; bring(&format!("http://127.0.0.1:{p}/x"), &f, d.len() as u64, GONE, &|| false, &mut |n| l.push(n)).unwrap(); assert!(std::fs::read(&f).unwrap() == d); let s = seen.lock().unwrap().clone(); assert!(s.len() >= 3 && s[0] == 0 && s[1] > 0 && s[2] > s[1], "{s:?}"); assert!(l.windows(2).all(|w| w[1] >= w[0])); let _ = std::fs::remove_file(f); }
-    #[test] fn paused() { let d: Vec<u8> = (0..2_000_000u32).map(|x| (x * 13 % 251) as u8).collect(); let (p, seen) = server(d.clone(), 0); let f = file("b"); let h = std::sync::Arc::new(AtomicBool::new(false)); let (h2, f2, n) = (h.clone(), f.clone(), d.len() as u64); let t = std::thread::spawn(move || bring(&format!("http://127.0.0.1:{p}/x"), &f2, n, GONE, &|| h2.load(SeqCst), &mut |_| {})); std::thread::sleep(Duration::from_millis(700)); h.store(true, SeqCst); std::thread::sleep(Duration::from_millis(500)); let a = size(&f); std::thread::sleep(Duration::from_millis(700)); assert_eq!(a, size(&f)); assert!(a > 0 && a < n, "{a}"); h.store(false, SeqCst); t.join().unwrap().unwrap(); assert!(std::fs::read(&f).unwrap() == d); assert_eq!(seen.lock().unwrap().len(), 2); let _ = std::fs::remove_file(f); }
-    #[test] fn gives_up() { let f = file("c"); let e = bring("http://127.0.0.1:9/x", &f, 10, Duration::from_secs(1), &|| false, &mut |_| {}); assert!(e.is_err()); }
+    #[test] fn goes_on_where_it_was() { let d: Vec<u8> = (0..900_000u32).map(|x| (x * 7 % 251) as u8).collect(); let (p, seen) = server(d.clone(), 2); let f = file("a"); let mut l = vec![]; bring(&mut vec![format!("http://127.0.0.1:{p}/x")], &f, d.len() as u64, GONE, &|| false, &mut |n| l.push(n)).unwrap(); assert!(std::fs::read(&f).unwrap() == d); let s = seen.lock().unwrap().clone(); assert!(s.len() >= 3 && s[0] == 0 && s[1] > 0 && s[2] > s[1], "{s:?}"); assert!(l.windows(2).all(|w| w[1] >= w[0])); let _ = std::fs::remove_file(f); }
+    #[test] fn paused() { let d: Vec<u8> = (0..2_000_000u32).map(|x| (x * 13 % 251) as u8).collect(); let (p, seen) = server(d.clone(), 0); let f = file("b"); let h = std::sync::Arc::new(AtomicBool::new(false)); let (h2, f2, n) = (h.clone(), f.clone(), d.len() as u64); let t = std::thread::spawn(move || bring(&mut vec![format!("http://127.0.0.1:{p}/x")], &f2, n, GONE, &|| h2.load(SeqCst), &mut |_| {})); std::thread::sleep(Duration::from_millis(700)); h.store(true, SeqCst); std::thread::sleep(Duration::from_millis(500)); let a = size(&f); std::thread::sleep(Duration::from_millis(700)); assert_eq!(a, size(&f)); assert!(a > 0 && a < n, "{a}"); h.store(false, SeqCst); t.join().unwrap().unwrap(); assert!(std::fs::read(&f).unwrap() == d); assert_eq!(seen.lock().unwrap().len(), 2); let _ = std::fs::remove_file(f); }
+    /// A mirror that breaks off, one that has nothing, and one with something else.
+    #[test] fn the_server_goes_on_where_the_mirror_stopped() {
+        let d: Vec<u8> = (0..900_000u32).map(|x| (x * 11 % 251) as u8).collect(); let n = d.len() as u64; let (m, s1) = server(d.clone(), 9); let (p, s2) = server(d.clone(), 0); let f = file("d"); let u = |p: u16| format!("http://127.0.0.1:{p}/x");
+        assert_eq!(copy(&format!("http://127.0.0.1:{m}/"), "x", n), Some(u(m))); assert_eq!(copy(&format!("http://127.0.0.1:{m}"), "x", n + 1), None); assert_eq!(copy("http://127.0.0.1:9", "x", n), None); assert_eq!(copy("", "x", n), None);
+        let mut l = vec![u(m), u(p)]; bring(&mut l, &f, n, GONE, &|| false, &mut |_| {}).unwrap(); assert!(std::fs::read(&f).unwrap() == d); assert_eq!(l, [u(p)]); let (a, b) = (s1.lock().unwrap().clone(), s2.lock().unwrap().clone()); assert_eq!(a.last(), Some(&0)); assert!(b.len() == 1 && b[0] > 0, "{b:?}");
+        assert_eq!(sum(&f).unwrap().len(), 64); let _ = std::fs::remove_file(&f); let mut l = vec!["http://127.0.0.1:9/x".to_string(), u(p)]; bring(&mut l, &f, n, GONE, &|| false, &mut |_| {}).unwrap(); assert!(std::fs::read(&f).unwrap() == d); let _ = std::fs::remove_file(f);
+    }
+    #[test] fn gives_up() { let f = file("c"); let e = bring(&mut vec!["http://127.0.0.1:9/x".into()], &f, 10, Duration::from_secs(1), &|| false, &mut |_| {}); assert!(e.is_err()); }
 }

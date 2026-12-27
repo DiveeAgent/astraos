@@ -1,14 +1,15 @@
 //! Libraries that a package asks for and that are not here. They come from the
 //! archive of Ubuntu 24.04, the one our runtime is made of: its lists say what
 //! each package needs, how large it is and which sum it has.
-use crate::deb;
+use crate::{deb, DEB};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-const SITE: &str = "https://archive.ubuntu.com/ubuntu";
+#[cfg(not(target_arch = "aarch64"))] const SITE: &str = "https://archive.ubuntu.com/ubuntu";
+#[cfg(target_arch = "aarch64")] const SITE: &str = "https://ports.ubuntu.com/ubuntu-ports";
 /// (what comes later is newer)
 const LISTS: &[&str] = &["noble/main", "noble/universe", "noble-updates/main", "noble-updates/universe"];
 /// Nobody needs more than this for one program.
@@ -27,7 +28,7 @@ fn get(url: &str, to: &Path) -> Result<(), String> {
 fn lists(say: &mut dyn FnMut(f64)) -> Result<Vec<String>, String> {
     let mut v = vec![]; for (i, l) in LISTS.iter().enumerate() {
         let f = cache().join(format!("{}.gz", l.replace('/', "-"))); let old = std::fs::metadata(&f).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_none_or(|e| e.as_secs() > 7 * 86400); let (pocket, part) = l.split_once('/').unwrap_or((l, "main"));
-        if old { if let Err(e) = get(&format!("{SITE}/dists/{pocket}/{part}/binary-amd64/Packages.gz"), &f) { if !f.exists() { return Err(e); } } } say((i as f64 + 0.7) / LISTS.len() as f64);
+        if old { if let Err(e) = get(&format!("{SITE}/dists/{pocket}/{part}/binary-{DEB}/Packages.gz"), &f) { if !f.exists() { return Err(e); } } } say((i as f64 + 0.7) / LISTS.len() as f64);
         let mut t = vec![]; let r = std::fs::File::open(&f).map_err(|e| e.to_string())?; if flate2::read::MultiGzDecoder::new(std::io::BufReader::new(r)).read_to_end(&mut t).is_err() { let _ = std::fs::remove_file(&f); return Err("Required components could not be downloaded. Check your connection.".into()); } v.push(String::from_utf8_lossy(&t).into_owned()); say((i as f64 + 1.0) / LISTS.len() as f64);
     } Ok(v)
 }

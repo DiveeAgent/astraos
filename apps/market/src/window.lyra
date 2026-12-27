@@ -27,6 +27,7 @@ component getButton(a, wide = false) {
     else if older(a, h) { button("Update", style: wide ? .main : .tint) { spawn { get(a) } } }
     else if h != none { button("Open", style: .soft) { start(a) } }
     else if a.kind == "ours" and not app.fits(a.needs ?? "") { small(t("Needs astraOS {}", a.needs)) }
+    else if a.foreign == true { small("Not for this processor") }
     else { button("Get", style: wide ? .main : .tint) { spawn { get(a) } } }
 }
 component picture(a, w) { let h = of(a); stack { if a.kind == "ours" and h != none { appIcon(h.icon, w) } else { image(iconOf(a)).fit().size(w, w) } }.size(w, w) }
@@ -41,7 +42,7 @@ component tileOf(a) {
 func older(a, h) { return h != none and a.kind == "ours" and not (h.system ?? false) and h.version != none and a.version != none and h.version != a.version and app.fits(a.system ?? "") }
 func menuOf(a) { let h = of(a); let busy = jobs[a.id]?.part != none
     if older(a, h) { command("Update", symbol: "arrow-circle-down", disabled: busy) { spawn { get(a) } } }
-    if h != none { command("Open", symbol: "arrow-square-out") { start(a) } } else { command("Get", symbol: "download-simple", disabled: busy or a.kind == "ours" and not app.fits(a.system ?? "")) { spawn { get(a) } } }
+    if h != none { command("Open", symbol: "arrow-square-out") { start(a) } } else { command("Get", symbol: "download-simple", disabled: busy or a.foreign == true or a.kind == "ours" and not app.fits(a.system ?? "")) { spawn { get(a) } } }
     command("Get Info", symbol: "info") { show(a) }; if h != none { line(); command("Remove…", symbol: "trash", red: true, disabled: busy) { spawn { remove(a) } } }
 }
 func nameOf(a) { return (a.names ?? [:])[app.lang] ?? a.name ?? a.id }

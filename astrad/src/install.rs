@@ -17,6 +17,8 @@ pub const WORK: &str = "/run/astra-install";
 /// How the system starts from a disk: made with the image.
 pub const BOOT: &str = "/System/Library/Astra/boot";
 const LIMINE: &str = "/usr/share/limine";
+/// What the firmware of this kind of computer starts from \EFI\BOOT.
+pub const EFI: &str = if cfg!(target_arch = "aarch64") { "BOOTAA64.EFI" } else { "BOOTX64.EFI" };
 /// The least a disk must have for the system and a life in it.
 pub const LEAST: u64 = 20_000_000_000;
 /// The name of the part of the disk, also for the one who looks for it.
@@ -116,7 +118,8 @@ fn fill(dev: &str, f: &File, b: &disks::Part, r: &disks::Part, whole: Option<&st
     // what an installed system has otherwise than the one on the stick
     let over = format!("{WORK}/over"); let _ = fs::remove_dir_all(&over); put(&format!("{over}/etc/machine-id"), format!("{}\n", number()?).as_bytes())?; put(&format!("{over}/etc/fstab"), fstab(&id, &b.uuid.to_lowercase()).as_bytes())?; if crate::start::windows() { put(&format!("{over}/etc/adjtime"), b"0.0 0 0.0\n0\nLOCAL\n")?; } put(&format!("{over}/.whiteout"), b"/etc/machine-id\n/var/log/astra\n/var/lib/astra/device\n/run/astra-live\n")?;
     step(say, "Copying astraOS", 0.03); let all = tops().iter().map(|t| size_of(&Path::new("/").join(t))).sum::<u64>() + size_of(Path::new("/var")); let from = written(dev); let (a, o) = (std::ffi::CString::new(format!("PARTUUID={id}")).unwrap(), std::ffi::CString::new(over).unwrap());
-    let r = wait(move || { let r = unsafe { libc::syscall(506, a.as_ptr(), o.as_ptr()) }; if r < 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) } }, || say(json!({ "text": "Copying astraOS", "part": 0.03 + 0.52 * ((written(dev).saturating_sub(from)) as f64 / all.max(1) as f64).min(1.0) })))?;
+    // (the third is a password to encrypt the disk with: without a word about it the kernel would take whatever lies in that register)
+    let r = wait(move || { let r = unsafe { libc::syscall(506, a.as_ptr(), o.as_ptr(), std::ptr::null::<libc::c_char>()) }; if r < 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) } }, || say(json!({ "text": "Copying astraOS", "part": 0.03 + 0.52 * ((written(dev).saturating_sub(from)) as f64 / all.max(1) as f64).min(1.0) })))?;
     r.map_err(e("The system could not be copied to the disk"))?; f.sync_all().map_err(e("The disk could not be written"))?;
     let _ = label(&root, NAME); let mut h = Held(vec![]); let at = format!("{WORK}/root"); h.mount(&root, &at, &["-t", "ext4"]).map_err(e("The new system cannot be opened"))?; let _ = fs::create_dir_all(format!("{at}/boot/efi")); packs(&at, &mut h, say, 0.56, 0.86)?;
     step(say, "Making it start", 0.88); disk::format(&boot, "fat", "ESP", (0, 0))?; start(&boot, &id, &mut h)?; if let Some(d) = whole { bios(d)?; }
@@ -170,7 +173,7 @@ fn fstab(root: &str, boot: &str) -> String { format!("PARTUUID={root} / ext4 def
 /// build of the image asks for the same: image/build.py, NEEDED_FILES.)
 fn files() -> Res<()> {
     let there = |f: &str| { let mut b = [0u8; 64]; let ok = File::open(f).and_then(|mut x| x.read(&mut b)).is_ok_and(|n| n > 0); if !ok { log(&format!("install: {f} is missing")); } ok };
-    let mut gone: Vec<String> = ["/boot/freetnu".to_string(), format!("{BOOT}/limine.conf"), format!("{LIMINE}/BOOTX64.EFI")].into_iter().filter(|f| !there(f)).collect();
+    let mut gone: Vec<String> = ["/boot/freetnu".to_string(), format!("{BOOT}/limine.conf"), format!("{LIMINE}/{EFI}")].into_iter().filter(|f| !there(f)).collect();
     // for computers from before UEFI only
     gone.extend([format!("{LIMINE}/limine-bios.sys"), format!("{LIMINE}/limine")].into_iter().filter(|f| !there(f) && !uefi()));
     // (pictures: it starts without them too)
@@ -183,11 +186,11 @@ pub fn uefi() -> bool { Path::new("/sys/firmware/efi").exists() }
 fn start(boot: &str, id: &str, h: &mut Held) -> Res<()> {
     let at = format!("{WORK}/boot"); h.mount(boot, &at, &["-t", "vfat"])?; let conf = fs::read_to_string(format!("{BOOT}/limine.conf")).map_err(e("The installation drive is incomplete"))?.replace("@ROOT@", id);
     let copy = |from: &str, to: &str| -> Res<()> { let b = fs::read(from).map_err(e("The installation drive is incomplete"))?; let to = format!("{at}/{to}"); put(&to, &b)?; if fs::read(&to).ok().as_ref() != Some(&b) { return Err("The disk could not be written".into()); } Ok(()) };
-    copy("/boot/freetnu", "boot/freetnu")?; for (from, to) in [(format!("{BOOT}/start.splash"), "boot/start.splash"), (format!("{BOOT}/start.png"), "boot/limine/start.png"), (format!("{LIMINE}/limine-bios.sys"), "boot/limine/limine-bios.sys")] { if Path::new(&from).exists() { copy(&from, to)?; } } let conf = if Path::new(&format!("{BOOT}/start.splash")).exists() { conf } else { conf.lines().filter(|l| !l.contains("start.splash")).map(|l| l.to_string() + "\n").collect() }; copy(&format!("{LIMINE}/BOOTX64.EFI"), "EFI/BOOT/BOOTX64.EFI")?; if Path::new(&format!("{LIMINE}/BOOTIA32.EFI")).exists() { copy(&format!("{LIMINE}/BOOTIA32.EFI"), "EFI/BOOT/BOOTIA32.EFI")?; }
+    copy("/boot/freetnu", "boot/freetnu")?; for (from, to) in [(format!("{BOOT}/start.splash"), "boot/start.splash"), (format!("{BOOT}/start.png"), "boot/limine/start.png"), (format!("{LIMINE}/limine-bios.sys"), "boot/limine/limine-bios.sys")] { if Path::new(&from).exists() { copy(&from, to)?; } } let conf = if Path::new(&format!("{BOOT}/start.splash")).exists() { conf } else { conf.lines().filter(|l| !l.contains("start.splash")).map(|l| l.to_string() + "\n").collect() }; copy(&format!("{LIMINE}/{EFI}"), &format!("EFI/BOOT/{EFI}"))?; if cfg!(target_arch = "x86_64") && Path::new(&format!("{LIMINE}/BOOTIA32.EFI")).exists() { copy(&format!("{LIMINE}/BOOTIA32.EFI"), "EFI/BOOT/BOOTIA32.EFI")?; }
     let _ = fs::remove_file(format!("{at}/boot/freetnu.old")); put(&format!("{at}/boot/limine/limine.conf"), conf.as_bytes())?; put(&format!("{at}/EFI/BOOT/limine.conf"), conf.as_bytes())?; if let Ok(f) = File::open(format!("{at}/boot/limine/limine.conf")) { let _ = f.sync_all(); } let m = h.0.pop().unwrap_or_default(); sh("umount", &[&m]).map(|_| ())
 }
 /// For computers from before UEFI.
-fn bios(dev: &str) -> Res<()> { let r = sh(&format!("{LIMINE}/limine"), &["bios-install", dev]).map(|_| ()).map_err(e("The start of the disk could not be written")); if r.is_err() && uefi() { return Ok(()); } r }
+fn bios(dev: &str) -> Res<()> { if cfg!(target_arch = "aarch64") { return Ok(()); } let r = sh(&format!("{LIMINE}/limine"), &["bios-install", dev]).map(|_| ()).map_err(e("The start of the disk could not be written")); if r.is_err() && uefi() { return Ok(()); } r }
 
 /// What the stick carries beside the system: it would be too much to hold in
 /// memory while it runs from there. ProtonTNU is among it. If something is wrong

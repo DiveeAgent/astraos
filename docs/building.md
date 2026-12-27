@@ -49,6 +49,18 @@ Needs Linux or macOS with Python 3, Rust, `xorriso`, `clang`, `lld`, `llvm`, and
 
 To try it out: `python3 freetnu/tools/vm.py start build/image/astraOS-VERSION.iso --mem 6G`, or any virtual machine with 4 GB of memory.
 
+### For 64-bit ARM
+
+The same steps with `ASTRA_ARCH=aarch64` in front of `tools/universe.py`, `tools/miria.sh`, `tools/build.sh` and `image/build.py`. The results lie beside the others: `build/image-aarch64/astraOS-VERSION-aarch64.iso`. The kernel and the programs of FreeTNU are made with
+
+```sh
+rustup target add aarch64-unknown-none && rustup component add rust-src
+freetnu/tools/karm.sh
+(cd freetnu/userland && cargo build --release --target aarch64-unknown-none)
+```
+
+`python3 tools/tryiso.py FILE.iso PICTURES` installs an image of either kind in a virtual machine and starts what it has installed.
+
 A changed version takes updates only from you: put your own address into `assets/source.txt` and your own public key into `assets/release/astraos.pub` (`astra-release key` makes one), and give it a name of its own.
 
 ## The rest

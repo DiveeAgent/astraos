@@ -22,8 +22,9 @@ let CATS = [[id: "games", name: "Games", symbol: "game-controller.fill", color: 
 let CHIPS = [[id: "popular", name: "Popular"], [id: "trending", name: "Trending"], [id: "recently-added", name: "New"], [id: "game", name: "Games"], [id: "graphics", name: "Create"], [id: "office", name: "Work"], [id: "audiovideo", name: "Music & Film"], [id: "network", name: "Internet"], [id: "education", name: "Learn"], [id: "development", name: "Develop"], [id: "utility", name: "Tools"]]
 let HUB = "https://flathub.org/api/v2/"
 var packs = []
+var arm = false                // a 64-bit ARM processor: not all of Flathub is made for it
 
-on start { have_(); packs = try files.read("/System/Library/Astra/linux/packs.json").json() ?? []; if packs.empty { packs = try files.read(app.env("ASTRA_ASSETS") + "/linux/packs.json").json() ?? [] }; packs = packs.filter { it.hidden != true and (it.card == none or cardThere(it.card)) }.map({ it.merge([name: t(it.name), about: t(it.about), long: t(it.long ?? "")]) }); site = try link("site") ?? ""; first_() }
+on start { have_(); arm = (try process.run(["uname", "-m"]).text ?? "").trim() == "aarch64"; packs = try files.read("/System/Library/Astra/linux/packs.json").json() ?? []; if packs.empty { packs = try files.read(app.env("ASTRA_ASSETS") + "/linux/packs.json").json() ?? [] }; packs = packs.filter { it.hidden != true and (it.card == none or cardThere(it.card)) }.map({ it.merge([name: t(it.name), about: t(it.about), long: t(it.long ?? "")]) }); site = try link("site") ?? ""; first_() }
 on active { have_() }
 on open(l) { for f in l {
     if f.starts("send:") { sending = [file: f.after("send:"), notes: "", state: ""] }
@@ -55,15 +56,17 @@ func of(a) { return a.kind == "pack" ? (a.desktop == "" ? ((a.file != none ? fil
 
 // ---- Flathub, and the few things that we have ourselves instead
 func flat(id) { let p = packs.find({ it.instead == id }); return p != none ? p.merge([kind: "pack"]) : [kind: "flat", id: id] }
+/// Is it made for the processor of this computer?
+func made_(h) { return not arm or h.arches == none or "aarch64" in h.arches }
 func card_(h) { let id = h.app_id ?? h.id; let f = flat(id); if f.kind == "pack" { return f }; return [kind: "flat", id: id, name: h.name, icon: h.icon, about: h.summary ?? "", by: h.developer_name ?? "", sure: h.verification_verified == true] }
 func hub(what) {
     if apps[what] != none { return }
-    try { let u = what in ["popular", "trending", "recently-added"] ? "collection/" + what : "collection/category/" + what; let r = http.json(HUB + u + "?page=1&per_page=60"); apps[what] = r.hits.map({ card_(it) }).filter({ it.name != none }) } catch e { wrong = t("Flathub is not responding. Check your connection.") }
+    try { let u = what in ["popular", "trending", "recently-added"] ? "collection/" + what : "collection/category/" + what; let r = http.json(HUB + u + "?page=1&per_page=60"); apps[what] = r.hits.filter({ made_(it) }).map({ card_(it) }).filter({ it.name != none }) } catch e { wrong = t("Flathub is not responding. Check your connection.") }
 }
 func seek() {
     let q = find.trim(); if q.count < 2 { return }; sleep(0.3); if q != find.trim() { return }
     let key = "find " + q; page = "found"; if apps[key] != none { return }
-    let a = try link("get", [path: "/api/market/apps?q=" + q.url()]) ?? []; let l = try http.json(HUB + "search", body: [query: q, filters: []]).hits.map({ card_(it) }) ?? []
+    let a = try link("get", [path: "/api/market/apps?q=" + q.url()]) ?? []; let l = try http.json(HUB + "search", body: [query: q, filters: []]).hits.filter({ made_(it) }).map({ card_(it) }) ?? []
     let p = packs.filter({ it.name.like(q) or it.about.like(q) }).map({ it.merge([kind: "pack"]) })
     apps[key] = [ours: a.map({ it.merge([kind: "ours"]) }), linux: p.addAll(l).unique().slice(0, 40)]
 }
@@ -75,7 +78,7 @@ func more_(a) {
         let d = http.json(HUB + "appstream/" + a.id); let s = try http.json(HUB + "summary/" + a.id) ?? [:]
         let shots = (d.screenshots ?? []).map({ x in (x.sizes ?? []).sortBy({ s in abs((s.width ?? "0").number() - 1200) }).first?.src }).filter({ it != none })
         let r = (d.releases ?? []).first
-        if look?.id == a.id { look = a.merge([name: d.name, icon: d.icon ?? a.icon, about: d.summary ?? "", by: d.developer_name ?? "", long: plain_(d.description ?? ""), shots: shots, version: r?.version ?? "", notes: plain_(r?.description ?? ""), size: s.download_size ?? 0, licence: d.project_license ?? "", web: d.urls?.homepage ?? "", asks: rights(s.metadata?.permissions ?? [:]), sure: (d.metadata ?? [:])["flathub::verification::verified"] == true, full: true]) }
+        if look?.id == a.id { look = a.merge([name: d.name, icon: d.icon ?? a.icon, about: d.summary ?? "", by: d.developer_name ?? "", long: plain_(d.description ?? ""), shots: shots, version: r?.version ?? "", notes: plain_(r?.description ?? ""), size: s.download_size ?? 0, licence: d.project_license ?? "", web: d.urls?.homepage ?? "", asks: rights(s.metadata?.permissions ?? [:]), sure: (d.metadata ?? [:])["flathub::verification::verified"] == true, foreign: not made_(s), full: true]) }
     } catch e { if look?.id == a.id { look = a.merge([full: true, wrong: t("Flathub is not responding. Check your connection.")]) } } }
 }
 /// The words in a description, without its marks.

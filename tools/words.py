@@ -48,6 +48,7 @@ def sources():
             for s in re.findall(r'"((?:[^"\\]|\\.)*)"', re.sub(r'(==|=>|has\(|contains\()\s*"[^"]*"(?=\s*(\{|&&|\|\|))', "", x[i:j])): put(plain(s), w)
         if "/release/" in p or "/apkg/" in p: continue
         for s in re.findall(r'\bErr\(\s*"([A-Z](?:[^"\\]|\\.)*)"', x): put(plain(s), w)
+        for s in re.findall(r'(?:\bgone\(|"wrong"\] = )"([A-Z](?:[^"\\]|\\.)*)"', x): put(plain(s), w)  # (why a program cannot be added)
         for s in re.findall(r'(?:ok_or|ok_or_else|map_err)\(\s*(?:\|_\|\s*|\|\|\s*)?"((?:[^"\\]|\\.)* (?:[^"\\]|\\.)*)"', x):
             if re.match(r"[A-Z]|astraID", s) and w.startswith(("crates/link", "crates/post", "sysboard", "crates/home", "crates/lyra", "astrad")): o.setdefault(plain(s), w)
     for p in json.load(open(ROOT + "/assets/linux/packs.json")):

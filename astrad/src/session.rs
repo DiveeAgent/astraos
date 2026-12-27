@@ -50,20 +50,49 @@ fn helpers(p: &Pw) -> Vec<Child> {
 fn sweep(uid: u32) { for sig in [libc::SIGTERM, libc::SIGKILL] { let mut n = 0; for e in std::fs::read_dir("/proc").into_iter().flatten().flatten() { let Some(pid) = e.file_name().to_str().and_then(|s| s.parse::<i32>().ok()) else { continue }; use std::os::unix::fs::MetadataExt; if e.metadata().is_ok_and(|m| m.uid() == uid) && pid > 1 { n += 1; unsafe { libc::kill(pid, sig); } } } if n == 0 { return; } for _ in 0..if sig == libc::SIGTERM { 15 } else { 5 } { std::thread::sleep(Duration::from_millis(40)); let left = std::fs::read_dir("/proc").into_iter().flatten().flatten().any(|e| { use std::os::unix::fs::MetadataExt; e.file_name().to_str().is_some_and(|s| s.parse::<i32>().is_ok()) && e.metadata().is_ok_and(|m| m.uid() == uid) }); if !left { return; } } } }
 
 pub fn run() {
-    let live = std::fs::read_to_string("/proc/cmdline").unwrap_or_default().split_whitespace().any(|w| w == "astra.live"); let vt = Vt::take(); if !live && !people::load().all.is_empty() && crate::rescue::wanted() { now().rescue.store(true, SeqCst); } let mut falls: Vec<Instant> = vec![]; let mut same: Option<(String, Vec<Child>)> = None; let mut open = false;
+    let live = std::fs::read_to_string("/proc/cmdline").unwrap_or_default().split_whitespace().any(|w| w == "astra.live"); let vt = Vt::take(); if !live && !people::load().all.is_empty() && crate::rescue::wanted() { now().rescue.store(true, SeqCst); } let mut falls = Falls::default(); let mut same: Option<(String, Vec<Child>)> = None; let mut open = false; let mut lost = None;
     while !now().ends.load(SeqCst) {
         let who = people::load(); let next = now().next.lock().unwrap().take(); if let Some(n) = &next { open = n.open; }
         let name = next.map(|n| n.user).or_else(|| who.all.iter().find(|p| p.user == who.last).or(who.all.first()).map(|p| p.user.clone())); let (p, setup) = match name.as_deref().and_then(people::pw) { Some(p) => (p, false), None => (setup_user(), true) }; let rescue = now().rescue.load(SeqCst); let (p, setup) = if rescue { (setup_user(), false) } else { (p, setup) };
-        if !open { open = who.all.iter().any(|x| x.user == p.name && x.auto) && falls.is_empty(); }
+        if !open { open = who.all.iter().any(|x| x.user == p.name && x.auto) && falls.at.is_empty(); }
         if same.as_ref().is_some_and(|s| s.0 != p.name) { let (n, kids) = same.take().unwrap(); if let Some(o) = people::pw(&n) { sweep(o.uid); } for mut k in kids { let _ = k.kill(); let _ = k.wait(); } }
         mkdir(&format!("/run/user/{}", p.uid), p.uid, p.gid); if same.is_none() { same = Some((p.name.clone(), helpers(&p))); }
-        now().uid.store(p.uid, SeqCst); now().setup.store(setup, SeqCst); let mut c = command_at(&p, "/System/Core/sysboard", 10, 0); c.env("ASTRA_LOG", format!("/run/user/{}/sysboard.log", p.uid)).env("ASTRA_READY", format!("/run/user/{}/ready", p.uid)).env("RUST_BACKTRACE", "1").stdout(out("sysboard")).stderr(out("sysboard")); if rescue { c.env("ASTRA_RESCUE", crate::rescue::last().to_string()); } else if setup { c.env("ASTRA_SETUP", "1"); } else if !open { c.arg("--locked"); } if live { c.env("ASTRA_LIVE", "1"); } if falls.len() > 2 { c.env("ASTRA_SAFE", "1"); }
+        now().uid.store(p.uid, SeqCst); now().setup.store(setup, SeqCst); let mut c = command_at(&p, "/System/Core/sysboard", 10, 0); c.env("ASTRA_LOG", format!("/run/user/{}/sysboard.log", p.uid)).env("ASTRA_READY", format!("/run/user/{}/ready", p.uid)).env("RUST_BACKTRACE", "1").stdout(out("sysboard")).stderr(out("sysboard")); if rescue { c.env("ASTRA_RESCUE", crate::rescue::last().to_string()); } else if setup { c.env("ASTRA_SETUP", "1"); } else if !open { c.arg("--locked"); } if live { c.env("ASTRA_LIVE", "1"); } if falls.safe() { log("the desktop starts without the graphics card"); c.env("ASTRA_SAFE", "1"); }
         let t = Instant::now(); match c.spawn() {
-            Ok(mut k) => { now().board.store(k.id() as i32, SeqCst); let s = k.wait(); now().board.store(0, SeqCst); let ok = s.as_ref().is_ok_and(|s| s.success()); open = false; if now().ends.load(SeqCst) { break; } if !ok { log(&format!("sysboard ended after {:.1} s: {s:?}", t.elapsed().as_secs_f32())); falls.push(Instant::now()); falls.retain(|f| f.elapsed().as_secs() < 60); } if setup && now().next.lock().unwrap().is_none() { let w = people::load(); if let Some(f) = w.all.first() { *now().next.lock().unwrap() = Some(Next { user: f.user.clone(), open: true }); } } }
-            Err(e) => { log(&format!("sysboard: {e}")); falls.push(Instant::now()); }
+            Ok(mut k) => { now().board.store(k.id() as i32, SeqCst); let s = k.wait(); now().board.store(0, SeqCst); let ok = s.as_ref().is_ok_and(|s| s.success()); open = false; if now().ends.load(SeqCst) { break; } if !ok { log(&format!("sysboard ended after {:.1} s: {s:?}", t.elapsed().as_secs_f32())); falls.one(Instant::now(), s.as_ref().ok().and_then(|s| s.code())); } if setup && now().next.lock().unwrap().is_none() { let w = people::load(); if let Some(f) = w.all.first() { *now().next.lock().unwrap() = Some(Next { user: f.user.clone(), open: true }); } } }
+            Err(e) => { log(&format!("sysboard: {e}")); falls.one(Instant::now(), None); }
         }
-        if falls.len() > 4 && !rescue && !setup && !live { log("the desktop does not start: the Recovery Tool comes"); now().rescue.store(true, SeqCst); falls.clear(); }
-        if falls.len() > 6 { log("the desktop does not start: the text console is given back"); break; } if !falls.is_empty() && falls.len() > 1 { std::thread::sleep(Duration::from_millis(300 * falls.len() as u64)); }
+        if falls.at.len() > 4 && !rescue && !setup && !live { log("the desktop does not start: the Recovery Tool comes"); now().rescue.store(true, SeqCst); falls.at.clear(); }
+        if falls.at.len() > 6 { log("the desktop does not start: the text console is given back"); lost = Some(p.uid); break; } if falls.at.len() > 1 { std::thread::sleep(Duration::from_millis(300 * falls.at.len() as u64)); }
     }
-    if let Some((n, kids)) = same { if let Some(o) = people::pw(&n) { sweep(o.uid); } for mut k in kids { let _ = k.kill(); let _ = k.wait(); } } drop(vt);
+    if let Some((n, kids)) = same { if let Some(o) = people::pw(&n) { sweep(o.uid); } for mut k in kids { let _ = k.kill(); let _ = k.wait(); } } drop(vt); if let Some(u) = lost {
+        // (it stays there: whoever ends here is started again, and with it the desktop, for ever)
+        let _ = std::fs::write("/proc/sys/kernel/splash", "text\n"); let _ = std::fs::write("/dev/tty0", last_words(&std::fs::read_to_string(format!("/run/user/{u}/sysboard.log")).unwrap_or_default(), &std::fs::read_to_string("/proc/driver/gpu").unwrap_or_default())); while !now().ends.load(SeqCst) { std::thread::sleep(Duration::from_secs(1)); } }
+}
+/// How often the desktop has fallen of late.
+#[derive(Default)]
+struct Falls { at: Vec<Instant>, hung: bool }
+impl Falls {
+    /// (One that hangs falls every 15 seconds or later: what is counted must reach far enough back, or it goes on for ever.)
+    fn one(&mut self, t: Instant, code: Option<i32>) { self.at.retain(|f| t.duration_since(*f).as_secs() < 300); self.at.push(t); self.hung |= code == Some(70); }
+    /// The graphics card did not answer once, or it fell three times: next it starts without the card.
+    fn safe(&self) -> bool { self.hung || self.at.len() > 2 }
+}
+/// For the text screen when nothing helps: what can be done, and what a photo of it should show.
+fn last_words(log: &str, gpu: &str) -> String {
+    let l: Vec<String> = log.lines().rev().filter(|l| !l.trim().is_empty()).take(12).map(|l| l.chars().filter(|c| c.is_ascii() && !c.is_ascii_control()).take(110).collect()).collect(); let mut s = String::from("\x1b[2J\x1b[H\r\n  astraOS: the desktop does not start on this computer.\r\n\r\n  Please send us a photo of this screen: https://github.com/tnuproject/astraos/issues\r\n  Hold the power button to turn the computer off.\r\n\r\n");
+    for l in gpu.lines().take(10) { s += &format!("  {l}\r\n"); } s += "\r\n"; for l in l.iter().rev() { s += &format!("  {l}\r\n"); } s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn a_desktop_that_hangs_does_not_start_over_for_ever() {
+        let t = Instant::now(); let at = |s: u64| t + Duration::from_secs(s); let mut f = Falls::default(); f.one(at(0), Some(70)); assert!(f.safe());
+        // falls 16 seconds apart, as a card that does not answer makes them
+        let mut f = Falls::default(); for i in 0..7 { f.one(at(16 * i), Some(1)); assert_eq!(f.safe(), i >= 2); } assert!(f.at.len() > 6);
+        // one now and then is forgotten
+        let mut f = Falls::default(); for i in 0..9 { f.one(at(400 * i), None); assert_eq!(f.at.len(), 1); assert!(!f.safe()); }
+    }
+    #[test] fn the_last_words_fit_on_a_screen() { let log: String = (0..99).map(|i| format!("line {i} \u{1b}[2J{}\n", "x".repeat(200))).collect(); let s = last_words(&log, "gpu 1002:15d8\ndrivers: simpledrm\n"); assert!(s.lines().count() < 25 && s.contains("line 98") && !s.contains("line 86 ") && s.contains("1002:15d8") && s.matches('\u{1b}').count() == 2 && s.lines().all(|l| l.len() < 130)); }
 }

@@ -2,7 +2,7 @@
 //! firmware keeps a list of its own, in which we stand first; and on our
 //! startup partition a small program (startup/startup.c) lets the person
 //! choose. With astraOS alone neither is there, and nobody is asked anything.
-use crate::install::{e, put, Held, Res, WORK};
+use crate::install::{e, put, Held, Res, EFI, WORK};
 use crate::{disk, log};
 use serde_json::{json, Value};
 use std::fs;
@@ -11,6 +11,9 @@ use std::path::{Path, PathBuf};
 const VARS: &str = "/sys/firmware/efi/efivars";
 const GLOBAL: &str = "8be4df61-93ca-11d2-aa0d-00e098032b8c";
 const LIST: &str = "EFI/astraOS/systems";
+/// What starts a Linux, the best first.
+#[cfg(not(target_arch = "aarch64"))] const LOADERS: [&str; 7] = ["shimx64.efi", "grubx64.efi", "systemd-bootx64.efi", "refind_x64.efi", "limine_x64.efi", "limine.efi", "grub.efi"];
+#[cfg(target_arch = "aarch64")] const LOADERS: [&str; 7] = ["shimaa64.efi", "grubaa64.efi", "systemd-bootaa64.efi", "refind_aa64.efi", "limine_aa64.efi", "limine.efi", "grub.efi"];
 /// So long it waits before it starts the one of last time, in seconds.
 pub const WAIT: u64 = 5;
 
@@ -38,9 +41,9 @@ fn loaders(at: &Path, there: &[(String, String)]) -> Vec<(&'static str, String, 
     if let Some(p) = any(at, "EFI/Microsoft/Boot/bootmgfw.efi") { v.push(("windows", rel(&p), "Windows".into())); }
     let mut l: Vec<PathBuf> = any(at, "EFI").and_then(|p| fs::read_dir(p).ok()).into_iter().flatten().flatten().map(|f| f.path()).filter(|p| p.is_dir()).collect(); l.sort();
     for d in l { let n = d.file_name().unwrap_or_default().to_string_lossy().to_string(); if ["boot", "microsoft", "astraos", "tools"].iter().any(|x| n.eq_ignore_ascii_case(x)) { continue; }
-        if let Some(p) = ["shimx64.efi", "grubx64.efi", "systemd-bootx64.efi", "refind_x64.efi", "limine_x64.efi", "limine.efi", "grub.efi"].iter().find_map(|f| any(&d, f)) { v.push(("linux", rel(&p), named(&n, there))); } }
+        if let Some(p) = LOADERS.iter().find_map(|f| any(&d, f)) { v.push(("linux", rel(&p), named(&n, there))); } }
     // (whoever has no folder of their own has only the one file every firmware looks for)
-    if v.is_empty() { if let Some(p) = any(at, "EFI/BOOT/BOOTX64.EFI") { if any(at, "boot/freetnu").is_some() && any(at, "boot/limine/start.png").is_some() { v.push(("astra", rel(&p), "astraOS".into())); } else if !there.is_empty() { v.push(("linux", rel(&p), named("boot", there))); } } }
+    if v.is_empty() { if let Some(p) = any(at, &format!("EFI/BOOT/{EFI}")) { if any(at, "boot/freetnu").is_some() && any(at, "boot/limine/start.png").is_some() { v.push(("astra", rel(&p), "astraOS".into())); } else if !there.is_empty() { v.push(("linux", rel(&p), named("boot", there))); } } }
     v
 }
 /// The other systems of this computer: {icon, part, path, name}. `not`: our own startup partition.
@@ -60,7 +63,7 @@ pub fn others(not: &str) -> Vec<Value> {
 
 /// The program that asks, and what it asks about, on our startup partition (mounted at `at`).
 fn choice(at: &str, l: &[Value], wait: u64) -> Res<()> {
-    let clean = |v: &Value| v.as_str().unwrap_or("").replace(['\t', '\n', '\r'], " "); let mut t = format!("wait\t{wait}\nastra\t-\t/EFI/BOOT/BOOTX64.EFI\tastraOS\n"); for x in l { t += &format!("{}\t{}\t{}\t{}\n", clean(&x["icon"]), clean(&x["part"]), clean(&x["path"]), clean(&x["name"])); }
+    let clean = |v: &Value| v.as_str().unwrap_or("").replace(['\t', '\n', '\r'], " "); let mut t = format!("wait\t{wait}\nastra\t-\t/EFI/BOOT/{EFI}\tastraOS\n"); for x in l { t += &format!("{}\t{}\t{}\t{}\n", clean(&x["icon"]), clean(&x["part"]), clean(&x["path"]), clean(&x["name"])); }
     for (from, to) in [("startup.efi", "startup.efi"), ("art", "art")] { let b = fs::read(format!("{}/{from}", crate::install::BOOT)).map_err(e("The installation drive is incomplete"))?; put(&format!("{at}/EFI/astraOS/{to}"), &b)?; } put(&format!("{at}/{LIST}"), t.as_bytes())
 }
 
@@ -114,9 +117,9 @@ mod tests {
     #[test] fn an_entry() { let id = raw(A).unwrap(); assert_eq!(id[..4], [0x28, 0x73, 0x2a, 0xc1]); let v = entry("astraOS", 5, 2048, 204800, &id, "\\EFI\\astraOS\\startup.efi"); assert_eq!(what(&v), ("astraOS".into(), Some(id))); assert_eq!(u16::from_le_bytes([v[4], v[5]]) as usize + 6 + 16, v.len()); assert_eq!(what(&v[..30]).1, None); assert_eq!(what(&[]).0, ""); }
     #[test] fn a_number() { let (a, b, c) = ([1u8; 16], [2u8; 16], [3u8; 16]); let w = |n: u16, s: &str, p: Option<[u8; 16]>| (n, s.to_string(), p); let l = [w(0, "Windows Boot Manager", Some(a)), w(1, "astraOS", Some(b)), w(3, "UEFI PXE", None)]; assert_eq!(number(&l, &b, &[a, b, c]), 1); assert_eq!(number(&l, &c, &[a, c]), 1); assert_eq!(number(&l, &c, &[a, b, c]), 2); }
     #[test] fn what_can_be_started() {
-        let d = std::env::temp_dir().join(format!("astrad-start-{}", std::process::id())); let _ = fs::remove_dir_all(&d); let mk = |p: &str| { let p = d.join(p); fs::create_dir_all(p.parent().unwrap()).unwrap(); fs::write(p, "x").unwrap(); }; let l = [("Linux Mint".to_string(), "linuxmint ubuntu debian".to_string())];
-        assert!(loaders(&d, &l).is_empty()); mk("EFI/Boot/bootx64.efi"); assert_eq!(loaders(&d, &l), [("linux", "/EFI/Boot/bootx64.efi".into(), "Linux Mint".into())]); assert!(loaders(&d, &[]).is_empty());
+        let d = std::env::temp_dir().join(format!("astrad-start-{}", std::process::id())); let _ = fs::remove_dir_all(&d); let own = |p: &str| p.replace("x64", if cfg!(target_arch = "aarch64") { "aa64" } else { "x64" }); let mk = |p: &str| { let p = d.join(own(p)); fs::create_dir_all(p.parent().unwrap()).unwrap(); fs::write(p, "x").unwrap(); }; let l = [("Linux Mint".to_string(), "linuxmint ubuntu debian".to_string())];
+        assert!(loaders(&d, &l).is_empty()); mk("EFI/Boot/bootx64.efi"); assert_eq!(loaders(&d, &l), [("linux", own("/EFI/Boot/bootx64.efi"), "Linux Mint".into())]); assert!(loaders(&d, &[]).is_empty());
         mk("EFI/Microsoft/Boot/bootmgfw.efi"); mk("EFI/ubuntu/grubx64.efi"); mk("EFI/ubuntu/shimx64.efi"); mk("EFI/HP/tool.efi"); mk("EFI/fedora/shimx64.efi"); let v = loaders(&d, &l);
-        assert_eq!(v, [("windows", "/EFI/Microsoft/Boot/bootmgfw.efi".into(), "Windows".into()), ("linux", "/EFI/fedora/shimx64.efi".into(), "Fedora".into()), ("linux", "/EFI/ubuntu/shimx64.efi".into(), "Linux Mint".into())]); fs::remove_dir_all(&d).unwrap();
+        assert_eq!(v, [("windows", "/EFI/Microsoft/Boot/bootmgfw.efi".into(), "Windows".into()), ("linux", own("/EFI/fedora/shimx64.efi"), "Fedora".into()), ("linux", own("/EFI/ubuntu/shimx64.efi"), "Linux Mint".into())]); fs::remove_dir_all(&d).unwrap();
     }
 }
