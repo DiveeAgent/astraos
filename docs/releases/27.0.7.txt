@@ -1,6 +1,7 @@
 astraOS starts on an HP Spectre 13 that stopped with "PAGE_FAULT_IN_NONPAGED_AREA". The system read a list of the firmware's from memory it had not prepared. The mistake was there since 27.0.3, is found and corrected, and may have hit other computers that stop in the first second.
+A Dell Latitude 3310 that stopped with "ILLEGAL_INSTRUCTION_IN_KERNEL_MODE" starts. Its firmware uses a part of the processor that the system had not switched on yet when it called the firmware.
 No endless restarts. If astraOS stops while it starts, the next start goes without graphics acceleration and sound, and a notification says so. If it stops again, the page that says why stays on the screen, so that you can take a photo of it. This was written for a Lenovo IdeaPad 3 that kept restarting.
-We have neither of these two computers here, so please tell us how it goes on yours.
+We have none of these three computers here, so please tell us how it goes on yours.
 Many more devices work: older computers with USB 2 only and with IDE disks, disks behind Intel VMD and RAID, UFS storage, RAID and SAS adapters, VMware's fast disks, memory cards in Realtek's readers, CD, DVD and Blu-ray drives.
 Xbox and other game controllers, touch screens, pens, and USB serial adapters such as an Arduino.
 Disks and CD drives of many computers from about 2005 to 2012 were not found, above all with more than 4 GB of memory. They are now.
@@ -12,6 +13,7 @@ Touchpads of laptops that are connected like an old PS/2 mouse scroll and know g
 The first start shows the parts of the computer and lets you choose which drivers to add. The same page is in Settings, General, Drivers.
 Printers and scanners: one package, in the Market and on the page for drivers. They set themselves up when you connect them.
 The driver by NVIDIA is offered only for cards that it supports, from the GTX 16 and RTX 20 series on.
+Mice that jumped far to the left or right when you moved them a little up or down work, and so do some that did not move at all.
 Gaming mice that also report as a keyboard no longer hold the Ctrl key, and a second mouse or touchpad no longer lets go of what you are dragging.
 Recovery can install a version of your choice, older ones too. Your files, apps and settings stay.
 An update now also brings the programs that a new version has in addition. Until now only new installations got them.
