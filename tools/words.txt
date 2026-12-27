@@ -302,6 +302,7 @@ None
 Normal
 Norway
 Norwegian Krone
+Not in use: the screen belongs to the other graphics card
 The scan was not clear. Try again.
 Not now
 Notes
@@ -427,6 +428,8 @@ The Desktop
 The camera
 Most capable. For longer texts and complex questions.
 The computer has been reset
+The driver did not start
+There is no driver for it yet
 To repair the astraOS disk, use “Reinstall astraOS”.
 The internet
 The microphone
@@ -507,6 +510,8 @@ Work
 World
 Writing the image
 Incorrect password
+Works
+Works, without 3D acceleration
 Yards
 Year
 Years

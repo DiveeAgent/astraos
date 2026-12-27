@@ -9,4 +9,4 @@ Network cards whose signals get lost on the way (seen on an Acer Aspire VN7) are
 Gaming mice that also report as a keyboard no longer hold the Ctrl key, and a second mouse or touchpad no longer lets go of what you are dragging.
 Recovery can install a version of your choice, older ones too. Your files, apps and settings stay.
 The hardware report says more about the network, and repeats itself less.
-New system core, FreeTNU 0.5.24.
+New system core, FreeTNU 0.6.0.

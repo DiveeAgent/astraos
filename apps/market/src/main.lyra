@@ -24,7 +24,7 @@ let HUB = "https://flathub.org/api/v2/"
 var packs = []
 var arm = false                // a 64-bit ARM processor: not all of Flathub is made for it
 
-on start { have_(); arm = (try process.run(["uname", "-m"]).text ?? "").trim() == "aarch64"; packs = try files.read("/System/Library/Astra/linux/packs.json").json() ?? []; if packs.empty { packs = try files.read(app.env("ASTRA_ASSETS") + "/linux/packs.json").json() ?? [] }; packs = packs.filter { it.hidden != true and (it.card == none or cardThere(it.card)) }.map({ it.merge([name: t(it.name), about: t(it.about), long: t(it.long ?? "")]) }); site = try link("site") ?? ""; first_() }
+on start { have_(); arm = (try process.run(["uname", "-m"]).text ?? "").trim() == "aarch64"; packs = try files.read("/System/Library/Astra/linux/packs.json").json() ?? []; if packs.empty { packs = try files.read(app.env("ASTRA_ASSETS") + "/linux/packs.json").json() ?? [] }; packs = packs.filter { it.hidden != true and (it.card == none or cardThere(it.card, it.from ?? "")) }.map({ it.merge([name: t(it.name), about: t(it.about), long: t(it.long ?? "")]) }); site = try link("site") ?? ""; first_() }
 on active { have_() }
 on open(l) { for f in l {
     if f.starts("send:") { sending = [file: f.after("send:"), notes: "", state: ""] }
@@ -35,8 +35,8 @@ on open(l) { for f in l {
     else if f.starts("page:") { go(f.after("page:")) }
     else if f.ends(".flatpakref") { let i = (try files.read(f) ?? "").lines().find({ it.starts("Name=") }); if i != none { go("linux"); show(flat(i.after("=").trim())) } }
 } }
-/// Is there a graphics card of this maker?
-func cardThere(m) { for d in try files.list("/sys/bus/pci/devices") ?? [] { if (try files.read(d.path + "/class") ?? "").starts("0x03") and (try files.read(d.path + "/vendor") ?? "").has(m) { return true } }; return false }
+/// Is there a graphics card of this maker, with this number or a later one?
+func cardThere(m, from) { for d in try files.list("/sys/bus/pci/devices") ?? [] { if (try files.read(d.path + "/class") ?? "").starts("0x03") and (try files.read(d.path + "/vendor") ?? "").has(m) and (try files.read(d.path + "/device") ?? "").trim() >= from { return true } }; return false }
 func go(p) { page = p; look = none; find = ""; if p == "linux" { spawn { hub(chip) } } else if p == "updates" { spawn { newer() } } else if p == "home" and home == none { spawn { first_() } } }
 func link(do_, with = none) { return board.ask("id", [do: do_, with: with]) }
 func why(e) { return e == "device" ? t("This computer is not activated. See Settings, Activation.") : e == "out" ? t("Sign in with your astraID in Settings first.") : t(e) }

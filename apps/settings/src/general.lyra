@@ -1,5 +1,5 @@
 component general() { leaf("General", none) {
-    group { more("About this computer", "info.fill", hue.grey, "about"); more("Updates", "arrows-clockwise.bold", hue.green, "update", sys.version ?? ""); more("Activation", "seal-check.fill", hue.green, "active"); more("Storage", "hard-drives.fill", hue.grey, "storage", sys.disk == none ? "" : t("{} free", (sys.disk[1] - sys.disk[0]).bytes())) }
+    group { more("About this computer", "info.fill", hue.grey, "about"); more("Updates", "arrows-clockwise.bold", hue.green, "update", sys.version ?? ""); more("Drivers", "circuitry.fill", hue.indigo, "drivers"); more("Activation", "seal-check.fill", hue.green, "active"); more("Storage", "hard-drives.fill", hue.grey, "storage", sys.disk == none ? "" : t("{} free", (sys.disk[1] - sys.disk[0]).bytes())) }
     group { more("Language & Region", "globe-hemisphere-west.fill", hue.blue, "language"); more("Date & Time", "clock.fill", hue.blue, "time") }
     group {
         setting("Sleep", symbol: "moon.fill", color: hue.indigo) { button("Sleep") { board.ask("power", "sleep") } }
@@ -8,6 +8,33 @@ component general() { leaf("General", none) {
     }
 } }
 func power(k) { if confirm(k == "off" ? "Shut down the computer?" : "Restart the computer?", "Open apps will be closed.", yes: k == "off" ? "Shut Down" : "Restart") { board.ask("power", k) } }
+
+// ---- the parts of this computer and their drivers
+state parts = none; state driving = none
+let SIGN = [graphics: "graphics-card.fill", wifi: "wifi-high.bold", ethernet: "network.bold", sound: "speaker-high.fill"]
+let STATES = [good: "Works", basic: "Works, without 3D acceleration", idle: "Not in use: the screen belongs to the other graphics card", failed: "The driver did not start", none: "There is no driver for it yet"]
+func partsAsk() { parts = try board.root("drivers", none) ?? [parts: [], more: []]; driving = parts.work }
+every 2 { if page == "drivers" and win.id >= 0 and not (driving?.left ?? []).empty { spawn { let n = (driving.left).count; driving = try board.root("drivers.state", none) ?? none; if (driving?.left ?? []).count != n { partsAsk() } } } }
+/// One that is a package is fetched or taken away; one of the card itself waits for the next start.
+func drive(c, on) { try {
+    if c.pack == none { if not on or confirm("Try the graphics driver?", "The desktop gets faster with it, but it has not been tested on many computers yet. If the screen stays dark, turn the computer off and on again: it then starts without the driver.", yes: "Try It") { board.root("card.want", [on: on]); power("restart") } }
+    else if on { board.root("drivers.want", [packs: (driving?.left ?? []).add(c.pack)]) }
+    else { driving = [left: [c.pack], now: [pack: c.pack, part: none]]; board.root("app.drop", [name: c.pack]) }
+} catch e { alert("Something went wrong", e) }; partsAsk() }
+component choice(c, name, sign, sub) { let left = driving?.left ?? []; let waits = c.pack != none and left.any { it == c.pack }; let bad = (driving?.failed ?? [:])[c.pack ?? "card"]
+    setting(name, symbol: sign, color: hue.indigo, sub: waits ? "" : bad != none ? "The installation did not succeed. Try again." : sub) {
+        if waits { if driving?.now?.pack == c.pack { progress(driving.now.part).width(110) } else { small("Waiting…") } } else { toggle(c.on) { v in spawn { drive(c, v) } } } } }
+component drivers() { if parts == none { spawn { partsAsk() } }; leaf("Drivers", "general") {
+    intro("astraOS already has the drivers it needs to start. These can be added.")
+    let can = (parts?.parts ?? []).filter { it.can != none }; let size = { c in (c.size ?? 0) > 0 ? " " + t("Size: {}", c.size.bytes()) : "" }
+    if parts == none { group { setting("Looking at the parts of this computer…") { progress(none).width(110) } } }
+    if not can.empty or not (parts?.more ?? []).empty { group("Choose what to install") {
+        for p in can { choice(p.can, p.name, "graphics-card.fill", t(p.can.best == true ? "NVIDIA's own driver, for games and 3D. By turning it on you accept the NVIDIA Software License." : "Open-source driver, experimental. If the screen stays dark, turn the computer off and on again: it then starts without the driver.") + size(p.can)) }
+        for p in parts?.more ?? [] { choice(p, t(p.name), "printer.fill", t(p.about) + size(p)) }
+    } }
+    if driving?.restart == true { group { setting("Restart the computer to use the new driver", symbol: "arrow-clockwise.bold", color: hue.orange) { button("Restart…") { power("restart") } } } }
+    if not (parts?.parts ?? []).empty { group("Found in this computer") { for p in parts.parts { setting(p.name, symbol: SIGN[p.kind] ?? "cpu.fill", color: hue.grey, sub: STATES[p.state] ?? "") { symbol(p.state == "good" ? "check-circle.fill" : p.state in ["basic", "idle"] ? "minus-circle.fill" : "warning-circle.fill", 17).color(p.state == "good" ? hue.green : p.state in ["basic", "idle"] ? .text3 : hue.orange) } } } }
+} }
 
 state newName = none; state licences = ""; state drawn = none
 /// The name that a large version has, besides its number.

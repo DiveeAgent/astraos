@@ -19,6 +19,8 @@ mpv ffmpeg poppler-utils libheif-tools
 
 # the networks: nmcli speaks to our own tnu-nmd (NetworkManager itself does not run)
 networkmanager-cli
+# an iPhone asks whether this computer is trusted before it shares its network
+usbmuxd
 
 # disks and archives
 e2fsprogs e2fsprogs-extra dosfstools exfatprogs ntfs-3g ntfs-3g-progs zip unzip 7zip squashfs-tools

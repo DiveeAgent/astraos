@@ -54,7 +54,10 @@ pub fn work(what: &str, w: &Value, p: &Peer, say: &mut dyn FnMut(Value)) -> Out 
         "developer" => { let u = sure(p, w)?; if w["on"] != true { crate::device::open(None)?; return Ok(Value::Null); } if crate::device::check()?.dev.is_empty() { return Err("Your astraID does not have developer access".into()); } log(&format!("developer options: {u}")); crate::device::open(Some(&u))?; Ok(Value::Null) }
         // what the Market has from the system itself: only what its list names, so
         // nobody has to be an administrator for it
-        "app.get" | "app.drop" => { let n = s("name"); let l: Vec<Value> = serde_json::from_str(&text("/System/Library/Astra/linux/packs.json")).unwrap_or_default(); let Some(k) = l.iter().find(|x| x["pack"] == n.as_str()) else { return Err("Not available in the Market".into()) }; let k = k.clone(); let _one = PACKS.lock().unwrap_or_else(|e| e.into_inner()); log(&format!("{what}: {n}")); if n == "astra-web" { return if what == "app.get" { crate::web::get(&s("lang"), say) } else { crate::web::drop() }; } if what == "app.get" { say(json!({ "text": "", "part": 0.0 })); let _ = run("tpkg", &["update"], &mut |_| {}); if let Some(c) = k["setup"].as_array().filter(|c| !c.is_empty()) { let c: Vec<&str> = c.iter().filter_map(|x| x.as_str()).collect(); if n == "nvidia-driver" { return nvidia(&c, say); } return run(c[0], &c[1..], say); } run("tpkg", &["install", "-y", &n], say) } else { let r = run("tpkg", &["remove", "-y", &n], say)?; let _ = run("tpkg", &["autoremove", "-y"], &mut |_| {}); Ok(r) } }
+        "app.get" => fetch(&s("name"), &s("lang"), say),
+        "app.drop" => { let n = s("name"); known(&n)?; let _one = PACKS.lock().unwrap_or_else(|e| e.into_inner()); log(&format!("{what}: {n}")); if n == "astra-web" { return crate::web::drop(); } let r = run("tpkg", &["remove", "-y", &n], say)?; let _ = run("tpkg", &["autoremove", "-y"], &mut |_| {}); Ok(r) }
+        // the parts of this computer and their drivers; which of them to fetch
+        "drivers" => Ok(crate::drivers::look()), "drivers.state" => Ok(crate::drivers::state()), "drivers.want" => if crate::device::live() { Err("not now".into()) } else { crate::drivers::want(w) }, "drivers.seen" => crate::drivers::seen(),
         // programs of the system, for people who develop
         "pkg" => { sure(p, w)?; let op = s("op"); let n = s("name"); if !people::load().developer { return Err("Turn on the developer options first".into()); } if !matches!(op.as_str(), "install" | "remove" | "update") || n.starts_with('-') || n.contains(char::is_whitespace) { return Err("what?".into()); } let mut a = vec![op.as_str(), "-y"]; if op != "update" { a.push(&n); } run("tpkg", &a, say) }
         "update.look" => look(), "update.state" => { let mut v = crate::update::state(); v["ready"] = std::path::Path::new(FRESH).exists().into(); Ok(v) } "update.hold" => crate::update::hold(w["on"] == true), "update.all" => crate::update::versions(),
@@ -81,6 +84,12 @@ fn sync() { unsafe { libc::sync(); } }
 fn edit(u: &str, f: impl Fn(&mut Person)) { let mut a = people::load(); for x in &mut a.all { if x.user == u { f(x); } } people::save(&a); }
 /// The desktop ends and comes back for `n`.
 fn end_board(n: Next) { *now().next.lock().unwrap() = Some(n); let p = now().board.load(SeqCst); if p > 0 { unsafe { libc::kill(p, libc::SIGTERM); } } }
+/// One of what the Market has from the system itself.
+fn known(n: &str) -> Out { let l: Vec<Value> = serde_json::from_str(&text("/System/Library/Astra/linux/packs.json")).unwrap_or_default(); l.into_iter().find(|x| x["pack"] == n).ok_or("Not available in the Market".into()) }
+pub fn fetch(n: &str, lang: &str, say: &mut dyn FnMut(Value)) -> Out {
+    let k = known(n)?; let _one = PACKS.lock().unwrap_or_else(|e| e.into_inner()); log(&format!("app.get: {n}")); if n == "astra-web" { return crate::web::get(lang, say); }
+    say(json!({ "text": "", "part": 0.0 })); let _ = run("tpkg", &["update"], &mut |_| {}); if let Some(c) = k["setup"].as_array().filter(|c| !c.is_empty()) { let c: Vec<&str> = c.iter().filter_map(|x| x.as_str()).collect(); if n == crate::drivers::NVIDIA { return nvidia(&c, say); } return run(c[0], &c[1..], say); } run("tpkg", &["install", "-y", n], say)
+}
 /// Something that takes a while: what it says is passed on.
 /// The driver from NVIDIA: the card gets its power first, so that the driver
 /// finds it, then `invidio setup`, and then the power stays on at every start.

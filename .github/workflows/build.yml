@@ -59,7 +59,7 @@ jobs:
             aarch64) make -C freetnu third_party/limine/limine; freetnu/tools/karm.sh; (cd freetnu/userland && cargo build --release --target aarch64-unknown-none);;
           esac
           # (what the image is made from; the rest of the build stays behind)
-          tar --zstd -cf freetnu.tar.zst --exclude=.git --exclude='*/target/*/release/deps' --exclude='*/target/*/release/build' --exclude='*/target/*/release/.fingerprint' --exclude='*/target/release' --exclude=drm-obj --exclude=nvidia-obj freetnu
+          tar --zstd -cf freetnu.tar.zst --exclude=.git --exclude='*/target/*/release/deps' --exclude='*/target/*/release/build' --exclude='*/target/*/release/.fingerprint' --exclude='*/target/release' --exclude=drm-obj --exclude=nvidia-obj --exclude=wlan-obj freetnu
       - run: ls -la freetnu.tar.zst
       - uses: actions/upload-artifact@v4
         with: { name: "freetnu-${{ matrix.arch }}", path: freetnu.tar.zst, retention-days: 1, compression-level: 0 }

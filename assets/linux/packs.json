@@ -7,12 +7,16 @@
     "icon": "https://dl.flathub.org/media/icons/128x128/org.winehq.Wine.png",
     "about": "Runs Windows programs. Double-click .exe and .msi files to open them.",
     "long": "Wine runs many Windows programs without Windows. Double-click .exe and .msi files to open them. Not every program is supported; games usually run better through Steam." },
-  { "id": "nvidia", "only": "x86_64", "pack": "nvidia-driver", "desktop": "", "card": "10de", "prog": "nvidia-smi", "setup": ["invidio", "setup", "--driver", "nvidia", "-y"], "restart": true, "name": "NVIDIA Graphics Driver", "by": "NVIDIA", "cat": "system", "size": 521000000,
+  { "id": "nvidia", "only": "x86_64", "pack": "nvidia-driver", "desktop": "", "card": "10de", "from": "0x1e00", "prog": "nvidia-smi", "setup": ["invidio", "setup", "--driver", "nvidia", "-y"], "restart": true, "name": "NVIDIA Graphics Driver", "by": "NVIDIA", "cat": "system", "size": 521000000,
     "icon": "nvidia",
     "about": "The official driver. Games and 3D run on the NVIDIA card.",
     "long": "For GeForce GTX 16, RTX 20 and later. Required to use the full performance of the NVIDIA card. The driver is covered by the NVIDIA Software License; by installing it you agree to that licence. It takes effect after a restart." },
   { "id": "web", "only": "x86_64", "pack": "astra-web", "file": "/var/lib/astra/web/firefox/firefox", "desktop": "", "name": "Protected Music and Films", "by": "Mozilla", "cat": "system", "size": 278000000, "icon": "browser", "about": "Apple Music, Spotify and Netflix play in the Browser, on the newest engine.", "long": "Sites with protected media, such as Apple Music, Spotify, Netflix and Disney+, require Mozilla's own build of Firefox. The Browser uses it from its next launch and keeps it up to date. Bookmarks, passwords and tabs are kept. Firefox then downloads the Widevine module from Google, subject to Google's terms." },
   { "id": "runtime", "pack": "glibc-runtime", "desktop": "", "hidden": true, "name": "Parts for programs of Linux", "size": 210000000, "about": "The libraries that most programs for Linux expect." },
   { "id": "appimage", "pack": "appimage", "desktop": "", "hidden": true, "name": "Parts for programs of Linux", "size": 215000000, "about": "Opens .AppImage files." },
+  { "id": "printing", "pack": "printing", "desktop": "", "driver": true, "by": "CUPS, SANE", "cat": "system", "size": 290000000, "icon": "printer", "name": "Printers and Scanners",
+    "about": "Finds printers and scanners on USB and in the network and sets them up.",
+    "long": "CUPS, SANE and drivers for printers by Brother, Epson and Samsung; most newer printers need none. A printer on USB or in the network sets itself up, and programs show it when they print." },
+  { "id": "nouveau", "only": "x86_64", "pack": "nouveau-firmware", "desktop": "", "hidden": true, "name": "NVIDIA graphics, open source", "size": 93000000, "about": "The driver from Linux for older NVIDIA cards." },
   { "id": "engine", "pack": "firefox", "desktop": "", "hidden": true, "name": "Firefox", "about": "What draws the pages in our browser." }
 ]
