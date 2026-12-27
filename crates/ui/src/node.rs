@@ -29,22 +29,27 @@ pub fn field_style(size: f32, weight: u16) -> Style { Style::new(size, weight) }
 fn value(k: &Kind) -> f32 { match k { Kind::Toggle { on, .. } | Kind::Check { on, .. } => *on as u8 as f32, Kind::Slider { v, .. } => v.clamp(0.0, 1.0), Kind::Segment { sel, .. } => *sel as f32, Kind::Progress { v, .. } => v.unwrap_or(0.0).clamp(0.0, 1.0), _ => 1.0 } }
 
 impl Node {
-    pub fn new(v: View, ids: &mut u32, inserted: bool) -> Node {
-        *ids += 1; let id = *ids; let View { kind, m, kids } = v;
-        let trans = m.enter.unwrap_or(if inserted { Trans::Zoom } else { Trans::None });
-        let mut tr = Anim::at(if trans == Trans::None { 1.0 } else { 0.0 }).with(trans_spring(trans)); if trans != Trans::None { tr.later([1.0], m.wait); }
-        let val = value(&kind);
+    pub fn new(v: View, ids: &mut u32, inserted: bool) -> Node { Node::make(v, ids, inserted, inserted, 0.0) }
+    /// `inserted`: it comes by itself; `part`: it is in something that comes; `wait`: after so long
+    fn make(v: View, ids: &mut u32, inserted: bool, part: bool, wait: f32) -> Node {
+        *ids += 1; let id = *ids; let View { kind, m, mut kids } = v;
+        let trans = if m.rigid { Trans::None } else { m.enter.unwrap_or(if inserted { Trans::Zoom } else { Trans::None }) };
+        let mut tr = Anim::at(if trans == Trans::None { 1.0 } else { 0.0 }).with(trans_spring(trans)); if trans != Trans::None { tr.later([1.0], m.wait.max(wait)); }
+        if m.rigid { for k in &mut kids { k.m.rigid = true; } }
+        // (what stands in a grid comes one after the other, the first ones at least)
+        let cascade = part && !m.rigid && !m.still && matches!(kind, Kind::Grid { .. }) && sysanim::soft() > 0.0;
+        let val = value(&kind); let check = matches!(kind, Kind::Check { .. });
         let ex = match &kind {
             Kind::Scroll { to, .. } => Ex::Scroll(Box::new(Scr { s: Scroller::default(), sp: Speed::default(), bar: Anim::at(0.0).with(Spring::SMOOTH), content: 0.0, page: 0.0, to: 0 & *to, fresh: true, ended: true })),
             Kind::Field { v, .. } => { let mut e = Edit::new(v, false, ""); e.go_to(v.len(), false); Ex::Edit(Box::new(e)) } Kind::Editor { v, lang, names, grow, .. } => { let mut e = Edit::new(v, true, lang); e.near = names.clone(); if *grow > 0 { e.go_to(v.len(), false); /* (one goes on writing where the draft ends) */ } Ex::Edit(Box::new(e)) },
             Kind::Text(_) => Ex::Text(Box::new(Tx { t: None, old: None })), _ => Ex::None,
         };
-        let mut n = Node { id, alpha: Anim::at(m.alpha.unwrap_or(1.0)).with(Spring::SMOOTH), zoom: Anim::at(m.zoom.unwrap_or(1.0)).with(Spring::BOUNCY), shift: Motion::new(m.shift).eps(0.05), kids: kids.into_iter().map(|k| Node::new(k, ids, false)).collect(), kind, m, memo: vec![], fills: [false; 2], soft: false, shows: false, inside: false, r: Rect::default(), at: Motion::new([0.0; 4]).eps(0.05), tr, trans, gone: false, fresh: true, bg: None, fg: None, hover: Anim::at(0.0).with(Spring::QUICK), press: Anim::at(0.0).with(Gel::DOWN), gel: Gel::default(), pulled: None, val: Anim::at(val).with(Spring::new(0.32, 0.78)), sel: None, ex };
+        let mut n = Node { id, alpha: Anim::at(m.alpha.unwrap_or(1.0)).with(Spring::SMOOTH), zoom: Anim::at(m.zoom.unwrap_or(1.0)).with(Spring::BOUNCY), shift: Motion::new(m.shift).eps(0.05), kids: kids.into_iter().enumerate().map(|(i, k)| { let c = cascade && i < 40; Node::make(k, ids, c, part, if c { i as f32 * 0.013 } else { 0.0 }) }).collect(), kind, m, memo: vec![], fills: [false; 2], soft: false, shows: false, inside: false, r: Rect::default(), at: Motion::new([0.0; 4]).eps(0.05), tr, trans, gone: false, fresh: true, bg: None, fg: None, hover: Anim::at(0.0).with(Spring::QUICK), press: Anim::at(0.0).with(Gel::DOWN), gel: Gel::default(), pulled: None, val: Anim::at(val).with(if check { Spring::new(0.4, 0.5) } else { Spring::new(0.32, 0.78) }), sel: None, ex };
         n.sum(); n
     }
     /// Take over what the view says now. true: something is different.
     pub fn update(&mut self, v: View, ids: &mut u32) -> bool {
-        let View { kind, m, kids } = v; let mut ch = false;
+        let View { kind, m, mut kids } = v; let mut ch = false; if m.rigid { for k in &mut kids { k.m.rigid = true; } }
         // (somebody wrote and pressed Enter so fast that the app never drew the words: that it is empty now is still news)
         if let (Ex::Edit(e), Kind::Field { v, .. } | Kind::Editor { v, grow: 1.., .. }) = (&mut self.ex, &kind) { if e.sent && v.is_empty() && !e.s.is_empty() { e.told.clear(); e.set(""); ch = true; } if e.s == *v { e.sent = false; } }
         if kind != self.kind {
@@ -66,12 +71,12 @@ impl Node {
         for k in kids {
             let same = |o: &Option<Node>| o.as_ref().is_some_and(|o| std::mem::discriminant(&o.kind) == std::mem::discriminant(&k.kind));
             let hit = if k.m.key != 0 { by_key.get(&k.m.key).copied().filter(|i| same(&old[*i])) } else { let h = (cur..old.len()).find(|i| same(&old[*i]) && old[*i].as_ref().unwrap().m.key == 0 && !old[*i].as_ref().unwrap().gone); if let Some(h) = h { cur = h + 1; } h };
-            match hit { Some(i) => { let mut n = old[i].take().unwrap(); ch |= n.update(k, ids); fresh.push(n); from.push(Some(i)); } None => { ch = true; fresh.push(Node::new(k, ids, !self.m.still)); from.push(None); } }
+            match hit { Some(i) => { let mut n = old[i].take().unwrap(); ch |= n.update(k, ids); fresh.push(n); from.push(Some(i)); } None => { ch = true; fresh.push(Node::new(k, ids, !self.m.still && !self.m.rigid)); from.push(None); } }
         }
         // those that are not named any more go, from where they are
         for i in (0..old.len()).rev() {
             let Some(mut o) = old[i].take() else { continue };
-            if !o.gone { ch = true; o.gone = true; o.trans = o.m.exit.or(o.m.enter).unwrap_or(if self.m.still { Trans::None } else { Trans::Zoom }); if o.trans == Trans::None { continue; } o.tr.set_with(0.0, if o.trans == Trans::Sheet { Spring::new(0.34, 1.0) } else { Spring::new(0.26, 1.0) }); }
+            if !o.gone { ch = true; o.gone = true; o.trans = if o.m.rigid { Trans::None } else { o.m.exit.or(o.m.enter).unwrap_or(if self.m.still { Trans::None } else { Trans::Zoom }) }; if o.trans == Trans::None { continue; } o.tr.set_with(0.0, if o.trans == Trans::Sheet { Spring::new(0.34, 1.0) } else { Spring::new(0.26, 1.0) }); }
             let p = from.iter().rposition(|f| f.is_some_and(|f| f < i)).map_or(0, |p| p + 1); fresh.insert(p, o); from.insert(p, Some(i));
         }
         self.kids = fresh; if ch { self.memo.clear(); self.sum(); } ch
@@ -148,7 +153,7 @@ impl Node {
     }
 
     pub fn place(&mut self, r: Rect, anim: bool) {
-        self.r = r; let to = r.arr(); let anim = anim && !self.m.still;
+        self.r = r; let to = r.arr(); let anim = anim && !self.m.still && !self.m.rigid;
         if self.fresh || !anim { self.at.jump(to); } else { let s = self.m.spring.as_deref().and_then(Spring::named).unwrap_or(Spring::SNAPPY); self.at.go_with(to, s); }
         let fresh = self.fresh; self.fresh = false; let p = self.m.pad; let i = rect(p[0], p[1], (r.w - p[0] - p[2]).max(0.0), (r.h - p[1] - p[3]).max(0.0));
         match &self.kind {
@@ -182,13 +187,22 @@ impl Node {
         }
         let _ = fresh;
         // the mark behind the chosen part glides from one to the other
-        if let Some(k) = self.kids.iter().find(|k| k.m.sel && !k.gone) { let (r, id) = (k.r.arr(), k.id); match &mut self.sel { Some(s) if s.1.goal() == 1.0 && s.2 != id || s.2 == id && anim => { s.0.go_with(r, Spring::new(0.38, 0.74)); s.2 = id; s.1.set(1.0); } _ => self.sel = Some((Motion::new(r).eps(0.05), { let mut a = Anim::at(if self.sel.is_some() { 0.0 } else { 1.0 }).with(Spring::SMOOTH); a.set(1.0); a }, id)) } } else if let Some(s) = &mut self.sel { s.1.set(0.0); }
+        if let Some(k) = self.kids.iter().find(|k| k.m.sel && !k.gone) { let (r, id) = (k.r.arr(), k.id); match &mut self.sel { Some(s) if !self.m.rigid && s.1.goal() == 1.0 && s.2 != id || s.2 == id && anim => { s.0.go_with(r, Spring::new(0.38, 0.74)); s.2 = id; s.1.set(1.0); } _ => self.sel = Some((Motion::new(r).eps(0.05), { let mut a = Anim::at(if self.sel.is_some() { 0.0 } else { 1.0 }).with(Spring::SMOOTH); a.set(1.0); a }, id)) } } else if let Some(s) = &mut self.sel { s.1.set(0.0); }
     }
     /// The place of a part inside this one.
     pub fn find_key(&self, key: u64) -> Option<Rect> { if self.m.key == key { return Some(rect(0.0, 0.0, self.r.w, self.r.h)); } self.kids.iter().filter(|k| !k.gone).find_map(|k| k.find_key(key).map(|r| r.shift(k.r.x + k.m.shift[0], k.r.y + k.m.shift[1]))) }
     pub fn find(&mut self, id: u32) -> Option<&mut Node> { if self.id == id { return Some(self); } self.kids.iter_mut().find_map(|k| k.find(id)) }
     /// Its place in the window, as it is seen now.
     pub fn where_is(&self, id: u32) -> Option<Rect> { let o = self.origin(); let a = Rect::from(self.at.x).shift(self.shift.x[0], self.shift.x[1]); if self.id == id { return Some(a); } self.kids.iter().find_map(|k| k.where_is(id)).map(|r| r.shift(a.x + o[0], a.y + o[1])) }
+    /// What was pressed gives those beside it a push, the nearer the stronger.
+    pub fn ripple(&mut self, id: u32) -> bool {
+        if self.m.rigid { return false; } let Some(i) = self.kids.iter().position(|k| k.id == id) else { return self.kids.iter_mut().any(|k| k.ripple(id)) };
+        if !matches!(self.kind, Kind::Row { .. } | Kind::Grid { .. }) { return true; } let r = self.kids[i].r;
+        for (_, k) in self.kids.iter_mut().enumerate().filter(|(j, k)| *j != i && !k.gone && k.m.tap != 0) {
+            let far = [(k.r.x - r.right()).max(r.x - k.r.right()).max(0.0), (k.r.y - r.bottom()).max(r.y - k.r.bottom()).max(0.0)]; let far = far[0].hypot(far[1]); if far > 90.0 { continue; }
+            let d = [k.r.cx() - r.cx(), k.r.cy() - r.cy()]; let l = d[0].hypot(d[1]).max(1.0); let q = 1.0 - far / 90.0; k.gel.push([d[0] / l * q, d[1] / l * q]);
+        } true
+    }
     /// How far the parts are moved by scrolling.
     pub fn origin(&self) -> [f32; 2] { match (&self.ex, &self.kind) { (Ex::Scroll(s), Kind::Scroll { across, .. }) => if *across { [-s.s.at, 0.0] } else { [0.0, -s.s.at] }, _ => [0.0; 2] } }
 

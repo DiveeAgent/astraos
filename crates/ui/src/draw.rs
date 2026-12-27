@@ -10,7 +10,8 @@ use sysanim::{curve, Motion, Spring};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Behind { pub r: Rect, pub rad: [f32; 4], pub look: Look, pub alpha: f32 }
 pub struct Cx<'a> { pub t: Theme, pub rec: &'a mut Rec, pub behind: Option<&'a mut Vec<Behind>>, pub mouse: Option<[f32; 2]>, pub org: [f32; 2], pub focus: u32, pub ring: bool, pub now: f32, pub waits: bool, pub live: bool, /// how what one holds is pulled, for the first thing with a shape
-    pub gel: Option<[f32; 2]>, /// how much of the text cursor is seen
+    pub gel: Option<[f32; 2]>, /// a list is pulled over its end, so far (more than 0: the upper one), in a window so high
+    pub apart: Option<(f32, f32)>, /// how much of the text cursor is seen
     pub lit: f32, /// something of the same window lies below what is drawn now
     pub over: bool }
 
@@ -20,22 +21,24 @@ fn glide(m: &mut Option<Motion<4>>, to: Color, live: bool) -> Color {
 
 impl Node {
     pub fn draw(&mut self, c: &mut Cx) {
-        let r = Rect::from(self.at.x); let t = self.tr.val(); let (mut a, mut z, mut sh) = (self.alpha.val(), self.zoom.val(), self.shift.x);
+        let r = Rect::from(self.at.x); let t = self.tr.val(); let rigid = self.m.rigid; let apart = c.apart.take(); let (mut a, mut z, mut sh) = (self.alpha.val(), self.zoom.val(), self.shift.x);
         if t != 1.0 || self.gone {
             let k = t.clamp(0.0, 1.0); a *= (k * 1.6).min(1.0); let q = |from: f32| from + (1.0 - from) * t;
             match self.trans { Trans::Zoom => z *= q(0.9), Trans::Pop => z *= q(0.35).max(0.01), Trans::Up => sh[1] += (1.0 - t) * 34.0, Trans::Down => sh[1] -= (1.0 - t) * 34.0, Trans::Left => sh[0] += (1.0 - t) * 44.0, Trans::Right => sh[0] -= (1.0 - t) * 44.0, Trans::Sheet => { z *= q(0.94); sh[1] += (1.0 - t) * 60.0 } Trans::Grow => { z *= q(0.6).max(0.01) } Trans::Fade | Trans::None => {} }
         }
         if a < 0.004 { return; } if self.m.off { a *= 0.42; }
-        let p = self.press.val(); let own = matches!(self.kind, Kind::Toggle { .. } | Kind::Slider { .. } | Kind::Segment { .. } | Kind::Check { .. }); if let Some(k) = self.m.press { z *= 1.0 + (k - 1.0) * p; } let mut lent = false; if !own && !self.gel.still() { let shaped = self.m.bg.is_some() || self.m.glass.is_some() || self.m.line.is_some() || self.hover.val() > 0.01 && self.m.hover.is_some() || matches!(self.kind, Kind::Image { .. }); let l = self.gel.lean(); if shaped { self.pulled = Some(self.gel.0.x); } else { c.gel = Some(self.gel.0.x); lent = true; } sh[0] += l[0] * if shaped { 0.0 } else { 0.4 }; sh[1] += l[1] * if shaped { 0.0 } else { 0.4 }; } else if !own && c.gel.is_some() && (matches!(self.kind, Kind::Image { .. }) || self.m.bg.is_some() || self.m.glass.is_some()) { self.pulled = c.gel.take(); }
+        let p = if rigid { 0.0 } else { self.press.val() }; let own = matches!(self.kind, Kind::Toggle { .. } | Kind::Slider { .. } | Kind::Segment { .. } | Kind::Check { .. }); if let Some(k) = self.m.press { z *= 1.0 + (k - 1.0) * p; } let mut lent = false; if !own && !rigid && !self.gel.still() { let shaped = self.m.bg.is_some() || self.m.glass.is_some() || self.m.line.is_some() || self.hover.val() > 0.01 && self.m.hover.is_some() || matches!(self.kind, Kind::Image { .. }); let l = self.gel.lean(); if shaped { self.pulled = Some(self.gel.0.x); } else { c.gel = Some(self.gel.0.x); lent = true; } sh[0] += l[0] * if shaped { 0.0 } else { 0.4 }; sh[1] += l[1] * if shaped { 0.0 } else { 0.4 }; } else if !own && !rigid && c.gel.is_some() && (matches!(self.kind, Kind::Image { .. }) || self.m.bg.is_some() || self.m.glass.is_some()) { self.pulled = c.gel.take(); }
         c.rec.save(); c.rec.shift(r.x + sh[0], r.y + sh[1]); if (z - 1.0).abs() > 0.0005 { c.rec.zoom(z, r.w / 2.0, r.h / 2.0); } c.rec.fade(a);
         if (r.w - r.h).abs() < 0.01 && self.m.rad != [0.0; 4] { c.rec.settle(rect(0.0, 0.0, r.w, r.h)); }
         let keep = c.org; c.org = [c.org[0] + r.x + sh[0], c.org[1] + r.y + sh[1]];
-        if c.rec.sees(rect(-60.0, -60.0, r.w + 120.0, r.h + 120.0)) { self.body(rect(0.0, 0.0, r.w, r.h), c); }
+        if c.rec.sees(rect(-60.0, -60.0, r.w + 120.0, r.h + 120.0)) { self.body(rect(0.0, 0.0, r.w, r.h), c, apart); }
         if lent { c.gel = None; } self.pulled = None; c.org = keep; c.rec.restore();
     }
 
-    fn body(&mut self, b: Rect, c: &mut Cx) {
-        let flat = b; let lean = self.pulled.map(|p| [p[0] * 0.55, p[1] * 0.55]); let b = match self.pulled { Some(p) => Rect::from(sysanim::gel(p, b.w, b.h)), None => b }; let rad = self.m.rad; let r0 = rad.iter().copied().fold(0.0, f32::max);
+    fn body(&mut self, b: Rect, c: &mut Cx, apart: Option<(f32, f32)>) {
+        // (what is on its way to another place is a drop; large surfaces hold their shape)
+        let flies = self.at.moving && !self.m.rigid && b.w < 640.0 && b.h < 420.0;
+        let flat = b; let lean = self.pulled.map(|p| [p[0] * 0.55, p[1] * 0.55]); let b = match self.pulled { Some(p) => Rect::from(sysanim::gel(p, b.w, b.h)), None if flies => Rect::from(sysanim::drop([self.at.v[0], self.at.v[1]], b.w, b.h, 12.0)), None => b }; let rad = self.m.rad; let r0 = rad.iter().copied().fold(0.0, f32::max);
         // (glass first: what it blurs is what is behind the thing, not the thing's own shadow, which only lies around it)
         let shade = |c: &mut Cx, cut| if let Some((blur, dy, col)) = self.m.shadow { let col = c.t.col(col); c.rec.shadow(b, r0, blur, dy, col, cut); }; if self.m.glass.is_none() { shade(c, false); }
         if let Some(g) = self.m.glass {
@@ -52,11 +55,17 @@ impl Node {
         else if self.m.press.is_some() && self.m.bg.is_some() { let k = self.press.val().clamp(0.0, 1.0); if k > 0.01 { c.rec.fill4(b, rad, black(0.12 * k)); } }
         if self.m.light { let k = self.hover.val().clamp(0.0, 1.0); if let (true, Some(m)) = (k > 0.01, c.mouse) { let (x, y) = ((m[0] - c.org[0]) / b.w.max(1.0), (m[1] - c.org[1]) / b.h.max(1.0)); let q = 90.0f32.max(b.w.min(b.h) * 0.9) / b.w.max(1.0); let l = if c.t.dark { 0.15 } else { 0.5 } * k; c.rec.fill4(b, rad, Paint::Radial((x, y), 1.0, vec![(0.0, white(l)), (0.5, white(l * 0.35)), (1.0, white(0.0))]).scale(q, q * b.w / b.h.max(1.0))); } }
         let clip = self.m.clip || matches!(self.kind, Kind::Scroll { .. }); if clip { c.rec.save(); c.rec.clip_round(b, rad); }
-        if let Some((m, a, id)) = &self.sel { let k = a.val().clamp(0.0, 1.0); if k > 0.004 { let o = self.origin(); let r = Rect::from(m.x).shift(o[0], o[1]); let n = self.kids.iter().find(|k| k.id == *id).or(self.kids.first()); if let Some(n) = n { let q = n.m.rad; let f = n.m.bg.clone().unwrap_or(Fill::One(Tone::Press.into())); let f = c.t.fill(&f).fade(k); c.rec.fill4(r, q, f); } } }
+        if let Some((m, a, id)) = &self.sel { let k = a.val().clamp(0.0, 1.0); if k > 0.004 { let o = self.origin(); let d = if m.moving && !self.m.rigid { sysanim::drop([m.v[0], m.v[1]], m.x[2], m.x[3], 26.0) } else { [0.0, 0.0, m.x[2], m.x[3]] }; let r = rect(m.x[0] + d[0], m.x[1] + d[1], d[2], d[3]).shift(o[0], o[1]); let n = self.kids.iter().find(|k| k.id == *id).or(self.kids.first()); if let Some(n) = n { let q = n.m.rad; let f = n.m.bg.clone().unwrap_or(Fill::One(Tone::Press.into())); let f = c.t.fill(&f).fade(k); c.rec.fill4(r, q, f); } } }
         self.inside(if matches!(self.kind, Kind::Image { .. }) { b } else { flat }, c);
         if !self.kids.is_empty() {
             let mut o = self.origin(); if let Some(l) = lean { o[0] += l[0]; o[1] += l[1]; } c.rec.shift(o[0], o[1]); c.org = [c.org[0] + o[0], c.org[1] + o[1]];
-            let was = c.over; let pile = matches!(self.kind, Kind::Pile); for k in &mut self.kids { k.draw(c); if pile && !k.gone { c.over = true; } } c.over = was;
+            let was = c.over; let pile = matches!(self.kind, Kind::Pile);
+            // over its end a list comes apart like beads on a rubber band
+            let mut pulled = match (&self.ex, &self.kind) { (Ex::Scroll(s), Kind::Scroll { across: false, .. }) if !self.m.rigid => { let o = if s.s.at < -0.3 { -s.s.at } else if s.s.at > s.s.max + 0.3 { s.s.max - s.s.at } else { 0.0 }; (o != 0.0).then_some((o, s.page)) } _ => None };
+            let beads = matches!(self.kind, Kind::Column { .. }).then_some(apart).flatten(); let all = self.r.h;
+            for k in &mut self.kids {
+                c.apart = pulled.take(); let dy = beads.map_or(0.0, |(o, page)| { let far = if o > 0.0 { k.r.y } else { all - k.r.bottom() }; o * 0.42 * sysanim::soft() * (far / page.max(1.0)).clamp(0.0, 1.2) });
+                if dy != 0.0 { c.rec.shift(0.0, dy); c.org[1] += dy; } k.draw(c); if dy != 0.0 { c.rec.shift(0.0, -dy); c.org[1] -= dy; } if pile && !k.gone { c.over = true; } } c.over = was; c.apart = None;
             c.rec.shift(-o[0], -o[1]); c.org = [c.org[0] - o[0], c.org[1] - o[1]];
         }
         // on glass, a list melts away under the upper edge of its window

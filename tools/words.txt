@@ -525,7 +525,7 @@ assistant voice dictation artificial intelligence model search
 background picture
 battery sleep lock saver power
 crop area capture screenshot
-dark light accent colour animations transparency
+dark light accent colour animations transparency bubble motion softness speed
 dark light mode theme night
 default open with
 developer terminal linux root
@@ -590,3 +590,5 @@ The start of the disk could not be written
 The system could not be copied to the disk
 Your settings could not be kept
 What games need could not be added
+Gentle
+Playful

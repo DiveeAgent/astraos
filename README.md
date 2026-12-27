@@ -62,7 +62,7 @@ The whole system, with its kernel and packages, is built by [GitHub Actions](.gi
 | --- | --- |
 | [`startup/`](startup) | what asks for the system when a computer with several starts |
 | [`sysboard/`](sysboard) | the desktop: windows, bar, Dock, panels, lock screen, setup |
-| [`crates/sysanim`](crates/sysanim) | the animation engine |
+| [`crates/sysanim`](crates/sysanim) | SysAnimEngine, the springs that move everything. People know it as ASTRA Bubble Motion |
 | [`crates/gfx`](crates/gfx), [`crates/ui`](crates/ui) | drawing, and the controls every window is made of |
 | [`crates/lyra`](crates/lyra) | Lyra, the language of the apps |
 | [`apps/`](apps), [`store/`](store) | the apps of the system, and more of ours for the Market |

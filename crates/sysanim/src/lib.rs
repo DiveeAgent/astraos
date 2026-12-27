@@ -1,4 +1,5 @@
-//! SysAnimEngine: every movement in astraOS comes from here.
+//! SysAnimEngine: every movement in astraOS comes from here. People know it as
+//! "ASTRA Bubble Motion": that is what the settings and the site call it.
 //!
 //! There are no durations to choose. A value has a target, and a spring takes
 //! it there: when the target changes on the way, the movement goes on from
@@ -35,6 +36,9 @@ impl Spring {
         Some(match n { "track" => Self::TRACK, "quick" => Self::QUICK, "snappy" => Self::SNAPPY, "bouncy" => Self::BOUNCY, "playful" => Self::PLAYFUL, "smooth" => Self::SMOOTH, "gentle" => Self::GENTLE, _ => return None })
     }
 
+    /// As soft as it was chosen. What stops without going past its goal always does.
+    pub fn softened(self) -> Spring { if self.damping > 0.94 { return self; } Spring::new(self.response, (1.0 - (1.0 - self.damping) * soft()).clamp(self.damping.min(0.28), 1.0)) }
+
     /// Place and speed after `dt` seconds.
     pub fn step(self, x: f32, v: f32, to: f32, dt: f32) -> (f32, f32) {
         if self.response <= 0.0 { return (to, 0.0); }
@@ -61,6 +65,11 @@ pub fn set_speed(s: f32) { SPEED.store(s.clamp(0.05, 4.0).to_bits(), Relaxed); }
 pub fn speed() -> f32 { f32::from_bits(SPEED.load(Relaxed)) }
 pub fn set_reduce_motion(on: bool) { CALM.store(on as u32, Relaxed); }
 pub fn reduce_motion() -> bool { CALM.load(Relaxed) != 0 }
+/// How soft things are (setting "Softness"): 0 stiff, 1 as it is meant, more for
+/// those who like to play.
+static SOFT: AtomicU32 = AtomicU32::new(0x3f80_0000);
+pub fn set_soft(s: f32) { SOFT.store(s.clamp(0.0, 1.5).to_bits(), Relaxed); }
+pub fn soft() -> f32 { if reduce_motion() { 0.0 } else { f32::from_bits(SOFT.load(Relaxed)) } }
 
 /// `N` numbers that move together: a place, a size, a colour.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -84,7 +93,7 @@ impl<const N: usize> Motion<N> {
         if !self.moving { return false; }
         let mut dt = dt * speed();
         if self.wait > 0.0 { self.wait -= dt; if self.wait > 0.0 { return true; } dt = -self.wait; self.wait = 0.0; }
-        let s = if reduce_motion() { Spring::new(self.spring.response.min(0.25), 1.0) } else { self.spring };
+        let s = if reduce_motion() { Spring::new(self.spring.response.min(0.25), 1.0) } else { self.spring.softened() };
         let mut still = true;
         for i in 0..N {
             (self.x[i], self.v[i]) = s.step(self.x[i], self.v[i], self.to[i], dt);
@@ -130,6 +139,17 @@ impl Gel {
 pub fn gel(p: [f32; 2], w: f32, h: f32) -> [f32; 4] {
     let side = |p: f32, n: f32| if p > 0.0 { (p * 0.18, n + p) } else { (p, n + p * 0.18) }; let (mut x0, mut x1) = side(p[0], w); let (mut y0, mut y1) = side(p[1], h);
     let (a, b) = ((p[1].abs() * 0.24).min(w * 0.12), (p[0].abs() * 0.24).min(h * 0.12)); x0 += a; x1 -= a; y0 += b; y1 -= b; [x0, y0, (x1 - x0).max(1.0), (y1 - y0).max(1.0)]
+}
+/// What flies is a drop: longer the way it goes, most of it behind, and thinner
+/// across. The sides of a thing `w` by `h` with the speed `v`, as `gel` gives them.
+pub fn drop(v: [f32; 2], w: f32, h: f32, most: f32) -> [f32; 4] {
+    let long = |v: f32, n: f32| { let m = most.min(n * 0.4); let p = v * 0.02 * soft(); if m > 0.0 { m * (p / m).tanh() } else { 0.0 } }; let (a, b) = (long(v[0], w), long(v[1], h));
+    let thin = |p: f32, n: f32| (p.abs() * 0.12).min(n * 0.08); let (x, y) = (thin(b, w), thin(a, h)); let back = |p: f32| if p > 0.0 { p * 0.7 } else { -p * 0.3 };
+    [x - back(a), y - back(b), (w + a.abs() - 2.0 * x).max(1.0), (h + b.abs() - 2.0 * y).max(1.0)]
+}
+impl Gel {
+    /// Something beside it was pressed: a push away from there (`by`: which way, how much of it arrives).
+    pub fn push(&mut self, by: [f32; 2]) { let k = 62.0 * soft(); if k < 1.0 { return; } self.0.spring = Gel::FREE; self.0.v[0] += by[0] * k; self.0.v[1] += by[1] * k; self.0.moving = true; }
 }
 impl Motion<1> {
     pub fn down(&mut self) { self.set_with(1.0, Gel::DOWN); }
@@ -243,6 +263,11 @@ mod tests {
         let s = Spring::BOUNCY; let one = s.step(0.0, 5.0, 10.0, 0.2);
         let mut p = (0.0, 5.0); for _ in 0..20 { p = s.step(p.0, p.1, 10.0, 0.01); }
         assert!((one.0 - p.0).abs() < 0.01 && (one.1 - p.1).abs() < 0.2);
+    }
+    #[test]
+    fn a_drop_keeps_its_middle() {
+        assert_eq!(drop([0.0; 2], 100.0, 30.0, 20.0), [0.0, 0.0, 100.0, 30.0]);
+        let r = drop([2000.0, 0.0], 100.0, 30.0, 20.0); assert!(r[2] > 115.0 && r[2] <= 120.0 && r[3] < 30.0 && r[0] < -10.0 && r[0] + r[2] > 100.0);
     }
     #[test]
     fn scroll_comes_back() {

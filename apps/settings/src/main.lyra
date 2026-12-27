@@ -16,7 +16,7 @@ let PAGES = [
     [id: "usage", name: "Screen Time", symbol: "hourglass-medium.fill", color: "indigo", words: "usage limits apps hours time children how long"],
     [id: "sound", name: "Sound", symbol: "speaker-high.fill", color: "rose", words: "volume microphone speakers output input"],
     [id: "general", name: "General", symbol: "gear-six.fill", color: "grey", words: "about storage language region date time update activation licence"],
-    [id: "look", name: "Appearance", symbol: "circle-half.fill", color: "ink", words: "dark light accent colour animations transparency"],
+    [id: "look", name: "Appearance", symbol: "circle-half.fill", color: "ink", words: "dark light accent colour animations transparency bubble motion softness speed"],
     [id: "wallpaper", name: "Wallpaper", symbol: "image.fill", color: "sky", words: "background picture"],
     [id: "lock", name: "Lock Screen", symbol: "lock-simple.fill", color: "violet", words: "clock font letters weight password unlock time"],
     [id: "dock", name: "Desktop & Dock", symbol: "app-window.fill", color: "indigo", words: "widgets corners size icons hide files stacks sort"],
