@@ -60,14 +60,36 @@ fn bring(urls: &mut Vec<String>, to: &Path, all: u64, gone: Duration, held: &dyn
 fn conf(k: &str) -> String { std::fs::read_to_string("/etc/tnu-update.conf").unwrap_or_default().lines().find_map(|l| l.strip_prefix(&format!("{k}=")).map(|v| v.trim().to_string())).unwrap_or_default() }
 fn field(t: &str, k: &str) -> String { t.lines().find_map(|l| l.strip_prefix(&format!("{k}:")).map(|v| v.trim().to_string())).unwrap_or_default() }
 
+/// Where one version is, when the server is the page of a project at GitHub (which has the newest under "latest"):
+/// the front of its address, and the same with a version.
+fn places(server: &str) -> Option<(String, String)> {
+    let p = server.trim_end_matches('/').strip_prefix("https://github.com/")?.strip_suffix("/releases/latest/download")?; if p.split('/').count() != 2 { return None; }
+    Some((format!("https://api.github.com/repos/{p}/releases?per_page=100"), format!("https://github.com/{p}/releases/download/v")))
+}
+fn numbered(v: &str) -> bool { !v.is_empty() && v.len() < 20 && v.split('.').all(|x| !x.is_empty() && x.bytes().all(|c| c.is_ascii_digit())) }
+/// The versions among what the project has published that this kind of computer can be given, newest first.
+fn given(all: &Value, list: &str, end: &str, here: &str) -> Vec<Value> {
+    let mut v: Vec<Value> = all.as_array().into_iter().flatten().filter(|r| r["draft"] != true && r["prerelease"] != true).filter_map(|r| {
+        let n = r["tag_name"].as_str()?.strip_prefix('v').filter(|n| numbered(n))?; let files = r["assets"].as_array()?; let has = |x: &str| files.iter().find(|a| a["name"] == x); has(list)?; has(&format!("{list}.sig"))?; let b = has(&format!("astraOS-{n}{end}.tnuup"))?;
+        Some(json!({ "version": n, "date": r["published_at"].as_str().map(|d| d.chars().take(10).collect::<String>()), "size": b["size"], "here": n == here }))
+    }).collect(); v.sort_by_key(|x| std::cmp::Reverse(nums(x["version"].as_str().unwrap_or("")))); v
+}
+/// Every version there is. Which one is believed is decided by its signature, not by this list.
+pub fn versions() -> Out {
+    let (all, _) = places(&conf("Server")).ok_or("The list of versions cannot be loaded.")?; let b = curl(&["-A", "astraOS", "-H", "Accept: application/vnd.github+json", &all]).map_err(|_| "The list of versions cannot be loaded.")?;
+    Ok(given(&serde_json::from_slice(&b).unwrap_or_default(), &format!("stable{SUFFIX}.manifest"), SUFFIX, &here()).into())
+}
+
 /// The bundle that `news` names, next to its signed list, where tnu-update looks for it.
-fn fetch(news: &Value, again: bool, say: &mut dyn FnMut(Value)) -> Result<(), String> {
+/// `one`: this version, whichever is the newest.
+fn fetch(news: &Value, again: bool, one: Option<&str>, say: &mut dyn FnMut(Value)) -> Result<(), String> {
     *FILE.lock().unwrap() = None;
-    let base = conf("Server").trim_end_matches('/').to_string(); let ch = Some(conf("Channel")).filter(|c| !c.is_empty()).unwrap_or("stable".into()); if base.is_empty() { return Ok(()); }
+    let base = match one { Some(v) => format!("{}{v}", places(&conf("Server")).filter(|_| numbered(v)).ok_or("The server does not have this version any more")?.1), None => conf("Server").trim_end_matches('/').to_string() }; let ch = Some(conf("Channel")).filter(|c| !c.is_empty()).unwrap_or("stable".into()); if base.is_empty() { return Ok(()); }
     let ch = format!("{ch}{SUFFIX}"); let man = curl(&[&format!("{base}/{ch}.manifest")])?; let sig = curl(&[&format!("{base}/{ch}.manifest.sig")])?; let t = String::from_utf8_lossy(&man).to_string(); let name = field(&t, "Bundle"); let all: u64 = field(&t, "Size").parse().unwrap_or(0);
     // (anything else: tnu-update knows what to do)
     if all == 0 || name.contains('/') || !name.ends_with(".tnuup") || !again && news["version"].as_str() != Some(&field(&t, "Version")) { return Ok(()); }
-    if again && nums(&field(&t, "Version")) < nums(&here()) { return Err("The server has an older version than the one installed".into()); }
+    if one.is_some_and(|v| v != field(&t, "Version")) { return Err("The server does not have this version any more".into()); }
+    if again && one.is_none() && nums(&field(&t, "Version")) < nums(&here()) { return Err("The server has an older version than the one installed".into()); }
     let dir = PathBuf::from(DIR); std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?; let to = dir.join(&name); let part = dir.join(format!("{name}.part")); *FILE.lock().unwrap() = Some(to.display().to_string()); if size(&to) == all && dir.join(format!("{name}.manifest")).exists() { return Ok(()); }
     for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() { let n = e.file_name().to_string_lossy().to_string(); if n.ends_with(".tnuup.part") && e.path() != part { let _ = std::fs::remove_file(e.path()); } }
     let mut last = u64::MAX; let t0 = Instant::now(); let mut told = Instant::now(); let from = size(&part);
@@ -80,12 +102,12 @@ fn fetch(news: &Value, again: bool, say: &mut dyn FnMut(Value)) -> Result<(), St
     for (x, d) in [("manifest", &man), ("manifest.sig", &sig)] { std::fs::write(dir.join(format!("{name}.{x}")), d).map_err(|e| e.to_string())?; } std::fs::rename(&part, &to).map_err(|e| e.to_string())
 }
 /// All of it. `look`: what the server has, `install` and `parts` do the rest.
-/// `again`: also when this version is the one that is here.
-pub fn go(again: bool, look: &dyn Fn() -> Out, install: &mut dyn FnMut(Option<&str>, &mut dyn FnMut(Value)) -> Out, parts: &mut dyn FnMut(&mut dyn FnMut(Value)), say: &mut dyn FnMut(Value)) -> Out {
+/// `again`: also when this version is the one that is here; `one`: exactly this version, older ones too.
+pub fn go(again: bool, one: Option<&str>, look: &dyn Fn() -> Out, install: &mut dyn FnMut(Option<&str>, &mut dyn FnMut(Value)) -> Out, parts: &mut dyn FnMut(&mut dyn FnMut(Value)), say: &mut dyn FnMut(Value)) -> Out {
     // somebody has begun already: this window looks on
     if ON.swap(true, SeqCst) { while ON.load(SeqCst) { say(state()); std::thread::sleep(Duration::from_millis(500)); } return match AT.lock().unwrap()["error"].as_str() { Some(e) => Err(e.into()), None => Ok(Value::Null) }; }
     HOLD.store(false, SeqCst); *AT.lock().unwrap() = json!({ "step": "bring" });
-    let r = (|| -> Out { let news = look()?; at(json!({ "version": news["version"], "size": news["size"].as_str().and_then(|x| x.parse::<u64>().ok()) }), say); fetch(&news, again, say)?;
+    let r = (|| -> Out { let news = match one { Some(v) => json!({ "version": v }), None => look()? }; at(json!({ "version": news["version"], "size": news["size"].as_str().and_then(|x| x.parse::<u64>().ok()) }), say); fetch(&news, again, one, say)?;
         at(json!({ "step": "install", "part": 0.0, "left": null }), say); HOLD.store(false, SeqCst); let file = if again { Some(FILE.lock().unwrap().clone().ok_or("The server does not have this version any more")?) } else { None }; let r = install(file.as_deref(), &mut |v| if let Some(k) = v["part"].as_f64() { at(json!({ "part": k }), say) })?;
         at(json!({ "step": "parts", "part": 0.0 }), say); parts(&mut |v| if let Some(k) = v["part"].as_f64() { at(json!({ "part": k }), say) }); Ok(r) })();
     if let Err(e) = &r { AT.lock().unwrap()["error"] = e.clone().into(); } HOLD.store(false, SeqCst); ON.store(false, SeqCst); r
@@ -94,6 +116,13 @@ pub fn go(again: bool, look: &dyn Fn() -> Out, install: &mut dyn FnMut(Option<&s
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn one_of_them() {
+        let (a, b) = places("https://github.com/some/thing/releases/latest/download/").unwrap(); assert_eq!((a.as_str(), b.as_str()), ("https://api.github.com/repos/some/thing/releases?per_page=100", "https://github.com/some/thing/releases/download/v")); assert!(places("https://example.org/up").is_none() && places("https://github.com/some/releases/latest/download").is_none());
+        assert!(numbered("27.0.6") && !numbered("27.0.6/../x") && !numbered("") && !numbered("27..1"));
+        let f = |n: &str| json!({ "name": n, "size": 7 }); let rel = |v: &str, l: Vec<Value>| json!({ "tag_name": v, "published_at": "2026-12-27T11:22:35Z", "assets": l });
+        let all = json!([rel("v27.0.3", vec![f("astraOS-27.0.3.tnuup"), f("stable.manifest"), f("stable.manifest.sig")]), rel("v27.0.10", vec![f("astraOS-27.0.10.tnuup"), f("astraOS-27.0.10-aarch64.tnuup"), f("stable.manifest"), f("stable.manifest.sig"), f("stable-aarch64.manifest"), f("stable-aarch64.manifest.sig")]), rel("words-1", vec![]), rel("v27.0.2", vec![f("astraOS-27.0.2.tnuup"), f("stable.manifest")])]);
+        let v = given(&all, "stable.manifest", "", "27.0.3"); assert_eq!(v.iter().map(|x| x["version"].as_str().unwrap()).collect::<Vec<_>>(), ["27.0.10", "27.0.3"]); assert!(v[1]["here"] == true && v[0]["date"] == "2026-12-27"); assert_eq!(given(&all, "stable-aarch64.manifest", "-aarch64", "").len(), 1);
+    }
     #[test] fn older() { assert!(nums("27.2.1") < nums("27.3") && nums("27.9") < nums("27.10") && nums("27.3") == nums("27.3-beta")); }
     use std::io::{Read, Write};
     /// A server that sends slowly, breaks off, and knows where to go on.

@@ -592,3 +592,4 @@ Your settings could not be kept
 What games need could not be added
 Gentle
 Playful
+No version was found

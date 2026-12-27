@@ -14,12 +14,13 @@ or, on a Mac, from the keychain, and is never shown:
 
     security add-generic-password -s astraos-cdn -a astraos -w
 """
-import hashlib, http.client, json, os, subprocess, sys, time, urllib.parse
+import hashlib, http.client, json, os, re, subprocess, sys, time, urllib.parse
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW = os.environ.get("CDN_RAW") or open(ROOT + "/assets/mirror.txt").read().strip()
 AT = urllib.parse.urlsplit(RAW)
 PART = int(os.environ.get("CDN_PART") or 25_000_000)  # what the server and the network before it take at once
 WHO = {"User-Agent": "astraOS-mirror"}
+WAIT = float(os.environ.get("CDN_WAIT") or 5)
 
 def line(): return (http.client.HTTPSConnection if AT.scheme == "https" else http.client.HTTPConnection)(AT.netloc, timeout=300)
 def token():
@@ -27,11 +28,28 @@ def token():
     if not t and sys.platform == "darwin": t = subprocess.run(["security", "find-generic-password", "-s", "astraos-cdn", "-w"], capture_output=True, text=True).stdout.strip()
     return t or sys.exit("There is no token: see the beginning of tools/cdn.py")
 def there(name):
-    """How long the file is over there; None if it is not."""
-    c = line(); c.request("GET", f"{AT.path}/{urllib.parse.quote(name)}", headers={**WHO, "Range": "bytes=0-0"}); r = c.getresponse(); n = r.getheader("Content-Range", ""); c.close()
-    if r.status == 206 and n.rsplit("/", 1)[-1].isdigit(): return int(n.rsplit("/", 1)[-1])
-    if r.status in (200, 404): return None if r.status == 404 else -1
+    """How long the file is over there; None if it is not.
+    (Never ask for a part of it: Zipline knows a file as soon as its last part has come, and when
+    somebody wants a range of one that is not put together yet, the whole server falls over.)"""
+    c = line(); c.request("HEAD", f"{AT.path}/{urllib.parse.quote(name)}", headers=WHO); r = c.getresponse(); n = r.getheader("Content-Length", ""); c.close()
+    if r.status in (200, 404): return None if r.status == 404 else int(n) if n.isdigit() else -1
     raise OSError(f"{AT.netloc} answered {r.status}")
+def api(how, path, key):
+    c = line(); c.request(how, path, headers={**WHO, "Authorization": key}); r = c.getresponse(); t = r.read(); c.close()
+    try: return r.status, json.loads(t)
+    except ValueError: return r.status, None
+def clear(name, key):
+    """A server that stopped before the parts were together knows the name and has no file: nobody
+    can get it, and the name is taken. Only what this program puts there is taken away."""
+    if not re.fullmatch(r"astraOS-[0-9.]+(-aarch64)?\.(tnuup|iso)", name): return
+    n, j = api("GET", f"/api/user/files/{urllib.parse.quote(name)}", key)
+    if n != 200 or not isinstance(j, dict) or j.get("name") != name or not j.get("id"): return
+    if working(name, key) or there(name) is not None: return
+    n, _ = api("DELETE", f"/api/user/files/{urllib.parse.quote(j['id'])}", key); print(f"{name}: what was left of an earlier try is {'gone' if n == 200 else f'still there ({n})'}")
+def working(name, key):
+    """Its parts are being put together just now."""
+    n, j = api("GET", "/api/user/files/incomplete", key)
+    return n == 200 and isinstance(j, list) and any(x.get("status") == "PROCESSING" and ((x.get("metadata") or {}).get("file") or {}).get("filename") == name for x in j if isinstance(x, dict))
 def total(f):
     h = hashlib.sha256()
     for b in iter(lambda: f.read(1 << 20), b""): h.update(b)
@@ -57,21 +75,28 @@ def send(path, name, size, key):
             elif j.get("partialIdentifier"): word = {"x-zipline-p-identifier": j["partialIdentifier"]}
             elif not last: raise OSError("the server does not say how to go on")
             print(f"\r{name}: {(a + len(b)) * 100 // size} %", end="" if sys.stdout.isatty() and not last else "\n", flush=True)
+def patient(name):
+    """`there`, of a server that may be starting again."""
+    for k in range(12):
+        try: return there(name)
+        except (OSError, http.client.HTTPException) as e:
+            if k == 11: raise
+            time.sleep(WAIT)
 def put(path):
-    name = os.path.basename(path); size = os.path.getsize(path); n = there(name)
+    name = os.path.basename(path); size = os.path.getsize(path); n = patient(name)
     if n is not None:
         print(f"{name}: is there already" if n == size else f"{name}: another one is there, of {n} bytes instead of {size}: delete it on the server first"); return n == size
     key = token()
     for again in range(3):
-        try: send(path, name, size, key); break
+        try: clear(name, key); send(path, name, size, key); break
         except (OSError, http.client.HTTPException) as e:
             print(f"{name}: {e}")
             if again == 2 or str(e).startswith(("401", "403")): return False
-            time.sleep(20 * (again + 1))
+            time.sleep(4 * WAIT * (again + 1))
     # the parts are put together after the last one has come
     for _ in range(120):
-        if there(name) == size: break
-        time.sleep(5)
+        if patient(name) == size: break
+        time.sleep(WAIT)
     else: print(f"{name}: sent, but it does not appear"); return False
     ok = same(path, name); print(f"{name}: {'is there' if ok else 'is there, but it is not the same file: delete it on the server'}"); return ok
 def main():
@@ -80,5 +105,9 @@ def main():
     if a[0] == "--there":
         for p in a[1:]: print(f"{os.path.basename(p)}: {there(os.path.basename(p))}")
         return
-    sys.exit(not all([put(p) for p in a]))
+    ok = True
+    for p in a:
+        try: ok = put(p) and ok
+        except (OSError, http.client.HTTPException) as e: print(f"{os.path.basename(p)}: {e}"); ok = False
+    sys.exit(not ok)
 if __name__ == "__main__": main()

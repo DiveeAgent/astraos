@@ -25,7 +25,9 @@ impl Board {
     /// A driver that failed is left out by the kernel, and the rest goes on. Whoever
     /// misses the device is told once, when the desktop has been there for a moment.
     fn parts_left_out(&mut self) {
-        self.parts.told = true; if self.host.demo || !left_out(&std::fs::read_to_string("/proc/driver/failed").unwrap_or_default()) { return; }
+        self.parts.told = true; if self.host.demo { return; } let s = std::fs::read_to_string("/proc/driver/failed").unwrap_or_default();
+        if careful(&s) { self.notify_own("warning.fill", &t("astraOS started carefully"), &t("The last start stopped, so this one goes without graphics acceleration and sound, and perhaps more. Open Settings › General › About this computer to see the hardware report.")); return; }
+        if !left_out(&s) { return; }
         self.notify_own("warning.fill", &t("Some hardware is not in use"), &t("A driver stopped working, so astraOS started without it. Open Settings › General › About this computer to see the hardware report."));
     }
     pub fn parts_show(&mut self) { let p = &mut self.parts; p.by_hand = true; p.on = true; p.a.set_with(1.0, Spring::new(0.42, 0.95)); self.parts_ask(); self.stale = true; }
@@ -53,6 +55,8 @@ impl Board {
 }
 /// Is a device among it (and not only a program that was ended)?
 fn left_out(s: &str) -> bool { s.lines().any(|l| l.contains("going on without it")) }
+/// Has the kernel started without what most often makes a computer stop (its laststop.rs)?
+fn careful(s: &str) -> bool { s.lines().any(|l| l.contains("careful start ")) }
 #[cfg(test)]
 mod tests {
     use crate::{board::{Board, In}, conf::Conf};
@@ -64,5 +68,6 @@ mod tests {
         let mut b = new(); for _ in 0..200 { b.parts_tick(1.0); } b.parts_say(say(true)); assert!(b.parts.on(), "a keyboard is there and says nothing for minutes");
     }
     #[test] fn what_was_left_out() { assert!(super::left_out("em0 failed, going on without it: KASSERT (k+1 k+2)\n")); assert!(!super::left_out("")); assert!(!super::left_out("tar failed, the program is ended: x\n")); }
+    #[test] fn a_careful_start() { assert!(super::careful("the last start stopped after 3 s (0.5.24): x\ncareful start 1: without graphics driver, sound\n")); assert!(!super::careful("the last start stopped after 3 s (0.5.24, careful): x\n")); }
     #[test] fn asked_for() { let mut b = new(); b.input(In::Move(5.0, 5.0)); b.parts_show(); assert!(b.parts.on()); b.input(In::Move(9.0, 9.0)); assert!(b.parts.on(), "it stays while the mouse moves"); b.input(In::Button(0, true)); assert!(!b.parts.on()); }
 }

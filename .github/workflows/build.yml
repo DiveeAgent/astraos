@@ -27,6 +27,7 @@ jobs:
       - run: rustup toolchain install $RUST --profile minimal && rustup default $RUST
       - run: cargo test --workspace --locked --no-fail-fast
       - run: cargo build -q --locked -p lyra --bin apkg && python3 tools/words.py # (is there a word without a translation?)
+      - run: python3 tools/test_cdn.py
 
   # the kernel, its drivers and the programs of FreeTNU, once for each version of it
   freetnu:
