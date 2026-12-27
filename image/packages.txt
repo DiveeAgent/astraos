@@ -19,7 +19,7 @@ mpv ffmpeg poppler-utils libheif-tools
 networkmanager-cli
 
 # disks and archives
-e2fsprogs dosfstools exfatprogs ntfs-3g ntfs-3g-progs zip unzip 7zip squashfs-tools
+e2fsprogs e2fsprogs-extra dosfstools exfatprogs ntfs-3g ntfs-3g-progs zip unzip 7zip squashfs-tools
 
 # the engine of our Browser (dressed by apps/browser/src, see build.py)
 firefox

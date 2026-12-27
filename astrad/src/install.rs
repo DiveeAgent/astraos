@@ -11,11 +11,11 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
-type Res<T> = Result<T, String>;
+pub type Res<T> = Result<T, String>;
 type Say<'a> = &'a mut dyn FnMut(Value);
-const WORK: &str = "/run/astra-install";
+pub const WORK: &str = "/run/astra-install";
 /// How the system starts from a disk: made with the image.
-const BOOT: &str = "/System/Library/Astra/boot";
+pub const BOOT: &str = "/System/Library/Astra/boot";
 const LIMINE: &str = "/usr/share/limine";
 /// The least a disk must have for the system and a life in it.
 pub const LEAST: u64 = 20_000_000_000;
@@ -28,13 +28,13 @@ const STAYS: [&str; 22] = ["passwd", "shadow", "hostname", "hosts", "localtime",
 const AGAIN: &str = "var/lib/astra/again";
 
 fn text(p: impl AsRef<Path>) -> String { fs::read_to_string(p).unwrap_or_default().trim().to_string() }
-fn e<T: std::fmt::Display>(what: &str) -> impl Fn(T) -> String + '_ { move |x| { log(&format!("install: {what}: {x}")); format!("{what} ({x})") } }
-fn sh(p: &str, a: &[&str]) -> Res<String> {
+pub fn e<T: std::fmt::Display>(what: &str) -> impl Fn(T) -> String + '_ { move |x| { log(&format!("install: {what}: {x}")); format!("{what} ({x})") } }
+pub fn sh(p: &str, a: &[&str]) -> Res<String> {
     let o = Command::new(p).args(a).env("LC_ALL", "C").stdin(Stdio::null()).output().map_err(e("A program for the installation is missing"))?;
     if o.status.success() { return Ok(String::from_utf8_lossy(&o.stdout).trim().into()); }
     let t = [o.stderr, o.stdout].iter().map(|b| String::from_utf8_lossy(b).trim().to_string()).find(|t| !t.is_empty()).unwrap_or_default(); log(&format!("install: {p} {a:?}: {t}")); Err(t.lines().last().unwrap_or(p).to_string())
 }
-fn put(p: &str, b: &[u8]) -> Res<()> { if let Some(d) = Path::new(p).parent() { fs::create_dir_all(d).map_err(e("The disk could not be written"))?; } fs::write(p, b).map_err(e("The disk could not be written")) }
+pub fn put(p: &str, b: &[u8]) -> Res<()> { if let Some(d) = Path::new(p).parent() { fs::create_dir_all(d).map_err(e("The disk could not be written"))?; } fs::write(p, b).map_err(e("The disk could not be written")) }
 /// Something is done while the other end tells how far it is.
 fn wait<T: Send + 'static>(what: impl FnOnce() -> T + Send + 'static, mut tell: impl FnMut()) -> Res<T> {
     let (tx, rx) = mpsc::channel(); std::thread::spawn(move || { let _ = tx.send(what()); });
@@ -47,10 +47,11 @@ fn written(dev: &str) -> u64 { text(format!("/sys/block/{}/stat", dev.trim_start
 fn used(at: &str) -> u64 { let Ok(c) = std::ffi::CString::new(at) else { return 0 }; let mut s: libc::statvfs = unsafe { std::mem::zeroed() }; if unsafe { libc::statvfs(c.as_ptr(), &mut s) } != 0 { return 0; } (s.f_blocks as u64).saturating_sub(s.f_bfree as u64) * s.f_frsize as u64 }
 
 /// What was mounted is let go again, whatever happens.
-struct Held(Vec<String>);
+pub struct Held(Vec<String>);
 impl Held {
-    fn mount(&mut self, dev: &str, at: &str, a: &[&str]) -> Res<()> { fs::create_dir_all(at).map_err(e("No room for the work"))?; let mut v = a.to_vec(); v.extend([dev, at]); sh("mount", &v)?; self.0.push(at.into()); Ok(()) }
-    fn free(&mut self) -> Res<()> { let mut bad = Ok(()); while let Some(m) = self.0.pop() { if let Err(x) = sh("umount", &[&m]) { bad = Err(x); } } bad }
+    pub fn new() -> Held { Held(vec![]) }
+    pub fn mount(&mut self, dev: &str, at: &str, a: &[&str]) -> Res<()> { fs::create_dir_all(at).map_err(e("No room for the work"))?; let mut v = a.to_vec(); v.extend([dev, at]); sh("mount", &v)?; self.0.push(at.into()); Ok(()) }
+    pub fn free(&mut self) -> Res<()> { let mut bad = Ok(()); while let Some(m) = self.0.pop() { if let Err(x) = sh("umount", &[&m]) { bad = Err(x); } } bad }
 }
 impl Drop for Held { fn drop(&mut self) { let _ = self.free(); } }
 
@@ -58,10 +59,12 @@ impl Drop for Held { fn drop(&mut self) { let _ = self.free(); } }
 pub fn found() -> Vec<Value> {
     let mut v = vec![];
     for d in disk::all() {
-        let Some(l) = d["parts"].as_array() else { continue }; if d["ro"] == true { continue; } let Some(boot) = l.iter().find(|p| p["role"] == "efi") else { continue };
+        let Some(l) = d["parts"].as_array() else { continue }; if d["ro"] == true { continue; } if !l.iter().any(|p| p["role"] == "efi") { continue; }
         for p in l.iter().filter(|p| p["fs"] == "ext4" && p["gpt"] == NAME) {
             let Some(dev) = p["dev"].as_str() else { continue }; let at = format!("{WORK}/look"); let mut h = Held(vec![]); if h.mount(dev, &at, &["-t", "ext4", "-o", "ro"]).is_err() { continue; }
             let os = text(format!("{at}/etc/os-release")); let get = |k: &str| os.lines().find_map(|l| l.strip_prefix(k)).unwrap_or("").trim_matches('"').to_string(); if get("ID=") != "astraos" { continue; }
+            // our startup partition: another system on the same disk has its own
+            let id = text(format!("{at}/etc/fstab")).lines().find(|l| l.split_whitespace().nth(1) == Some("/boot/efi")).and_then(|l| l.strip_prefix("PARTUUID=")).and_then(|l| l.split_whitespace().next()).map(String::from); let Some(boot) = l.iter().filter(|p| p["role"] == "efi").find(|p| match &id { Some(i) => p["id"].as_str().is_some_and(|x| x.eq_ignore_ascii_case(i)), None => p["gpt"] == "ESP" }) else { continue };
             let who: Value = serde_json::from_str(&text(format!("{at}/etc/astra/people.json"))).unwrap_or_default(); let who: Vec<Value> = who["all"].as_array().into_iter().flatten().map(|p| json!({ "name": p["name"], "user": p["user"], "face": p["face"] })).collect();
             v.push(json!({ "disk": d["dev"], "model": d["model"], "size": d["size"], "out": d["out"], "part": dev, "boot": boot["dev"], "version": get("VERSION_ID="), "people": who }));
         }
@@ -71,7 +74,7 @@ pub fn found() -> Vec<Value> {
 pub fn run(w: &Value, say: Say) -> Res<Value> {
     if !crate::device::live() { return Err("astraOS is installed already".into()); }
     let keep = w["keep"] == true; let dev = w["disk"].as_str().unwrap_or("").to_string(); log(&format!("install: {dev}{}", if keep { ", its people stay" } else { "" }));
-    let r = if keep { over(w["part"].as_str().unwrap_or(""), say) } else { new(&dev, say) }; let _ = fs::remove_dir_all(format!("{WORK}/over"));
+    let r = if keep { over(w["part"].as_str().unwrap_or(""), say) } else if w["way"].is_object() { next_to(&dev, &w["way"], say) } else { new(&dev, say) }; let _ = fs::remove_dir_all(format!("{WORK}/over"));
     match &r { Ok(_) => log("install: done"), Err(x) => log(&format!("install: {x}")) } r
 }
 fn step(say: Say, t: &str, k: f64) { say(json!({ "text": t, "part": k })); }
@@ -83,16 +86,44 @@ fn new(dev: &str, say: Say) -> Res<Value> {
     files()?; step(say, "Preparing the disk", 0.01); disk::free(&d)?;
     let f = File::options().read(true).write(true).open(dev).map_err(e("This disk cannot be opened"))?;
     let l = disks::write(&f, size, ss, &[(disks::MIB, disks::BIOS, "BIOS boot"), (1024 * disks::MIB, disks::EFI, "ESP"), (0, disks::LINUX, NAME)]).map_err(e("The disk could not be written"))?; disk::again(&f, dev, 3)?;
-    let (boot, root) = (disk::node(dev, 2), disk::node(dev, 3)); let id = l[2].uuid.to_lowercase();
-    // what an installed system has otherwise than the one on the stick
-    let over = format!("{WORK}/over"); let _ = fs::remove_dir_all(&over); put(&format!("{over}/etc/machine-id"), format!("{}\n", number()?).as_bytes())?; put(&format!("{over}/etc/fstab"), fstab().as_bytes())?; put(&format!("{over}/.whiteout"), b"/etc/machine-id\n/var/log/astra\n/var/lib/astra/device\n/run/astra-live\n")?;
-    step(say, "Copying astraOS", 0.03); let all = tops().iter().map(|t| size_of(&Path::new("/").join(t))).sum::<u64>() + size_of(Path::new("/var")); let from = written(dev); let (a, b) = (std::ffi::CString::new(format!("PARTUUID={id}")).unwrap(), std::ffi::CString::new(over).unwrap());
-    let r = wait(move || { let r = unsafe { libc::syscall(506, a.as_ptr(), b.as_ptr()) }; if r < 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) } }, || say(json!({ "text": "Copying astraOS", "part": 0.03 + 0.52 * ((written(dev).saturating_sub(from)) as f64 / all.max(1) as f64).min(1.0) })))?;
-    r.map_err(e("The system could not be copied to the disk"))?; f.sync_all().map_err(e("The disk could not be written"))?;
-    let _ = label(&root, NAME); let mut h = Held(vec![]); let at = format!("{WORK}/root"); h.mount(&root, &at, &["-t", "ext4"]).map_err(e("The new system cannot be opened"))?; packs(&at, &mut h, say, 0.56, 0.86)?;
-    step(say, "Making it start", 0.88); disk::format(&boot, "fat", "ESP", (0, 0))?; start(&boot, &id, &mut h)?; bios(dev)?;
-    step(say, "Looking at it once more", 0.94); same(&at)?; h.free().map_err(e("The disk could not be closed"))?; unsafe { libc::sync(); } f.sync_all().map_err(e("The disk could not be written"))?; step(say, "Done", 1.0); Ok(json!({ "disk": dev, "part": root }))
+    let note = fill(dev, &f, &l[1], &l[2], Some(dev), say)?; step(say, "Done", 1.0); Ok(json!({ "disk": dev, "part": disk::node(dev, 3), "start": note }))
 }
+
+/// Part of a disk for the system: `way` is where nothing is ({at, size}), what
+/// a part gives away ({part, bytes}), or a part whose content is not needed any
+/// more ({onto}). Everything else on the disk stays as it is.
+fn next_to(dev: &str, way: &Value, say: Say) -> Res<Value> {
+    let get = || disk::all().into_iter().find(|d| d["dev"] == dev).ok_or("This disk is no longer there"); let d = get()?; if d["ro"] == true { return Err("This disk can only be read".into()); } if d["system"] == true || d["stick"] == true { return Err("astraOS runs from this disk now: choose another one".into()); }
+    if !uefi() { return Err("This computer was started without UEFI. Choose the USB drive in UEFI mode in the startup menu of the computer.".into()); } files()?; for f in ["startup.efi", "art"] { if !Path::new(&format!("{BOOT}/{f}")).exists() { return Err(format!("This USB drive is incomplete. Create a new one. ({f})")); } }
+    step(say, "Preparing the disk", 0.01); disk::free(&d)?; let ss = d["block"].as_u64().unwrap_or(512); let f = File::options().read(true).write(true).open(dev).map_err(e("This disk cannot be opened"))?; let find = |k: &str| d["parts"].as_array().into_iter().flatten().find(|p| p["dev"] == way[k] && p["num"] != 0).cloned().ok_or("This partition is no longer there"); let n = |v: &Value| v.as_u64().unwrap_or(0) / disks::MIB * disks::MIB; let small = || "There is not enough room: astraOS needs at least 20 GB".to_string();
+    let (at, size) = if way["onto"].is_string() {
+        let p = find("onto")?; let start = n(&p["start"]); if p["size"].as_u64().unwrap_or(0) < LEAST { return Err(small()); } disks::remove(&f, ss, p["num"].as_u64().unwrap_or(0) as u32).map_err(e("The disk could not be written"))?; disks::rooms(&f, ss).into_iter().find(|r| r.0 < start + 2 * disks::MIB && r.0 + r.1 > start).ok_or("There is no room for it")?
+    } else if way["part"].is_string() {
+        let p = find("part")?; let (was, give) = (p["size"].as_u64().unwrap_or(0), n(&way["bytes"])); if give < LEAST || give >= was { return Err(small()); } let keep = (was - give) / disks::MIB * disks::MIB; step(say, "Making room", 0.02); disk::size(&d, &p, keep, &mut |k| step(say, "Making room", 0.02 + k * 0.1))?;
+        let end = p["start"].as_u64().unwrap_or(0) + keep; disks::rooms(&f, ss).into_iter().find(|r| r.0 >= end && r.0 < end + disks::MIB * 2).ok_or("There is no room for it")?
+    } else { (n(&way["at"]), n(&way["size"])) };
+    if size < LEAST { return Err(small()); } let bad = e("The disk could not be written"); let b = disks::add(&f, ss, at, 1024 * disks::MIB, disks::EFI, "ESP").map_err(&bad)?; let undo = |f: &File, l: &[u32]| for n in l { let _ = disks::remove(f, ss, *n); };
+    let r = match disks::add(&f, ss, at + 1024 * disks::MIB, size - 1024 * disks::MIB, disks::LINUX, NAME) { Ok(r) => r, Err(x) => { undo(&f, &[b.num]); return Err(bad(x)); } };
+    let done = disk::again(&f, dev, r.num).and_then(|_| disk::again(&f, dev, b.num)).and_then(|_| fill(dev, &f, &b, &r, None, say));
+    // (what did not come about is taken away again: the room is there for the next try)
+    let note = match done { Ok(v) => v, Err(x) => { undo(&f, &[b.num, r.num]); let _ = disk::again(&f, dev, 0); return Err(x); } }; step(say, "Done", 1.0); Ok(json!({ "disk": dev, "part": disk::node(dev, r.num), "start": note }))
+}
+
+/// Two empty parts become our startup partition and the system. `whole`: the
+/// disk, when all of it is ours.
+fn fill(dev: &str, f: &File, b: &disks::Part, r: &disks::Part, whole: Option<&str>, say: Say) -> Res<Value> {
+    let (boot, root) = (disk::node(dev, b.num), disk::node(dev, r.num)); let id = r.uuid.to_lowercase();
+    // what an installed system has otherwise than the one on the stick
+    let over = format!("{WORK}/over"); let _ = fs::remove_dir_all(&over); put(&format!("{over}/etc/machine-id"), format!("{}\n", number()?).as_bytes())?; put(&format!("{over}/etc/fstab"), fstab(&id, &b.uuid.to_lowercase()).as_bytes())?; if crate::start::windows() { put(&format!("{over}/etc/adjtime"), b"0.0 0 0.0\n0\nLOCAL\n")?; } put(&format!("{over}/.whiteout"), b"/etc/machine-id\n/var/log/astra\n/var/lib/astra/device\n/run/astra-live\n")?;
+    step(say, "Copying astraOS", 0.03); let all = tops().iter().map(|t| size_of(&Path::new("/").join(t))).sum::<u64>() + size_of(Path::new("/var")); let from = written(dev); let (a, o) = (std::ffi::CString::new(format!("PARTUUID={id}")).unwrap(), std::ffi::CString::new(over).unwrap());
+    let r = wait(move || { let r = unsafe { libc::syscall(506, a.as_ptr(), o.as_ptr()) }; if r < 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) } }, || say(json!({ "text": "Copying astraOS", "part": 0.03 + 0.52 * ((written(dev).saturating_sub(from)) as f64 / all.max(1) as f64).min(1.0) })))?;
+    r.map_err(e("The system could not be copied to the disk"))?; f.sync_all().map_err(e("The disk could not be written"))?;
+    let _ = label(&root, NAME); let mut h = Held(vec![]); let at = format!("{WORK}/root"); h.mount(&root, &at, &["-t", "ext4"]).map_err(e("The new system cannot be opened"))?; let _ = fs::create_dir_all(format!("{at}/boot/efi")); packs(&at, &mut h, say, 0.56, 0.86)?;
+    step(say, "Making it start", 0.88); disk::format(&boot, "fat", "ESP", (0, 0))?; start(&boot, &id, &mut h)?; if let Some(d) = whole { bios(d)?; }
+    step(say, "Looking at it once more", 0.94); same(&at)?; h.free().map_err(e("The disk could not be closed"))?; unsafe { libc::sync(); } f.sync_all().map_err(e("The disk could not be written"))?; Ok(entered(dev, b.num))
+}
+/// The system is whole by now: if only the choice at the start cannot be made, that is said, and no more.
+fn entered(dev: &str, num: u32) -> Value { crate::start::enter(dev, num, crate::start::WAIT).unwrap_or_else(|x| { log(&format!("install: the choice at the start: {x}")); json!({ "systems": [], "listed": false }) }) }
 
 /// The name of an ext4 file system that is not mounted.
 fn label(dev: &str, name: &str) -> std::io::Result<()> {
@@ -122,8 +153,8 @@ fn over(part: &str, say: Say) -> Res<Value> {
     let _ = fs::remove_dir_all(format!("{at}/var/tpkg/installed")); fs::create_dir_all(format!("{at}/var/tpkg")).map_err(e("The disk could not be written"))?; for n in names("/var/tpkg") { if n != "cache" { sh("cp", &["-a", &format!("/var/tpkg/{n}"), &format!("{at}/var/tpkg/")])?; } }
     let _ = fs::remove_dir_all(&fresh); unsafe { libc::sync(); } let _ = wait(move || fs::remove_dir_all(&old), || {});
     packs(&at, &mut h, say, 0.58, 0.86)?; again.extend(text(format!("{at}/{AGAIN}")).lines().map(String::from)); again.sort(); again.dedup(); again.retain(|n| !Path::new(&format!("{at}/var/tpkg/installed/{n}")).exists()); if !again.is_empty() { put(&format!("{at}/{AGAIN}"), (again.join("\n") + "\n").as_bytes())?; }
-    step(say, "Making it start", 0.88); let boot = k["boot"].as_str().unwrap_or("").to_string(); if start(&boot, &id, &mut h).is_err() { disk::format(&boot, "fat", "ESP", (0, 0))?; start(&boot, &id, &mut h)?; } bios(&dev)?;
-    step(say, "Looking at it once more", 0.94); same(&at)?; h.free().map_err(e("The disk could not be closed"))?; unsafe { libc::sync(); } step(say, "Done", 1.0); Ok(json!({ "disk": dev, "part": part }))
+    step(say, "Making it start", 0.88); let boot = k["boot"].as_str().unwrap_or("").to_string(); let l = d["parts"].as_array().cloned().unwrap_or_default(); if start(&boot, &id, &mut h).is_err() { while h.0.len() > 1 { let m = h.0.pop().unwrap_or_default(); let _ = sh("umount", &[&m]); } disk::format(&boot, "fat", "ESP", (0, 0))?; start(&boot, &id, &mut h)?; } if l.iter().any(|p| p["role"] == "bios") { bios(&dev)?; }
+    step(say, "Looking at it once more", 0.94); same(&at)?; h.free().map_err(e("The disk could not be closed"))?; unsafe { libc::sync(); } let num = l.iter().find(|p| p["dev"] == boot.as_str()).and_then(|p| p["num"].as_u64()).unwrap_or(0) as u32; let note = entered(&dev, num); step(say, "Done", 1.0); Ok(json!({ "disk": dev, "part": part, "start": note }))
 }
 /// The groups of the old system, with those the new one has besides.
 fn groups(old: &str, new: &str) -> String {
@@ -133,7 +164,8 @@ fn groups(old: &str, new: &str) -> String {
 }
 fn number() -> Res<String> { let mut b = [0u8; 16]; File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut b)).map_err(e("No random numbers"))?; Ok(hex(&b)) }
 fn hex(b: &[u8]) -> String { b.iter().map(|c| format!("{c:02x}")).collect() }
-fn fstab() -> String { format!("PARTLABEL={NAME} / ext4 defaults 0 1\nPARTLABEL=ESP /boot/efi vfat noauto 0 2\n") }
+/// (by their numbers: another system on this disk may have parts of the same name)
+fn fstab(root: &str, boot: &str) -> String { format!("PARTUUID={root} / ext4 defaults 0 1\nPARTUUID={boot} /boot/efi vfat noauto 0 2\n") }
 /// Everything that makes it start is there, before anything is written. (The
 /// build of the image asks for the same: image/build.py, NEEDED_FILES.)
 fn files() -> Res<()> {
@@ -146,7 +178,7 @@ fn files() -> Res<()> {
     if gone.is_empty() { Ok(()) } else { Err(format!("This USB drive is incomplete. Create a new one. ({})", gone.iter().map(|f| f.rsplit('/').next().unwrap_or(f)).collect::<Vec<_>>().join(", "))) }
 }
 /// Was this computer started by UEFI?
-fn uefi() -> bool { Path::new("/sys/firmware/efi").exists() }
+pub fn uefi() -> bool { Path::new("/sys/firmware/efi").exists() }
 /// The small part of the disk from which the computer starts.
 fn start(boot: &str, id: &str, h: &mut Held) -> Res<()> {
     let at = format!("{WORK}/boot"); h.mount(boot, &at, &["-t", "vfat"])?; let conf = fs::read_to_string(format!("{BOOT}/limine.conf")).map_err(e("The installation drive is incomplete"))?.replace("@ROOT@", id);
@@ -198,5 +230,6 @@ pub fn later() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn by_their_numbers() { assert!(fstab("aa-1", "bb-2").lines().any(|l| l == "PARTUUID=bb-2 /boot/efi vfat noauto 0 2")); }
     #[test] fn both_groups() { assert_eq!(groups("root:x:0:\nwheel:x:10:ada\nada:x:1000:", "root:x:0:\nwheel:x:10:\nnetdev:x:28:"), "root:x:0:\nwheel:x:10:ada\nada:x:1000:\nnetdev:x:28:\n"); }
 }

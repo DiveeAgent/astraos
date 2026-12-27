@@ -525,7 +525,7 @@ assistant voice dictation artificial intelligence model search
 background picture
 battery sleep lock saver power
 crop area capture screenshot
-dark light accent colour animations transparency
+dark light accent colour animations transparency bubble motion softness speed
 dark light mode theme night
 default open with
 developer terminal linux root
@@ -564,3 +564,31 @@ No internet connection
 The update server cannot be reached
 The phone is not responding
 The installation drive is incomplete
+Windows has to check this partition first. Start Windows once, shut it down, then try again.
+Windows is not completely shut down. Start Windows, hold the Shift key while you click Shut down, then try again.
+The size of the partition could not be changed
+This disk uses an older partition layout (MBR). astraOS can only use all of it.
+This disk cannot be read here
+There is not enough room: astraOS needs at least 20 GB
+The startup list of this computer could not be changed
+Keep what is on the disk
+I have a copy of my important files
+I know that everything on this partition will be erased
+Changing the size
+Making room
+Making it start
+Preparing the disk
+Dividing the disk
+Looking at the disk
+Keeping what is yours
+Adding what games need
+Looking at it once more
+Closing the disk
+The disk could not be closed
+The new system cannot be opened
+The start of the disk could not be written
+The system could not be copied to the disk
+Your settings could not be kept
+What games need could not be added
+Gentle
+Playful

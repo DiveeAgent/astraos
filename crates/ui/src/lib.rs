@@ -104,7 +104,7 @@ impl Ui {
     pub fn tip(&self) -> Option<(String, Rect)> { if !self.tipped || self.grab != Grab::None { return None; } let r = self.root.as_ref()?; let id = *self.hover.iter().rev().find(|i| find(r, **i).is_some_and(|n| !n.m.tip.is_empty()))?; Some((find(r, id)?.m.tip.clone(), r.where_is(id)?)) }
     pub fn draw(&mut self, rec: &mut Rec, behind: Option<&mut Vec<Behind>>) { let _l = gfx::Letters::round(self.round);
         self.dirty = false; let live = self.seen; self.seen = true; rec.fluid = self.busy || rec.fluid; let Some(r) = &mut self.root else { return };
-        let mut c = draw::Cx { t: self.theme, rec, behind, mouse: self.mouse, org: [0.0; 2], focus: self.focus, ring: self.ring, now: (self.now % 3600.0) as f32, waits: false, live, gel: None, lit: if self.back { 0.0 } else { self.lit }, over: false }; r.draw(&mut c); self.waits |= c.waits; if self.waits && gfx::assets::arrived() != self.arrived { self.arrived = u32::MAX; }
+        let mut c = draw::Cx { t: self.theme, rec, behind, mouse: self.mouse, org: [0.0; 2], focus: self.focus, ring: self.ring, now: (self.now % 3600.0) as f32, waits: false, live, gel: None, apart: None, lit: if self.back { 0.0 } else { self.lit }, over: false }; r.draw(&mut c); self.waits |= c.waits; if self.waits && gfx::assets::arrived() != self.arrived { self.arrived = u32::MAX; }
     }
 
     fn path(&self, x: f32, y: f32) -> Vec<u32> { let mut p = vec![]; if let Some(r) = &self.root { hit(r, x, y, &mut p); } p }
@@ -191,13 +191,14 @@ impl Ui {
     fn origin(&self, id: u32) -> [f32; 2] { self.root.as_ref().and_then(|r| r.where_is(id)).map_or([0.0; 2], |w| [w.x, w.y]) }
     pub fn up(&mut self, x: f32, y: f32) { let _l = gfx::Letters::round(self.round);
         let g = std::mem::replace(&mut self.grab, Grab::None); if let Grab::Term(id) = g { self.pick(id, 'u', x, y); } if let Grab::Pull(id, from) = g { self.pull(id, from, x, y, 2); if (x - from[0]).hypot(y - from[1]) < 5.0 { if let Some(a) = self.root.as_ref().and_then(|r| find(r, id)).map(|n| n.m.tap).filter(|a| *a != 0) { let o = self.origin(id); self.emit(a, Val::Pt(x - o[0], y - o[1])); } } } let p = self.path(x, y); let clicks = self.last.2; self.dirty = true;
-        let id = match g { Grab::Tap(i, _) | Grab::Slide(i) | Grab::Segment(i) | Grab::Bar(i, _) | Grab::Pull(i, _) => i, _ => 0 }; let mut out = vec![]; let mut linked = 0; let o = self.origin(id);
+        let id = match g { Grab::Tap(i, _) | Grab::Slide(i) | Grab::Segment(i) | Grab::Bar(i, _) | Grab::Pull(i, _) => i, _ => 0 }; let mut out = vec![]; let mut linked = 0; let o = self.origin(id); let mut hit = false;
         if let Some(n) = self.root.as_mut().and_then(|r| r.find(id)) {
-            n.press.up(); n.gel.free(); let pulled = if let (Grab::Tap(_, f), Kind::Toggle { on, .. }) = (g, &n.kind) { let dx = x - f[0]; if dx.abs() > 9.0 { Some((dx > 0.0) != *on) } else { None } } else { None };
+            n.press.up(); n.gel.free(); hit = matches!(g, Grab::Tap(..)) && p.contains(&id); let pulled = if let (Grab::Tap(_, f), Kind::Toggle { on, .. }) = (g, &n.kind) { let dx = x - f[0]; if dx.abs() > 9.0 { Some((dx > 0.0) != *on) } else { None } } else { None };
             if let (Grab::Tap(..), true, false) = (g, pulled.unwrap_or(p.contains(&id)), n.gone) {
                 match &mut n.kind { Kind::Toggle { on, act } | Kind::Check { on, act, .. } => { *on = !*on; out.push((*act, Val::Bool(*on))); n.val.set(*on as u8 as f32); } Kind::Text(t) if !t.links.is_empty() => linked = n.m.tap, _ => { if clicks == 2 && n.m.twice != 0 { out.push((n.m.twice, Val::None)); } else if n.m.tap != 0 { out.push((n.m.tap, Val::Pt(x - o[0], y - o[1]))); } } }
             }
         }
+        if hit { if let Some(r) = &mut self.root { r.ripple(id); } }
         for (a, v) in out { self.emit(a, v); } if linked != 0 { if let Some(u) = self.root.as_ref().and_then(|r| link(r, id, x, y)) { self.emit(linked, Val::Str(u)); } } if self.mouse.is_some() { self.enter(p); } else { self.enter(vec![]); }
     }
     /// Letters of a terminal are chosen with the pointer.

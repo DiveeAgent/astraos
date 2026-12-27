@@ -9,6 +9,7 @@ mod install;
 mod people;
 mod rescue;
 mod session;
+mod start;
 mod update;
 mod sock;
 mod web;

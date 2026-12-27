@@ -11,11 +11,12 @@ use ui::{item, line, Glass, Theme, Tone};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Kind { App, Pad, Line(u8), Folder, Trash }
-pub struct It { pub id: String, pub kind: Kind, icon: String, name: String, grow: Anim, x: Anim, press: Anim, gel: Gel, hop: f32, busy: f32, run: bool, badge: String, gone: bool, pub r: Rect }
+pub struct It { pub id: String, pub kind: Kind, icon: String, name: String, grow: Anim, x: Anim, press: Anim, gel: Gel, hop: f32, busy: f32, run: bool, /// how wide the mark below it is
+    mark: Anim, badge: String, gone: bool, pub r: Rect }
 pub struct Dock { pub items: Vec<It>, hover: Anim, mx: Anim, over: Option<usize>, label: Anim, lx: Anim, said: String, shown: Anim, near: bool, pub bar: Rect, away: Option<(String, [f32; 2])>, first: bool }
 const HOP: f32 = 0.46;
 
-fn it(id: &str, kind: Kind, first: bool) -> It { let mut g = Anim::at(if first { 1.0 } else { 0.0 }).with(Spring::new(0.42, 0.7)); g.set(1.0); It { id: id.into(), kind, icon: String::new(), name: String::new(), grow: g, x: Anim::at(f32::NAN).with(Spring::new(0.36, 0.78)), press: Anim::at(0.0).with(Spring::QUICK), gel: Gel::default(), hop: -1.0, busy: 0.0, run: false, badge: String::new(), gone: false, r: Rect::default() } }
+fn it(id: &str, kind: Kind, first: bool) -> It { let mut g = Anim::at(if first { 1.0 } else { 0.0 }).with(Spring::new(0.42, 0.7)); g.set(1.0); It { id: id.into(), kind, icon: String::new(), name: String::new(), grow: g, x: Anim::at(f32::NAN).with(Spring::new(0.36, 0.78)), press: Anim::at(0.0).with(Spring::QUICK), gel: Gel::default(), hop: -1.0, busy: 0.0, run: false, mark: Anim::at(0.0).with(Spring::new(0.4, 0.58)).eps(0.03), badge: String::new(), gone: false, r: Rect::default() } }
 impl Dock {
     pub fn new(_: Theme) -> Dock { Dock { items: vec![], hover: Anim::at(0.0).with(Spring::new(0.24, 0.92)), mx: Anim::at(0.0).with(Spring::new(0.10, 1.0)), over: None, label: Anim::at(0.0).with(Spring::QUICK), lx: Anim::at(0.0).with(Spring::new(0.2, 0.86)), said: String::new(), shown: Anim::at(0.0).with(Spring::new(0.5, 0.78)), near: false, bar: Rect::default(), away: None, first: true } }
     pub fn room(&self, c: &Conf) -> f32 { c.dock_size + 16.0 + 10.0 + 4.0 }
@@ -43,8 +44,8 @@ impl Board {
     fn trash_full(&self) -> bool { std::fs::read_dir(crate::conf::home().join(".local/share/Trash/files")).is_ok_and(|mut d| d.next().is_some()) }
     pub fn dock_tick(&mut self, dt: f32) -> bool {
         let full = self.active().is_some_and(|w| w.fit == Fit::Full) && !self.mission_on; let away = (full || self.conf.dock_hide && !self.mission_on) && !self.dock.near && self.pad.pane.open.goal() < 0.5; self.dock.shown.set(if away { 0.0 } else { 1.0 });
-        let (w, h, s, z) = (self.w, self.h, self.conf.dock_size, self.conf.dock_zoom); let d = &mut self.dock; let mut go = d.hover.tick(dt) | d.mx.tick(dt) | d.label.tick(dt) | d.lx.tick(dt) | d.shown.tick(dt);
-        for i in &mut d.items { go |= i.grow.tick(dt) | i.press.tick(dt) | i.gel.tick(dt); if i.hop >= 0.0 { go = true; let a = (i.hop / HOP).floor(); i.hop += dt * sysanim::speed(); i.busy -= dt; if (i.hop / HOP).floor() > a && i.busy <= 0.0 { i.hop = -1.0; } } }
+        let front = self.active().map(|w| w.app.clone()); let (w, h, s, z) = (self.w, self.h, self.conf.dock_size, self.conf.dock_zoom); let d = &mut self.dock; let mut go = d.hover.tick(dt) | d.mx.tick(dt) | d.label.tick(dt) | d.lx.tick(dt) | d.shown.tick(dt);
+        for i in &mut d.items { i.mark.set(if !i.run { 0.0 } else if front.as_deref() == Some(i.id.as_str()) { 14.0 } else { 5.0 }); go |= i.grow.tick(dt) | i.press.tick(dt) | i.gel.tick(dt) | i.mark.tick(dt); if i.hop >= 0.0 { go = true; let a = (i.hop / HOP).floor(); i.hop += dt * sysanim::speed(); i.busy -= dt; if (i.hop / HOP).floor() > a && i.busy <= 0.0 { i.hop = -1.0; } } }
         let n = d.items.len(); d.items.retain(|i| !(i.gone && !i.grow.moving)); go |= n != d.items.len();
         // at rest
         let ic = (s * 0.9).round(); let g = (s * 0.13).round(); let p = 10.0; let wd = |i: &It| match i.kind { Kind::Line(_) => 13.0, _ => ic + g } * i.grow.val().max(0.0); let total: f32 = d.items.iter().map(wd).sum(); let x0 = (w - total) / 2.0;
@@ -79,7 +80,9 @@ impl Board {
         if list != self.conf.dock { let old: Vec<(String, f32)> = self.dock.items.iter().map(|i| (i.id.clone(), i.r.cx())).collect(); self.conf.dock = list; self.dock_sync(); self.dock_tick(0.0); for i in &mut self.dock.items { if let Some(o) = old.iter().find(|o| o.0 == i.id) { let d = o.1 - i.r.cx(); if d.abs() > 0.5 { i.x.snap(i.x.val() + d); i.x.set(0.0); } } } } self.dirty = true;
     }
     pub fn dock_up(&mut self, x: f32, y: f32) {
-        for i in &mut self.dock.items { if i.press.goal() > 0.5 { i.press.up(); } i.gel.free(); } if self.dock.away.take().is_some() { self.conf.save(); self.stale = true; return; } if !self.dock_moved(x, y) { return; } let Some(i) = self.dock.over.and_then(|o| self.dock.items.get(o)) else { return }; let (id, k) = (i.id.clone(), i.kind);
+        let at = self.dock.items.iter().position(|i| i.press.goal() > 0.5); let push = 190.0 * sysanim::soft(); for (n, i) in self.dock.items.iter_mut().enumerate() { if i.press.goal() > 0.5 { i.press.up(); } i.gel.free();
+            // (those beside it are pushed aside, and come back)
+            if let Some(p) = at { let far = n as f32 - p as f32; if far != 0.0 && far.abs() < 4.0 && self.dock.away.is_none() && !i.x.val().is_nan() { i.x.kick(far.signum() * push / far.abs()); } } } if self.dock.away.take().is_some() { self.conf.save(); self.stale = true; return; } if !self.dock_moved(x, y) { return; } let Some(i) = self.dock.over.and_then(|o| self.dock.items.get(o)) else { return }; let (id, k) = (i.id.clone(), i.kind);
         match k { Kind::App => { let front = self.active().is_some_and(|w| w.app == id); let n: Vec<u32> = self.wins.iter().filter(|w| w.app == id && w.seen()).map(|w| w.id).collect(); if front && n.len() == 1 && !self.mission_on { self.minimize(n[0]); } else if front && n.len() > 1 { self.raise(n[0]); } else { self.open_app(&id); } } Kind::Pad => self.toggle(P::Pad), Kind::Folder => if !std::mem::take(&mut self.fold.shut) { let d = self.downloads(); self.fold_open(d); }, Kind::Trash => self.handle(Msg::OpenFile(crate::host::bin().display().to_string())), _ => {} }
     }
     pub fn dock_drop(&mut self, x: f32, y: f32, what: &str) -> bool {
@@ -87,16 +90,18 @@ impl Board {
         match k { Kind::App => { if let Some(c) = self.clients.by_app(&id) { self.clients.send(c, &wire::ToApp::Files(what.lines().map(Into::into).collect())); self.open_app(&id); } else if let Some(a) = self.apps.get(&id).cloned() { self.dock.bounce(&id); let l: Vec<String> = what.lines().map(Into::into).collect(); self.clients.launch(&a, &l, &self.conf); } } Kind::Trash => { let mut ok = false; for f in what.lines() { ok |= crate::host::trash(f); } if ok { self.stale = true; } return ok; } Kind::Folder => { let d = std::path::PathBuf::from(self.downloads()); let l: Vec<String> = what.lines().map(String::from).collect(); self.host.job(move || for f in l { crate::desk::into(&f, &d); }); } _ => return false } true
     }
     pub fn dock_draw(&mut self, c: &mut Rec, _hide: bool) {
-        let th = self.theme; let d = &self.dock; if d.shown.val() < 0.002 || d.items.is_empty() { return; } let b = d.bar; let l = th.look(Glass::Panel); let rad = (b.h * 0.34).round(); let front = self.active().map(|w| w.app.clone());
+        let th = self.theme; let d = &self.dock; if d.shown.val() < 0.002 || d.items.is_empty() { return; } let b = d.bar; let l = th.look(Glass::Panel); let rad = (b.h * 0.34).round();
         c.glass(b, [rad; 4], l); c.shadow(b, rad, 22.0, 8.0, black(if th.dark { 0.34 } else { 0.18 }), true); c.ring(b.inset(-1.0), rad + 1.0, 1.0, th.hair().fade(0.5)); c.ring(b, rad, 1.0, th.rim());
         let moving = d.hover.moving || d.mx.moving || d.shown.moving;
-        for i in &d.items { let keep = c.fluid; c.fluid = moving || i.grow.moving || i.hop >= 0.0 || i.x.moving || i.press.moving || i.gel.0.moving; let away = d.away.as_ref().is_some_and(|a| a.0 == i.id); if let Kind::Line(_) = i.kind { c.fill(i.r, 0.5, th.tone(Tone::Text).fade(0.22 * i.grow.val().clamp(0.0, 1.0))); c.fluid = keep; continue; }
-            if !away { let r = i.r.zoom(1.0 - 0.11 * i.press.val()); let r = if i.gel.still() { r } else { let q = i.gel.shape(r.w, r.h); rect(r.x + q[0], r.y + q[1], q[2], q[3]) }; c.with(|c| { c.fade(i.grow.val().clamp(0.0, 1.0)); draw_icon(c, &i.icon, r); if i.press.val() > 0.01 { c.fill(r, r.w * 0.35, black(0.26 * i.press.val().clamp(0.0, 1.0))); } if !i.badge.is_empty() { badge(c, &i.badge, r, th); } }); }
-            if i.run { let on = front.as_deref() == Some(i.id.as_str()); let w = if on { 14.0 } else { 5.0 }; c.fill(rect(i.r.cx() - w / 2.0, b.bottom() - 6.0, w, 3.0), 1.5, th.tone(Tone::Text).fade(if on { 0.95 } else { 0.5 })); } c.fluid = keep; }
+        for i in &d.items { let keep = c.fluid; c.fluid = moving || i.grow.moving || i.hop >= 0.0 || i.x.moving || i.press.moving || i.gel.0.moving || i.mark.moving; let away = d.away.as_ref().is_some_and(|a| a.0 == i.id); if let Kind::Line(_) = i.kind { c.fill(i.r, 0.5, th.tone(Tone::Text).fade(0.22 * i.grow.val().clamp(0.0, 1.0))); c.fluid = keep; continue; }
+            if !away { let r = i.r.zoom(1.0 - 0.11 * i.press.val()); let r = if i.gel.still() { r } else { let q = i.gel.shape(r.w, r.h); rect(r.x + q[0], r.y + q[1], q[2], q[3]) }; let r = if i.hop >= 0.0 { squash(r, (i.hop % HOP) / HOP) } else { r }; c.with(|c| { c.fade(i.grow.val().clamp(0.0, 1.0)); draw_icon(c, &i.icon, r); if i.press.val() > 0.01 { c.fill(r, r.w * 0.35, black(0.26 * i.press.val().clamp(0.0, 1.0))); } if !i.badge.is_empty() { badge(c, &i.badge, r, th); } }); }
+            { let w = i.mark.val(); if w > 0.3 { let k = ((w - 5.0) / 9.0).clamp(0.0, 1.0); let h = 3.0f32.min(w); c.fill(rect(i.r.cx() - w / 2.0, b.bottom() - 4.5 - h / 2.0, w, h), h / 2.0, th.tone(Tone::Text).fade(0.5 + 0.45 * k)); } } c.fluid = keep; }
         if let Some((id, at)) = &d.away { let s = self.conf.dock_size * 1.12; let r = rect(at[0] - s / 2.0, at[1] - s / 2.0, s, s); let f = c.fluid; c.fluid = true; draw_icon(c, &self.apps.icon(id), r); c.fluid = f; if at[1] < b.y - 50.0 { label(c, &t("Remove"), at[0], r.y - 10.0, 1.0, th, self.w); } }
         else if d.label.val() > 0.01 && !self.fold.pane.shown { let top = d.over.and_then(|o| d.items.get(o)).map_or(b.y, |i| i.r.y); label(c, &d.said, d.lx.val(), top.min(b.y) - 10.0, d.label.val(), th, self.w); }
     }
 }
+/// A ball that hops: flat where it touches the ground, long while it flies.
+fn squash(r: Rect, t: f32) -> Rect { let near = t.min(1.0 - t) / 0.13; let k = (0.07 * (1.0 - 2.0 * t).abs() - 0.21 * (-near * near).exp()) * sysanim::soft(); let (w, h) = (r.w * (1.0 - k * 0.8), r.h * (1.0 + k)); rect(r.cx() - w / 2.0, r.bottom() - h, w, h) }
 pub fn draw_icon(c: &mut Rec, icon: &str, r: Rect) { if let Ok(i) = gfx::assets::fetch(icon, r.w * c.scale * 1.6) { let k = (r.w / i.w as f32).min(r.h / i.h as f32); let q = if (i.w as f32 / i.h as f32 - 1.0).abs() < 0.02 { r } else { r.mid(i.w as f32 * k, i.h as f32 * k) }; c.image(&i, None, q, 0.0, None); } else { c.fill(r, r.w * 0.34, white(0.12)); } }
 pub fn badge(c: &mut Rec, s: &str, r: Rect, th: Theme) { let t = gfx::text(s, &Style::new(r.w * 0.21, 600), &Lay::default()); let h = r.w * 0.34; let w = (t.w + h * 0.6).max(h); let b = rect(r.right() - w * 0.72, r.y - h * 0.22, w, h); c.shadow(b, h / 2.0, 4.0, 1.0, black(0.3), true); c.fill(b, h / 2.0, th.tone(Tone::Red)); c.text(&t, b.cx() - t.w / 2.0, b.cy() - t.h / 2.0, white(1.0)); }
 /// A word in a small bubble over a point.

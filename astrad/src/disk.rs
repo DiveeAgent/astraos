@@ -23,8 +23,8 @@ pub fn all() -> Vec<Value> {
         let s = |k: &str| text(&format!("/sys/block/{n}/{k}")); let size = s("size").parse::<u64>().unwrap_or(0) * 512; if size == 0 { continue; } let ss = s("queue/logical_block_size").parse::<u64>().ok().filter(|v| matches!(v, 512 | 4096)).unwrap_or(512); let dev = format!("/dev/{n}"); let link = std::fs::canonicalize(format!("/sys/block/{n}")).map(|p| p.display().to_string()).unwrap_or_default();
         let way = ways.iter().find(|w| w.0 == n).map(|w| w.1.clone()).unwrap_or_default(); let way = if way.contains("usb") || link.contains("/usb") { "usb" } else if n.starts_with("nvme") { "nvme" } else if n.starts_with("mmc") { "card" } else if n.starts_with("vd") { "virtual" } else { "ata" }; let model = s("device/model"); let model = model.trim_start_matches("ATA ").trim().to_string();
         let Ok(f) = File::open(&dev) else { continue }; let t = disks::table(&f, ss);
-        let one = |dev: String, num: u32, start: u64, size: u64, kind: &str, name: &str| { let fs = disks::probe(&f, start); let at: Vec<&String> = mounts.iter().filter(|m| m.0 == dev).map(|m| &m.1).collect(); let sp = at.first().and_then(|a| space(a)); json!({ "dev": dev, "num": num, "start": start, "size": size, "role": disks::role(kind), "gpt": name, "name": if fs.label.is_empty() { name } else { &fs.label }, "label": fs.label, "fs": fs.kind, "uuid": fs.uuid, "at": at.first(), "used": sp.map(|s| s.0 - s.1), "free": sp.map(|s| s.1), "system": at.iter().any(|a| a.as_str() == "/" || a.starts_with("/boot") || a.starts_with("/System") || a.starts_with("/run/live")) }) };
-        let mut parts: Vec<Value> = t.parts.iter().map(|p| one(node(&dev, p.num), p.num, p.start, p.size, &p.kind, &p.name)).collect(); if t.kind.is_empty() { let p = one(dev.clone(), 0, 0, size, "", ""); if p["fs"] != "" { parts.push(p); } }
+        let one = |dev: String, num: u32, start: u64, size: u64, kind: &str, name: &str, id: &str| { let fs = disks::probe(&f, start); let at: Vec<&String> = mounts.iter().filter(|m| m.0 == dev).map(|m| &m.1).collect(); let sp = at.first().and_then(|a| space(a)); json!({ "dev": dev, "num": num, "id": id, "start": start, "size": size, "role": disks::role(kind), "gpt": name, "name": if fs.label.is_empty() { name } else { &fs.label }, "label": fs.label, "fs": fs.kind, "uuid": fs.uuid, "at": at.first(), "used": sp.map(|s| s.0 - s.1), "free": sp.map(|s| s.1), "system": at.iter().any(|a| a.as_str() == "/" || a.starts_with("/boot") || a.starts_with("/System") || a.starts_with("/run/live")) }) };
+        let mut parts: Vec<Value> = t.parts.iter().map(|p| one(node(&dev, p.num), p.num, p.start, p.size, &p.kind, &p.name, &p.uuid)).collect(); if t.kind.is_empty() { let p = one(dev.clone(), 0, 0, size, "", "", ""); if p["fs"] != "" { parts.push(p); } }
         let system = parts.iter().any(|p| p["system"] == true) || text("/proc/cmdline").split(' ').any(|w| w == format!("astra.live={dev}")); v.push(json!({ "dev": dev, "model": if model.is_empty() { "Disk".into() } else { model }, "size": size, "block": ss, "way": way, "out": s("removable") == "1" || way == "usb" || way == "card", "ro": s("ro") == "1", "stick": disks::iso::folder(&f, "ASTRAOS", "packs").is_some() || parts.iter().any(|p| p["fs"] == "fat" && p["label"].as_str().is_some_and(|l| l.trim() == "ASTRAOS")), "table": t.kind, "system": system, "parts": parts }));
     } v
 }
@@ -38,10 +38,64 @@ pub fn format(dev: &str, fs: &str, name: &str, own: (u32, u32)) -> Result<(), St
     let cut = |n: usize| name.chars().filter(|c| !c.is_control() && !"/\\:*?\"<>|".contains(*c)).take(n).collect::<String>().trim().to_string();
     match fs { "ext4" => { let l = cut(16).chars().scan(0, |a, c| { *a += c.len_utf8(); (*a <= 16).then_some(c) }).collect::<String>(); sh("mkfs.ext4", &["-q", "-F", "-L", &l, "-E", &format!("root_owner={}:{}", own.0, own.1), dev], &[]) } "exfat" => sh("mkfs.exfat", &["-L", &cut(11), dev], &[]), "ntfs" => sh("mkfs.ntfs", &["-Q", "-F", "-L", &cut(32), dev], &[]), "fat" => { let l: String = cut(11).to_uppercase().chars().filter(|c| c.is_ascii()).collect(); let l = if l.trim().is_empty() { "DISK".to_string() } else { l }; sh("mkfs.vfat", &["-F", "32", "-n", &l, dev], &[]) } _ => return Err("Unsupported format".into()) }.map(|_| ())
 }
+/// The part `dev`, and the disk it is on.
+fn part(dev: &str) -> Result<(Value, Value), String> { all().into_iter().find_map(|d| { let p = d["parts"].as_array()?.iter().find(|p| p["dev"] == dev && p["num"] != 0)?.clone(); Some((d, p)) }).ok_or("This partition is no longer there".into()) }
+fn open(d: &Value) -> Result<(File, u64), String> { Ok((File::options().read(true).write(true).open(d["dev"].as_str().unwrap_or("")).map_err(|e| format!("This disk cannot be opened ({e})"))?, d["block"].as_u64().unwrap_or(512))) }
+fn num(p: &Value) -> u32 { p["num"].as_u64().unwrap_or(0) as u32 }
+const CHECK: &str = "Windows has to check this partition first. Start Windows once, shut it down, then try again.";
+const ASLEEP: &str = "Windows is not completely shut down. Start Windows, hold the Shift key while you click Shut down, then try again.";
+/// The smallest a part can get with everything on it, in bytes: that much and
+/// some air to live. Nothing is changed.
+fn least(p: &Value) -> Result<u64, String> {
+    let dev = p["dev"].as_str().unwrap_or(""); let size = p["size"].as_u64().unwrap_or(0); let air = |n: u64| (n + (n / 20).max(5 << 30)).div_ceil(disks::MIB) * disks::MIB;
+    match p["fs"].as_str().unwrap_or("") {
+        "bitlocker" => Err("BitLocker protects this partition. Make room in Windows, with “Shrink Volume” in Disk Management, then try again.".into()),
+        "ntfs" => {
+            // (the kernel looks more closely than ntfsresize whether Windows sleeps on it)
+            let at = "/run/astra-install/look"; std::fs::create_dir_all(at).map_err(|e| e.to_string())?; sh("mount", &[dev, at], &[]).map_err(|_| "This partition cannot be read".to_string())?; let ro = text("/proc/self/mounts").lines().any(|l| l.split(' ').nth(1) == Some(at) && l.split(' ').nth(3).is_some_and(|o| o.split(',').any(|o| o == "ro"))); sh("umount", &[at], &[])?; if ro { return Err(if sh("ntfsinfo", &["-m", "-f", dev], &[]).is_ok_and(|t| t.lines().any(|l| l.contains("Volume Flags:") && l.contains("DIRTY"))) { CHECK } else { ASLEEP }.into()); }
+            let t = sh("ntfsresize", &["-i", "-f", "-P", dev], &[]).map_err(|e| { crate::log(&format!("disk: {dev}: {e}")); CHECK.to_string() })?; let n = t.lines().find_map(|l| l.split("resize at ").nth(1)?.split(' ').next()?.parse::<u64>().ok()).unwrap_or(size); Ok(air(n))
+        }
+        "ext4" | "ext3" | "ext2" => { let t = sh("dumpe2fs", &["-h", dev], &[])?; let g = |k: &str| t.lines().find_map(|l| l.strip_prefix(k)).map(|v| v.trim().to_string()).unwrap_or_default(); if g("Filesystem features:").contains("needs_recovery") { return Err("The system on this partition was not shut down properly. Start it, shut it down, then try again.".into()); } let n = |k: &str| g(k).parse::<u64>().unwrap_or(0); let used = n("Block count:").saturating_sub(n("Free blocks:")) * n("Block size:"); if used == 0 { return Err("This partition cannot be read".into()); } Ok(air(used + used / 10)) }
+        _ => Err("The size of this kind of partition cannot be changed".into()),
+    }
+}
+/// A program that says how far it is, in percent.
+fn percent(p: &str, a: &[&str], tell: &mut dyn FnMut(f64)) -> Result<(), String> {
+    use std::io::Read; let mut c = Command::new(p).args(a).env("LC_ALL", "C").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|_| format!("“{p}” is missing"))?; let mut o = c.stdout.take().unwrap(); let mut er = c.stderr.take().unwrap(); let t = std::thread::spawn(move || { let mut s = vec![]; let _ = er.read_to_end(&mut s); String::from_utf8_lossy(&s).to_string() });
+    let (mut line, mut last, mut b) = (vec![], String::new(), [0u8; 512]); while let Ok(n) = o.read(&mut b) { if n == 0 { break; } for x in &b[..n] { if matches!(x, b'\r' | b'\n') { let l = String::from_utf8_lossy(&line).trim().to_string(); line.clear(); if let Some(k) = l.split(" percent").next().filter(|_| l.contains(" percent")).and_then(|k| k.trim().parse::<f64>().ok()) { tell(k / 100.0); } else if !l.is_empty() { last = l; } } else { line.push(*x); } } }
+    let ok = c.wait().is_ok_and(|s| s.success()); let er = t.join().unwrap_or_default(); if ok { return Ok(()); } let m = er.lines().rev().find(|l| !l.trim().is_empty()).map_or(last, String::from); crate::log(&format!("disk: {p} {a:?}: {m}")); Err(m)
+}
+/// A part gets another size, and what is on it stays. The files make room
+/// first and the partition follows; the other way round when it grows.
+pub fn size(d: &Value, p: &Value, to: u64, tell: &mut dyn FnMut(f64)) -> Result<(), String> {
+    let (dev, fs, now) = (p["dev"].as_str().unwrap_or(""), p["fs"].as_str().unwrap_or(""), p["size"].as_u64().unwrap_or(0)); let to = to / disks::MIB * disks::MIB; if to == now { return Ok(()); } let nt = fs == "ntfs"; if !nt && !matches!(fs, "ext4" | "ext3" | "ext2") { return Err("The size of this kind of partition cannot be changed".into()); }
+    if to < least(p)?.min(now) { return Err("There is not enough free space on this partition".into()); } let (f, ss) = open(d)?; let bad = |e: String| format!("The size of the partition could not be changed ({e})"); if !nt { sh("fsck.ext4", &["-f", "-p", dev], &[1]).map_err(bad)?; } let kib = format!("{}K", to / 1024); let bytes = to.to_string();
+    if to < now { if nt { sh("ntfsresize", &["-n", "-ff", "-P", "-s", &bytes, dev], &[]).map_err(bad)?; percent("ntfsresize", &["-ff", "-s", &bytes, dev], tell).map_err(bad)?; } else { sh("resize2fs", &[dev, &kib], &[]).map_err(bad)?; } unsafe { libc::sync(); } }
+    disks::resize(&f, ss, num(p), to).map_err(|e| bad(e.to_string()))?; again(&f, d["dev"].as_str().unwrap_or(""), num(p))?;
+    if to > now { if nt { percent("ntfsresize", &["-ff", dev], tell).map_err(bad)?; } else { sh("resize2fs", &[dev], &[]).map_err(bad)?; } unsafe { libc::sync(); } } Ok(())
+}
+/// What can be done with a disk that has something on it: which systems there
+/// are, where nothing is, and which parts could give something away.
+fn plan(dev: &str) -> Out {
+    let d = find(dev)?; let f = File::open(dev).map_err(|e| format!("This disk cannot be opened ({e})"))?; let ss = d["block"].as_u64().unwrap_or(512); let t = disks::table(&f, ss); let l = d["parts"].as_array().cloned().unwrap_or_default();
+    let mut systems = vec![]; let mut give = vec![]; for p in &l { let on = crate::start::on(p); if let Some((k, n, _)) = &on { systems.push(json!({ "part": p["dev"], "icon": k, "name": n })); }
+        if p["size"].as_u64().unwrap_or(0) < 25_000_000_000 || p["system"] == true || !matches!(p["fs"].as_str(), Some("ntfs" | "bitlocker" | "ext4" | "ext3" | "ext2")) { continue; } let mut g = json!({ "part": p["dev"], "name": on.map(|o| o.1).unwrap_or(p["name"].as_str().unwrap_or("").into()), "size": p["size"] }); match least(p) { Ok(n) => g["least"] = n.into(), Err(e) => g["why"] = e.into() } give.push(g); }
+    let why = if !crate::install::uefi() { "This computer was started without UEFI. Choose the USB drive in UEFI mode in the startup menu of the computer." } else if t.kind == "mbr" { "This disk uses an older partition layout (MBR). astraOS can only use all of it." } else { "" };
+    Ok(json!({ "table": t.kind, "systems": systems, "rooms": disks::rooms(&f, ss).iter().filter(|r| r.1 >= 8 * disks::MIB).map(|r| json!({ "at": r.0, "size": r.1 })).collect::<Vec<_>>(), "give": give, "why": why }))
+}
 pub fn work(what: &str, w: &Value, p: &Peer, say: &mut dyn FnMut(Value)) -> Out {
     let s = |k: &str| w[k].as_str().unwrap_or("").to_string(); let step = |say: &mut dyn FnMut(Value), t: &str, k: f64| say(json!({ "text": t, "part": k }));
     match what {
-        "disk.all" => Ok(all().into()),
+        "disk.all" => Ok(all().into()), "disk.plan" => plan(&s("disk")),
+        // single parts of a disk; the others are not touched
+        "disk.part.remove" | "disk.part.size" => {
+            let (d, x) = part(&s("part"))?; if d["ro"] == true || x["system"] == true || d["system"] == true && x["role"] == "efi" { return Err("The system runs from this disk".into()); } free(&json!({ "dev": x["dev"], "parts": [] }))?;
+            if what == "disk.part.size" { step(say, "Changing the size", 0.05); size(&d, &x, w["size"].as_u64().unwrap_or(0), &mut |k| step(say, "Changing the size", 0.05 + k * 0.9))?; return Ok(Value::Null); }
+            let (f, ss) = open(&d)?; disks::remove(&f, ss, num(&x)).map_err(|e| e.to_string())?; again(&f, d["dev"].as_str().unwrap_or(""), 0)?; Ok(Value::Null)
+        }
+        "disk.part.add" => {
+            let d = find(&s("disk"))?; let fs = s("fs"); if !matches!(fs.as_str(), "ext4" | "exfat" | "ntfs" | "fat") { return Err("Unsupported format".into()); } let (f, ss) = open(&d)?; step(say, "Dividing the disk", 0.1); let x = disks::add(&f, ss, w["at"].as_u64().unwrap_or(0), w["size"].as_u64().unwrap_or(0) / disks::MIB * disks::MIB, if fs == "ext4" { disks::LINUX } else { disks::DATA }, &s("name")).map_err(|e| e.to_string())?; let dev = node(&s("disk"), x.num); again(&f, &s("disk"), x.num)?; step(say, "Preparing it", 0.4); format(&dev, &fs, &s("name"), (p.uid, p.gid))?; unsafe { libc::sync(); } Ok(dev.into())
+        }
         // a part is opened under /media, a disk is let go before it is taken out
         "disk.open" => {
             let part = s("part"); let x = all().into_iter().flat_map(|d| d["parts"].as_array().cloned().unwrap_or_default()).find(|x| x["dev"] == part.as_str()).ok_or("This disk is no longer there")?; if let Some(a) = x["at"].as_str().filter(|a| !a.is_empty()) { return Ok(a.into()); }

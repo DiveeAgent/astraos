@@ -78,12 +78,69 @@ pub fn write(f: &File, size: u64, ss: u64, want: &[(u64, &str, &str)]) -> io::Re
     let mut m = vec![0u8; ss as usize]; m[446 + 1] = 0; m[446 + 2] = 2; m[446 + 4] = 0xee; m[446 + 5..446 + 8].copy_from_slice(&[0xff; 3]); m[454..458].copy_from_slice(&1u32.to_le_bytes()); m[458..462].copy_from_slice(&((blocks - 1).min(u32::MAX as u64) as u32).to_le_bytes()); m[510] = 0x55; m[511] = 0xaa; f.write_all_at(&m, 0)?; f.sync_all()?; Ok(parts)
 }
 
+/// The table of a disk as it is, to change single entries of it: everything
+/// else in it (other systems have things of their own there) stays as it was.
+struct Gpt { ss: u64, head: Vec<u8>, tab: Vec<u8>, n: usize, l: usize }
+fn wrong(s: &str) -> io::Error { io::Error::new(io::ErrorKind::InvalidInput, s.to_string()) }
+impl Gpt {
+    fn read(f: &File, ss: u64) -> io::Result<Gpt> {
+        let one = |lba: u64| { let h = at(f, lba * ss, ss as usize); if &h[..8] != b"EFI PART" || u64_(&h, 24) != lba { return None; } let hl = u32_(&h, 12) as usize; if !(92..=512).contains(&hl) { return None; } let mut c = h[..hl].to_vec(); c[16..20].fill(0); if crc(&c) as u64 != u32_(&h, 16) { return None; }
+            let (n, l) = (u32_(&h, 80) as usize, u32_(&h, 84) as usize); if !(1..=1024).contains(&n) || !(128..=4096).contains(&l) || l % 8 != 0 { return None; } let tab = at(f, u64_(&h, 72).checked_mul(ss)?, n * l); (crc(&tab) as u64 == u32_(&h, 88)).then_some(Gpt { ss, head: h, tab, n, l }) };
+        // both have to be whole: with only one of them something is wrong with this disk
+        let a = one(1).ok_or_else(|| wrong("the partition table of this disk is damaged"))?; let b = one(u64_(&a.head, 32)).ok_or_else(|| wrong("the partition table of this disk is damaged"))?; if a.tab != b.tab { return Err(wrong("the partition table of this disk is damaged")); } Ok(a)
+    }
+    fn at(&self, num: u32) -> io::Result<usize> { let i = (num as usize).wrapping_sub(1); if i >= self.n || self.tab[i * self.l..][..16].iter().all(|b| *b == 0) { return Err(wrong("this partition is no longer there")); } Ok(i * self.l) }
+    /// Every part, as first and last block, in the order they lie on the disk.
+    fn used(&self) -> Vec<(u64, u64)> { let mut v: Vec<(u64, u64)> = (0..self.n).map(|i| &self.tab[i * self.l..][..128]).filter(|e| e[..16].iter().any(|b| *b != 0)).map(|e| (u64_(e, 32), u64_(e, 40))).collect(); v.sort(); v }
+    fn part(&self, num: u32) -> Part { let e = &self.tab[(num as usize - 1) * self.l..][..128]; Part { num, start: u64_(e, 32) * self.ss, size: (u64_(e, 40) + 1 - u64_(e, 32)) * self.ss, kind: guid(&e[..16]), name: wide(&e[56..128]), uuid: guid(&e[16..32]) } }
+    /// The copy at the end first: whatever happens, one of the two is whole.
+    fn save(&mut self, f: &File) -> io::Result<()> {
+        let used = self.used(); let (lo, hi) = (u64_(&self.head, 40), u64_(&self.head, 48)); if used.iter().any(|(a, b)| *a < lo || *b > hi || b < a) || used.windows(2).any(|w| w[0].1 >= w[1].0) { return Err(wrong("the partitions of this disk overlap")); }
+        let (ss, other, hl) = (self.ss, u64_(&self.head, 32), u32_(&self.head, 12) as usize); let old = at(f, other * ss, ss as usize); let mut t = self.tab.clone(); t.resize(t.len().div_ceil(ss as usize) * ss as usize, 0); let sum = crc(&self.tab);
+        for (me, you, tab) in [(other, 1, u64_(&old, 72)), (1, other, u64_(&self.head, 72))] {
+            let mut h = self.head.clone(); h[24..32].copy_from_slice(&me.to_le_bytes()); h[32..40].copy_from_slice(&you.to_le_bytes()); h[72..80].copy_from_slice(&tab.to_le_bytes()); h[88..92].copy_from_slice(&sum.to_le_bytes()); h[16..20].fill(0); let c = crc(&h[..hl]); h[16..20].copy_from_slice(&c.to_le_bytes());
+            f.write_all_at(&t, tab * ss)?; f.write_all_at(&h, me * ss)?; f.sync_all()?;
+        } Ok(())
+    }
+}
+/// Where nothing is: start and size, at whole MiB, in the order on the disk.
+pub fn rooms(f: &File, ss: u64) -> Vec<(u64, u64)> {
+    let Ok(g) = Gpt::read(f, ss) else { return vec![] }; let (mut pos, end) = (u64_(&g.head, 40) * ss, (u64_(&g.head, 48) + 1) * ss); let mut v = vec![]; let mut room = |a: u64, b: u64| { let (a, b) = (a.div_ceil(MIB).max(1) * MIB, b / MIB * MIB); if b > a { v.push((a, b - a)); } };
+    for (a, b) in g.used() { room(pos, a * ss); pos = pos.max((b + 1) * ss); } room(pos, end); v
+}
+/// A new part in a room. Its number is the first that is free.
+pub fn add(f: &File, ss: u64, start: u64, size: u64, kind: &str, name: &str) -> io::Result<Part> {
+    let mut g = Gpt::read(f, ss)?; if start % MIB != 0 || size < MIB || !rooms(f, ss).iter().any(|r| start >= r.0 && start + size <= r.0 + r.1) { return Err(wrong("there is no room for it")); }
+    let i = (0..g.n).find(|i| g.tab[i * g.l..][..16].iter().all(|b| *b == 0)).ok_or_else(|| wrong("this disk has too many partitions"))?; let l = g.l; let e = &mut g.tab[i * l..][..l]; e.fill(0); e[..16].copy_from_slice(&unguid(kind)); e[16..32].copy_from_slice(&fresh()); e[32..40].copy_from_slice(&(start / ss).to_le_bytes()); e[40..48].copy_from_slice(&((start + size) / ss - 1).to_le_bytes()); called(e, name);
+    // what was there before is wiped, so that nobody finds it again
+    let none = vec![0u8; MIB as usize]; f.write_all_at(&none, start)?; f.write_all_at(&none, (start + size - MIB) / 4096 * 4096)?; g.save(f)?; Ok(g.part(i as u32 + 1))
+}
+fn called(e: &mut [u8], name: &str) { e[56..128].fill(0); for (k, c) in name.encode_utf16().take(35).enumerate() { e[56 + k * 2..58 + k * 2].copy_from_slice(&c.to_le_bytes()); } }
+pub fn remove(f: &File, ss: u64, num: u32) -> io::Result<()> { let mut g = Gpt::read(f, ss)?; let (a, l) = (g.at(num)?, g.l); g.tab[a..a + l].fill(0); g.save(f) }
+/// Its end moves, its beginning stays.
+pub fn resize(f: &File, ss: u64, num: u32, size: u64) -> io::Result<Part> { let mut g = Gpt::read(f, ss)?; let a = g.at(num)?; let first = u64_(&g.tab, a + 32); if size < MIB || size % ss != 0 { return Err(wrong("not a size for a partition")); } g.tab[a + 40..a + 48].copy_from_slice(&(first + size / ss - 1).to_le_bytes()); g.save(f)?; Ok(g.part(num)) }
+/// What it is for, and its name.
+pub fn mark(f: &File, ss: u64, num: u32, kind: &str, name: &str) -> io::Result<()> { let mut g = Gpt::read(f, ss)?; let a = g.at(num)?; g.tab[a..a + 16].copy_from_slice(&unguid(kind)); let e = &mut g.tab[a..a + 128]; called(e, name); g.save(f) }
+
 #[cfg(test)]
 mod tests {
     use super::*;
     fn disk(n: u64) -> (std::path::PathBuf, File) { let p = std::env::temp_dir().join(format!("astra-disk-{}-{n}", std::process::id())); let f = File::options().create(true).truncate(true).read(true).write(true).open(&p).unwrap(); f.set_len(n).unwrap(); (p, f) }
     #[test] fn sums() { assert_eq!(crc(b"123456789"), 0xcbf4_3926); assert_eq!(guid(&unguid(EFI)), EFI); }
     #[test] fn there_and_back() { for ss in [512u64, 4096] { let (p, f) = disk(300 * MIB + ss * 3); assert_eq!(table(&f, ss), Table::default()); let w = write(&f, 300 * MIB + ss * 3, ss, &[(MIB, BIOS, "boot"), (64 * MIB, EFI, "EFI"), (0, LINUX, "astraOS è qui")]).unwrap(); let t = table(&f, ss); assert_eq!(t.kind, "gpt"); assert_eq!(t.parts, w); assert_eq!(w[1].start, 2 * MIB); assert!(w[2].start + w[2].size <= 300 * MIB); assert_eq!(probe(&f, w[2].start), Fs::default()); std::fs::remove_file(p).unwrap(); } }
+    #[test] fn one_after_the_other() { for ss in [512u64, 4096] { let n = 400 * MIB; let (p, f) = disk(n + ss); let q = p.with_extension("two"); std::fs::rename(&p, &q).unwrap(); let p = q;
+        let w = write(&f, n + ss, ss, &[(100 * MIB, EFI, "EFI system partition"), (200 * MIB, DATA, "Basic data partition"), (50 * MIB, "de94bba4-06d1-4d40-a16a-bfd50179d6ac", "")]).unwrap(); let end = n / MIB - 1; assert_eq!(rooms(&f, ss).len(), 1); assert_eq!(rooms(&f, ss)[0].0, 351 * MIB); assert!(rooms(&f, ss)[0].1 >= (end - 352) * MIB);
+        // something only they know about: the attributes
+        let mut g = Gpt::read(&f, ss).unwrap(); g.tab[2 * 128 + 48] = 1; g.tab[2 * 128 + 55] = 0x80; g.save(&f).unwrap();
+        // the middle one gives something away, and two parts go there
+        assert_eq!(resize(&f, ss, 2, 120 * MIB).unwrap().uuid, w[1].uuid); let r = rooms(&f, ss); assert_eq!(r[0], (221 * MIB, 80 * MIB)); assert!(add(&f, ss, 221 * MIB, 81 * MIB, LINUX, "x").is_err()); assert!(add(&f, ss, 200 * MIB, 8 * MIB, LINUX, "x").is_err());
+        let a = add(&f, ss, 221 * MIB, 20 * MIB, EFI, "ESP").unwrap(); let b = add(&f, ss, 241 * MIB, 60 * MIB, LINUX, "astraOS").unwrap(); assert_eq!((a.num, b.num), (4, 5)); assert!(resize(&f, ss, 2, 121 * MIB).is_err());
+        let t = table(&f, ss); assert_eq!(t.parts.len(), 5); assert_eq!(t.parts[0], w[0]); assert_eq!(t.parts[2], w[2]); assert_eq!(t.parts[4], b); let g = Gpt::read(&f, ss).unwrap(); assert_eq!((g.tab[2 * 128 + 48], g.tab[2 * 128 + 55]), (1, 0x80));
+        // the copy at the end is as good as the first: with the first gone it says the same
+        let h = Gpt::read(&f, ss).unwrap(); let o = u64_(&h.head, 32); let back = at(&f, o * ss, ss as usize); assert_eq!(at(&f, u64_(&back, 72) * ss, g.tab.len()), g.tab);
+        remove(&f, ss, 4).unwrap(); assert!(remove(&f, ss, 4).is_err()); mark(&f, ss, 5, DATA, "Files").unwrap(); let t = table(&f, ss); assert_eq!(t.parts.len(), 4); assert_eq!((t.parts[3].kind.as_str(), t.parts[3].name.as_str()), (DATA, "Files")); assert_eq!(add(&f, ss, 221 * MIB, MIB, DATA, "again").unwrap().num, 4);
+        // a damaged one is left alone
+        f.write_all_at(&[1], ss * 2 + 60).unwrap(); assert!(add(&f, ss, 230 * MIB, MIB, DATA, "x").is_err() && rooms(&f, ss).is_empty()); std::fs::remove_file(p).unwrap(); } }
     #[test] fn too_small() { let (p, f) = disk(2 * MIB); assert!(write(&f, 2 * MIB, 512, &[(0, DATA, "x")]).is_err()); std::fs::remove_file(p).unwrap(); }
     // (ISO=path cargo test -p disks: a real image of ours)
     #[test] fn stick() { let Some(p) = std::env::var_os("ISO") else { return }; let f = File::open(p).unwrap(); let v = iso::folder(&f, "ASTRAOS", "packs").unwrap(); assert!(iso::folder(&f, "OTHER", "packs").is_none()); for e in &v { println!("{} {} {}", e.name, e.at, e.size); if e.name.ends_with(".tpkg") { assert_eq!(&at(&f, e.at, 2)[..2], b"\x1f\x8b"); } } assert!(v.iter().any(|e| e.name == "list")); }

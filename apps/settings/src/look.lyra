@@ -1,11 +1,16 @@
 let ACCENTS = ["#ff0084", "#ff375f", "#ff9f0a", "#ffcc00", "#30d158", "#40c8e0", "#0a84ff", "#5e5ce6", "#bf5af2", "#8e8e93"]
+state popped = none
 component looks() { leaf("Appearance", none) {
     group { row(gap: 14) { for k in [[id: "light", name: "Light"], [id: "dark", name: "Dark"], [id: "auto", name: "Automatic"]] { let on = conf.shade == k.id; column(gap: 7, align: .center) { sample(k.id).border(on ? .accent : .line, on ? 2 : 1); text(k.name, 12).weight(on ? 500 : 400).color(on ? .text : .text2) }.fillWidth().onTap { put("shade", k.id) }.press(0.95) } }.padding(16) }
     group("Colour") { row(gap: 8) { gap(); for c in ACCENTS { let on = conf.accent == c; stack { stack { gap() }.size(20, 20).round(10).background(c.color()) }.size(28, 28).round(14).border(on ? .text2 : .clear, 1.5).onTap { put("accent", c) }.press(0.82) }; gap() }.padding(12) }
     group("Icons") { row(gap: 14) { for k in [[id: "own", name: "Colourful"], [id: "dark", name: "Dark"], [id: "clear", name: "Glass"], [id: "tint", name: "Tinted"]] { let on = conf.icons == k.id; column(gap: 7, align: .center) { stack { photo(wall(conf.wallpaper)).fill(); row(gap: 6) { for i in ["music", "calendar", "weather"] { image("dress:" + k.id + ":" + i).size(26) } } }.frame(118, 58).round(8).clip().border(on ? .accent : .line, on ? 2 : 1); text(k.name, 12).weight(on ? 500 : 400).color(on ? .text : .text2) }.fillWidth().onTap { put("icons", k.id) }.press(0.95) } }.padding(16) }
-    group("Motion and transparency") {
-        setting("Animation speed", symbol: "wind", color: hue.teal) { segment([[id: 0.7, name: "Calm"], [id: 1, name: "Normal"], [id: 1.5, name: "Fast"]], conf.speed) { v in put("speed", v) }.width(230) }
+    group("ASTRA Bubble Motion") {
+        row(gap: 10) { gap(); for c in ACCENTS.slice(0, 9) { stack { stack { gap() }.size(30, 30).round(15).background(c.color()) }.size(34, 34).onTap { popped = c }.press(0.78) }; gap() }.padding(12, 18)
+        setting("Softness", symbol: "circles-three.fill", color: hue.pink, sub: conf.calm ? "Turn off “Reduce motion” to use it" : "Try it: press the bubbles or pull them") { segment([[id: 0.45, name: "Gentle"], [id: 1, name: "Normal"], [id: 1.4, name: "Playful"]], conf.bubbles ?? 1) { v in put("bubbles", v) }.width(230).disabled(conf.calm) }
+        setting("Speed", symbol: "wind", color: hue.teal) { segment([[id: 0.7, name: "Calm"], [id: 1, name: "Normal"], [id: 1.5, name: "Fast"]], conf.speed) { v in put("speed", v) }.width(230) }
         setting("Reduce motion", symbol: "person-simple-walk", color: hue.green, sub: "Replace movement with simple fades") { toggle(conf.calm) { v in put("calm", v) } }
+    }
+    group("Transparency") {
         setting("Reduce transparency", symbol: "square-half.fill", color: hue.grey, sub: "Use solid colours instead of blurred backgrounds") { toggle(conf.solid) { v in put("solid", v) } }
     }
 } }
