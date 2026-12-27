@@ -82,27 +82,16 @@ pub fn fetch(name: &str, most: f32) -> Result<Arc<Image>, bool> {
         static B: OnceLock<Mutex<HashMap<String, (u64, Arc<Image>)>>> = OnceLock::new(); let small = most <= SMALL as f32 * 1.1; let size = if small { SMALL } else { 512 }; let i = fetch(n, size as f32)?; let m = B.get_or_init(Default::default); let key = if small { name.to_string() } else { format!("{name}@") }; if let Some(o) = m.lock().unwrap().get(&key) { if o.0 == i.id { let p = o.1.clone(); return Ok(dressed(name, p)); } }
         let p = crate::plate::plate(&i, always, size); let mut g = m.lock().unwrap(); if g.len() > 300 { g.clear(); } g.insert(key, (i.id, p.clone())); drop(g); return Ok(dressed(name, p));
     }
-    // (wallpapers are large: they are read like files)
-    if name.starts_with("wallpapers/") { return fetch(&dir().join(name).to_string_lossy(), most); }
+    if name.starts_with("wallpapers/") { return fetch(&path(name), most); }
     if !name.starts_with('/') { return icon(name, most).ok_or(false); }
-    type Key = (String, u32); struct One { i: Option<Arc<Image>>, here: bool, used: u32, size: usize }
-    static P: OnceLock<Mutex<(HashMap<Key, One>, usize)>> = OnceLock::new();
-    static Q: OnceLock<std::sync::mpsc::Sender<Key>> = OnceLock::new();
-    static NOW: AtomicU32 = AtomicU32::new(0);
-    const ROOM: usize = 72 << 20;
-    let key = (name.to_string(), (most.max(16.0) as u32).next_power_of_two().min(4096)); let m = P.get_or_init(|| Mutex::new((HashMap::new(), 0))); let now = NOW.fetch_add(1, Relaxed);
-    {
-        let mut g = m.lock().unwrap(); if let Some(v) = g.0.get_mut(&key) { v.used = now; return v.i.clone().ok_or(!v.here); }
-        // the ones that nobody has looked at for longest make room
-        if g.1 > ROOM { let mut a: Vec<(u32, usize, Key)> = g.0.iter().filter(|v| v.1.here && now.wrapping_sub(v.1.used) > 500).map(|(k, v)| (v.used, v.size, k.clone())).collect(); a.sort_unstable(); for (_, n, k) in a { if g.1 < ROOM * 3 / 4 { break; } g.0.remove(&k); g.1 -= n; } }
-        g.0.insert(key.clone(), One { i: None, here: false, used: now, size: 0 });
-    }
-    fn read(k: &Key) { let p = if Path::new(&k.0).exists() { &k.0 } else { k.0.rsplit_once('?').map_or(k.0.as_str(), |x| x.0) }; let i = Image::load(Path::new(p)).or_else(|| crate::art::load(Path::new(p), k.1 as i32)).map(|i| { let q = k.1 as f32 * 1.3 / i.w.max(i.h) as f32; if q < 1.0 { i.cover(((i.w as f32 * q) as i32).max(1), ((i.h as f32 * q) as i32).max(1)) } else { i } }); let n = i.as_ref().map_or(0, |i| (i.w * i.h) as usize * 4); let mut g = P.get().unwrap().lock().unwrap(); g.1 += n; g.0.insert(k.clone(), One { i, here: true, used: NOW.load(Relaxed), size: n }); drop(g); ARRIVED.fetch_add(1, Relaxed); }
-    if std::env::var_os("ASTRA_SYNC").is_some() { read(&key); return m.lock().unwrap().0.get(&key).and_then(|v| v.i.clone()).ok_or(false); }
-    let q = Q.get_or_init(|| { let (a, b) = std::sync::mpsc::channel::<Key>(); let b = Arc::new(Mutex::new(b)); for _ in 0..3 { let b = b.clone(); std::thread::spawn(move || loop { let k = b.lock().unwrap().recv(); match k { Ok(k) => read(&k), Err(_) => break } }); } a });
-    let _ = q.send(key); Err(true)
+    let (i, waits) = shelf::look(name, most, false); i.ok_or(waits)
 }
-/// How many have come so far.
-pub fn arrived() -> u32 { ARRIVED.load(Relaxed) }
+/// The same for a place that the picture is to `cover`: the best there is by now, and whether a better one is on its way.
+pub fn view(name: &str, most: f32, cover: bool) -> (Option<Arc<Image>>, bool) { let n = path(name); if n.starts_with('/') { return shelf::look(&n, most, cover); } match fetch(name, most) { Ok(i) => (Some(i), false), Err(w) => (None, w) } }
+/// How large a picture is, without opening it. (None: not known yet, or there is none.)
+pub fn size(name: &str, most: f32) -> Option<(f32, f32)> { if name.is_empty() { return None; } let n = path(name); if n.starts_with('/') { return shelf::size(&n); } fetch(name, most).ok().map(|i| i.size()) }
+/// Wallpapers are large: they are read like files.
+fn path(name: &str) -> std::borrow::Cow<'_, str> { if name.starts_with("wallpapers/") { dir().join(name).to_string_lossy().into_owned().into() } else { name.into() } }
+use crate::shelf;
+pub use crate::shelf::{arrived, bell, missed};
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
-static ARRIVED: AtomicU32 = AtomicU32::new(0);

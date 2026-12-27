@@ -64,9 +64,30 @@ impl Image {
     }
     pub fn decode(b: &[u8]) -> Option<Arc<Image>> {
         if b.iter().find(|c| !c.is_ascii_whitespace() && !matches!(c, 0xEF | 0xBB | 0xBF)) == Some(&b'<') || b.starts_with(&[0x1F, 0x8B]) { return Image::drawn(b); }
-        let i = crate::edit::open(b)?.into_rgba8(); let (w, h) = i.dimensions();
-        let px = i.as_raw().chunks_exact(4).map(|p| { let a = p[3] as u32; let m = |c: u8| (c as u32 * a + 127) / 255; a << 24 | m(p[0]) << 16 | m(p[1]) << 8 | m(p[2]) }).collect();
-        Some(Image::from(w as i32, h as i32, px))
+        Some(Image::shrunk(&crate::edit::open(b)?, 1))
+    }
+    /// The mean of each `k` by `k` dots of a picture that was just opened.
+    fn shrunk(i: &image::DynamicImage, k: u32) -> Arc<Image> {
+        let (w, h) = (i.width(), i.height()); let k = k.clamp(1, w.min(h).max(1)) as usize; let (nw, nh) = (w as usize / k, h as usize / k); let one = |c: [u32; 4]| { let [r, g, b, a] = c; let m = |c: u32| (c * a + 127) / 255; a << 24 | m(r) << 16 | m(g) << 8 | m(b) };
+        fn all<const N: usize>(b: &[u8], w: usize, (nw, nh): (usize, usize), k: usize, f: impl Fn(&[u8; N]) -> u32) -> Vec<u32> {
+            let b: &[[u8; N]] = b.as_chunks().0; if k == 1 { return b.iter().map(f).collect(); } let n = (k * k) as u32; let mut o = Vec::with_capacity(nw * nh); let mut sum = vec![[0u32; 4]; nw];
+            for y in 0..nh { sum.fill([0; 4]); for q in 0..k { for (s, c) in sum.iter_mut().zip(b[(y * k + q) * w..][..nw * k].chunks_exact(k)) { for p in c { let v = f(p); for (j, s) in s.iter_mut().enumerate() { *s += v >> (8 * j) & 255; } } } } o.extend(sum.iter().map(|s| (0..4).fold(0, |v, j| v | (s[j] + n / 2) / n << (8 * j)))); } o
+        }
+        let (z, w) = ((nw, nh), w as usize); let px = match i { image::DynamicImage::ImageRgb8(i) => all::<3>(i.as_raw(), w, z, k, |p| 0xff00_0000 | (p[0] as u32) << 16 | (p[1] as u32) << 8 | p[2] as u32), image::DynamicImage::ImageLuma8(i) => all::<1>(i.as_raw(), w, z, k, |p| 0xff00_0000 | p[0] as u32 * 0x01_0101), i => all::<4>(i.to_rgba8().as_raw(), w, z, k, |p| one(p.map(u32::from))) };
+        Image::from(nw as i32, nh as i32, px)
+    }
+    /// Only as large as it is needed: `side` dots on the longer side, or on the shorter one if it is to `cover` a
+    /// place. With whether that is all the file has. For a thread of its own: those that draw have other work.
+    pub fn decode_for(b: &[u8], side: i32, cover: bool) -> Option<(Arc<Image>, bool)> {
+        if b.iter().find(|c| !c.is_ascii_whitespace() && !matches!(c, 0xEF | 0xBB | 0xBF)) == Some(&b'<') || b.starts_with(&[0x1F, 0x8B]) { return Image::drawn(b).map(|i| (i, true)); }
+        let i = crate::edit::open(b)?; let (w, h) = (i.width() as f32, i.height() as f32); let (l, s) = (w.max(h), w.min(h)); let q = side.max(1) as f32 / if cover { s } else { l };
+        // (a very long and narrow one is not to become larger than the file by that)
+        let q = if cover { q.min(side as f32 * 4.0 / l).max(side as f32 / l) } else { q }; if q >= 0.999 { return Some((Image::shrunk(&i, 1), true)); }
+        let (tw, th) = (((w * q).round() as i32).max(1), ((h * q).round() as i32).max(1)); let i = Image::shrunk(&i, (1.0 / q) as u32); Some((i.cover_by(tw, th, &|n, f| (0..n).for_each(f)), false))
+    }
+    /// The bytes of a small copy for the disk.
+    pub(crate) fn packed(&self) -> Vec<u8> {
+        if !self.opaque { return self.png(); } let raw: Vec<u8> = self.px().iter().flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8]).collect(); let mut o = vec![]; let _ = image::ImageEncoder::write_image(image::codecs::jpeg::JpegEncoder::new_with_quality(&mut o, 88), &raw, self.w as u32, self.h as u32, image::ExtendedColorType::Rgb8); o
     }
     pub fn load(p: &std::path::Path) -> Option<Arc<Image>> { Image::decode(&std::fs::read(p).ok()?) }
     pub fn png(&self) -> Vec<u8> {
@@ -94,10 +115,11 @@ impl Image {
     pub fn touch(&self) { self.touch_in(&Region(vec![self.rect()])); }
     pub fn touch_in(&self, r: &Region) { self.moved.store(true, Relaxed); *self.small.write().unwrap() = None; let mut g = self.news.lock().unwrap(); for r in &r.0 { g.add(*r); } }
     /// A copy of exactly this size, filled ("cover") from the middle.
-    pub fn cover(&self, w: i32, h: i32) -> Arc<Image> {
+    pub fn cover(&self, w: i32, h: i32) -> Arc<Image> { let p = crate::pool::pool(); self.cover_by(w, h, &|n, f| p.run(n, f)) }
+    fn cover_by(&self, w: i32, h: i32, many: Many) -> Arc<Image> {
         if (self.w, self.h) == (w, h) { return Image::from(w, h, self.px().to_vec()); }
-        let l = self.near((w as f32 / self.w as f32).max(h as f32 / self.h as f32)); let (sw, sh, s) = (l.w as usize, l.h as usize, l.px()); let p = crate::pool::pool();
-        let px = fine((sw, sh), &|y, o| wide_row(&s[y * sw..][..sw], o), (w.max(1) as usize, h.max(1) as usize), middle(sw, sh, w, h), w > sw as i32, &|n, f| p.run(n, f)); Image::from(w.max(1), h.max(1), px)
+        let l = self.near((w as f32 / self.w as f32).max(h as f32 / self.h as f32)); let (sw, sh, s) = (l.w as usize, l.h as usize, l.px());
+        let px = fine((sw, sh), &|y, o| wide_row(&s[y * sw..][..sw], o), (w.max(1) as usize, h.max(1) as usize), middle(sw, sh, w, h), w > sw as i32, many); Image::from(w.max(1), h.max(1), px)
     }
     /// The smallest copy that is still at least as large as what is wanted.
     fn near(&self, k: f32) -> Level<'_> { let n = (1.0 / k.max(1e-4)).log2().floor(); if n < 1.0 { self.level(1.0) } else { self.level(2f32.powf(-n) * 0.99) } }

@@ -195,7 +195,7 @@ impl Pace {
 }
 
 pub fn run() -> i32 {
-    unsafe { libc::signal(libc::SIGPIPE, libc::SIG_IGN); } let wake = crate::waker(); let conf = Conf::load();
+    unsafe { libc::signal(libc::SIGPIPE, libc::SIG_IGN); } let wake = crate::waker(); gfx::assets::bell(crate::wake); let conf = Conf::load();
     let mut scr = { let t = now(); loop { if let Some(s) = Screen::open() { break s; } if now() - t > 8.0 { crate::log("no screen"); return 3; } std::thread::sleep(std::time::Duration::from_millis(120)); } };
     if !conf.mode.is_empty() { scr.want(&conf.mode); } scr.light(); let grow = |c: &Conf| if c.scale < 0.1 { 1.0 } else { c.scale }; let (w, h) = scr.size(); let mut factor = grow(&conf); let locked = std::env::args().any(|a| a == "--locked"); let mut b = Board::new(w, h, scr.scale() * factor, conf, false); b.modes = scr.modes(); if locked && b.setup.is_none() { b.lock_at_start(); } if b.setup.is_none() { crate::models::resume(&b.conf.lang, b.conf.miria, b.conf.miria_voice); }
     if let Err(e) = b.clients.listen() { crate::log(&format!("socket: {e}")); } crate::music::start(); crate::portal::start(); let mut way = crate::way::Server::new(); let mut hands = Hands::new(); let mut keys = Keymap::load(&b.conf.keys); let mut layout = b.conf.keys.clone(); let mut rep = Repeat::default(); way.keymap(&keys);

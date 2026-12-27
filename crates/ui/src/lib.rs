@@ -68,10 +68,10 @@ impl Ui {
         let ch = match &mut self.root { Some(r) if std::mem::discriminant(&r.kind) == std::mem::discriminant(&v.kind) => r.update(v, &mut self.ids), r => { *r = Some(Node::new(v, &mut self.ids, false)); true } };
         if ch { self.place(self.seen); self.autofocus(); }
     }
-    fn place(&mut self, anim: bool) { let (w, h) = (self.w, self.h); if let Some(r) = &mut self.root { r.place(rect(0.0, 0.0, w, h), anim); } self.dirty = true; self.term_fit(); }
+    fn place(&mut self, anim: bool) { let (w, h) = (self.w, self.h); if let Some(r) = &mut self.root { r.place(rect(0.0, 0.0, w, h), anim); } self.waits |= gfx::assets::missed(); self.dirty = true; self.term_fit(); }
     fn term_fit(&mut self) { fn f(n: &Node) -> Option<(Act, [u16; 2])> { if let Kind::Term { size, fit, .. } = &n.kind { let c = gfx::text("0", &gfx::Style { mono: true, lead: 1.35, ..gfx::Style::new(*size, 400) }, &Default::default()); return Some((*fit, [((n.r.w - n.m.pad[0] - n.m.pad[2]) / c.w) as u16, ((n.r.h - n.m.pad[1] - n.m.pad[3]) / c.h) as u16])); } n.kids.iter().find_map(f) } if let Some((a, s)) = self.root.as_ref().and_then(f) { if s != self.fit { self.fit = s; self.emit(a, Val::Pt(s[0] as f32, s[1] as f32)); } } }
     /// The natural size, no larger than this.
-    pub fn wants(&mut self, w: f32, h: f32) -> [f32; 2] { let _l = gfx::Letters::round(self.round); self.root.as_mut().map_or([0.0; 2], |r| r.measure([w, h])) }
+    pub fn wants(&mut self, w: f32, h: f32) -> [f32; 2] { let _l = gfx::Letters::round(self.round); let s = self.root.as_mut().map_or([0.0; 2], |r| r.measure([w, h])); self.waits |= gfx::assets::missed(); s }
     pub fn resize(&mut self, w: f32, h: f32, anim: bool) { let _l = gfx::Letters::round(self.round); if (w, h) != (self.w, self.h) || !self.seen { self.w = w; self.h = h; self.place(anim); } }
     pub fn retheme(&mut self, t: Theme) { let t = Theme { quiet: !self.round, ..t }; if t != self.theme { self.theme = t; self.dirty = true; } }
     fn emit(&mut self, act: Act, val: Val) { if act != 0 { self.out.push(Out::Event(Event { act, val })); } }

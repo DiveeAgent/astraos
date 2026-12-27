@@ -102,11 +102,11 @@ impl Node {
             }
             Kind::Symbol { name, size, col } => { let r = i.mid(*size, *size); match col { Fill::One(q) => { let to = c.t.col(*q); let q = glide(&mut self.fg, to, c.live); c.rec.symbol(name, r, q) } f => { let f = c.t.fill(f); c.rec.symbol(name, r, f) } } }
             Kind::Image { src, .. } if src.starts_with("live:") => { let rad = self.m.rad; c.rec.fill4(i, rad, black(1.0)); if let Some(l) = gfx::assets::live(&src[5..]) { let k = (i.w / l.w.max(1.0)).min(i.h / l.h.max(1.0)); let o = i.mid(l.w * k, l.h * k); c.rec.save(); c.rec.clip_round(i, rad); for (img, s, d) in &l.layers { c.rec.image4(img, Some(*s), rect(o.x + d.x * k, o.y + d.y * k, d.w * k, d.h * k), [0.0; 4], None); } c.rec.restore(); } }
-            Kind::Image { src, fit, tint } => match gfx::assets::fetch(src, i.w.max(i.h) * c.rec.zoomed()) {
+            Kind::Image { src, fit, tint } => match { let (p, wait) = gfx::assets::view(src, i.w.max(i.h) * c.rec.zoomed(), matches!(fit, Fit::Cover)); c.waits |= wait; p.ok_or(wait) } {
                 Ok(img) => { let (w, h) = img.size(); let rad = self.m.rad; let tint = tint.map(|t| c.t.col(t)); match fit {
                     Fit::Stretch => c.rec.image4(&img, None, i, rad, tint), Fit::Contain => { let k = (i.w / w).min(i.h / h); c.rec.image4(&img, None, i.mid(w * k, h * k), rad, tint) }
                     Fit::Cover => { let k = (i.w / w).max(i.h / h).max(1e-6); let (sw, sh) = (i.w / k, i.h / k); c.rec.image4(&img, Some(rect((w - sw) / 2.0, (h - sh) / 2.0, sw, sh)), i, rad, tint) } } }
-                Err(wait) => { c.waits |= wait; let col = c.t.tone(Tone::Field); c.rec.fill4(i, self.m.rad, col); if !wait { let q = i.w.min(i.h) * 0.4; let t3 = c.t.tone(Tone::Text3); c.rec.symbol("image", i.mid(q, q), t3); } }
+                Err(wait) => { let col = c.t.tone(Tone::Field); c.rec.fill4(i, self.m.rad, col); if !wait { let q = i.w.min(i.h) * 0.4; let t3 = c.t.tone(Tone::Text3); c.rec.symbol("image", i.mid(q, q), t3); } }
             },
             Kind::Toggle { .. } => { let accent = c.t.accent;
                 let k = v.clamp(0.0, 1.0); let g = c.t.tone(if c.t.dark { Tone::Press } else { Tone::Press }); let r = i.mid(46.0, 26.0); let p = self.press.val().max(0.0); let g0 = self.gel.0.x; let fast = (self.val.v[0].abs() * 1.1).min(7.0); let kw = 27.0 + 5.0 * p + g0[0].abs() * 0.5 + fast; let x = (curve::lerp(2.0, 44.0 - kw, v) + g0[0] * 0.8).clamp(0.5, 45.5 - kw); let q = sysanim::gel([g0[0] * 0.7, g0[1]], r.w, r.h); let r = rect(r.x + q[0], r.y + q[1], q[2], q[3]);

@@ -14,6 +14,7 @@ pub mod pixels;
 pub mod pool;
 pub mod render;
 pub mod shape;
+pub mod shelf;
 pub mod symbol;
 pub mod text;
 pub use geom::*;

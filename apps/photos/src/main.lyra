@@ -4,7 +4,7 @@ save hearts = []             // the ones held dear
 save albums = []             // [id, name, list]
 save dates = [:]             // when each was taken, as far as is known
 save look = [size: 150]
-state all = []; state where = "all"; state find = ""; state chosen = []; state seen = -1; state reading = true; state naming = none; state show = false
+state all = []; state where = "all"; state find = ""; state chosen = []; state seen = -1; state reading = true; state naming = none; state show = false; state many = 240
 let KINDS = ["png", "jpg", "jpeg", "webp", "gif", "bmp"]
 func home_() { return files.folder("Pictures") }
 
@@ -39,7 +39,7 @@ window "Photos", width: 980, height: 660, minWidth: 640, minHeight: 420 {
                 if not chosen.empty { small(t("{} chosen", chosen.count)); tools { iconButton("flower-lotus", tip: "Send with PetalDrop…") { board.launch("petal", chosen.copy()) }; iconButton("heart", tip: "Favourite") { for p in chosen { heart([path: p]) } }; iconButton("book-bookmark", tip: "Add to an album").menu { for a in albums { command(a.name) { for p in chosen { if not (p in a.list) { a.list.add(p) } } } }; line(); command("New Album", symbol: "plus") { naming = [a: none, name: "", list: chosen.copy()] } }; iconButton("trash", tip: "Move to Trash") { away(chosen) } } }
                 symbol("image", 13).color(.text3); slider($look.size, from: 86, to: 300).width(84); symbol("image", 19).color(.text3); search($find).width(150); iconButton("plus", tip: "Import") { bring() } }.height(52).padding(left: 22, right: 14)
             if reading { column { ring(none, 34) }.center().fill() } else if l.empty { nothing(where == "hearts" ? "heart" : where == "all" ? "app" : "images", where == "hearts" ? "No favourites yet" : "No photos here", where == "all" ? "Import photos or add them to your Pictures folder." : "") }
-            else { scroll { column(gap: 18, align: .fill) { for m in months(l.slice(0, 600)) { column(gap: 8, align: .fill) { heading(m.name.cap()).padding(left: 4); grid(min: look.size, gap: 5) { for x in m.list { let f = x.f; let on = f.path in chosen
+            else { scroll(onEnd: { x in if x and many < shown().count { many += 240 } }) { column(gap: 18, align: .fill) { for m in months(l.slice(0, many)) { column(gap: 8, align: .fill) { heading(m.name.cap()).padding(left: 4); grid(min: look.size, gap: 5) { for x in m.list { let f = x.f; let on = f.path in chosen
                 stack { photo(f.path).fill().scale(on ? 0.94 : 1); if f.path in hearts { symbol("heart.fill", 15).color(#ffffff).shadow(6).at(0.04, 0.96).padding(6) }; if on { stack { symbol("check.bold", 12).color(#ffffff) }.size(22, 22).round(11).background(.accent).at(0.96, 0.04).padding(5) } }.height(look.size).fillWidth().round(7).clip().border(on ? .accent : .clear, on ? 3 : 0).id(f.path).drag(f.path in chosen ? chosen.join("\n") : f.path).onTap { tapped(f, x.i) }.press(0.96).onDouble { seen = x.i }.enter(.fade).context { photoMenu(f, x.i) }
             } } } } }.padding(20, 4) }.fill() }
         }

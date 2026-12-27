@@ -23,6 +23,8 @@ pub fn about(p: &Path) -> Option<About> {
     let mut d = ImageReader::open(p).ok()?.with_guessed_format().ok()?.into_decoder().ok()?; let (w, h) = d.dimensions(); let mut a = About { w, h, ..Default::default() };
     let o = d.orientation().unwrap_or(Orientation::NoTransforms); a.turn = o.to_exif(); if a.turn >= 5 { (a.w, a.h) = (h, w); } if let Ok(Some(x)) = d.exif_metadata() { let x = x.strip_prefix(b"Exif\0\0").unwrap_or(&x); read_exif(x, &mut a); } Some(a)
 }
+/// How large it is when it is the right way up. (Only the beginning of the file is read.)
+pub fn size(p: &Path) -> Option<(f32, f32)> { let mut d = ImageReader::open(p).ok()?.with_guessed_format().ok()?.into_decoder().ok()?; let (w, h) = d.dimensions(); let o = d.orientation().unwrap_or(Orientation::NoTransforms); let (w, h) = (w as f32, h as f32); Some(if o.to_exif() >= 5 { (h, w) } else { (w, h) }) }
 /// The picture the right way up.
 pub fn open(b: &[u8]) -> Option<DynamicImage> {
     if b.starts_with(b"<svg") || b.starts_with(b"<?xml") { return drawn(b); }

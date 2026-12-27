@@ -109,6 +109,8 @@ impl Node {
         for i in 0..2 { if let Some(v) = px[i] { s[i] = v; } if max[i] > 0.0 { s[i] = s[i].min(max[i]); } s[i] = s[i].max(min[i]); }
         if self.memo.len() > 5 { self.memo.remove(0); } self.memo.push((a, s)); s
     }
+    /// Only how high it is: what is told its height need not look at all that is in it.
+    fn tall(&mut self, a: [f32; 2]) -> f32 { let (min, max) = (self.m.min[1], self.m.max[1]); if let Some(Len::Px(v)) = self.m.h { return if max > 0.0 { v.min(max) } else { v }.max(min); } self.measure(a)[1] }
     fn content(&mut self, a: [f32; 2]) -> [f32; 2] {
         let whole = self.fills;
         if let (Kind::Editor { size, mono, grow: g @ 1.., .. }, Ex::Edit(e)) = (&self.kind, &mut self.ex) { let st = editor_style(*size, *mono, true); let one = (st.size * st.lead).round(); if a[0].is_finite() { e.layout(&st, a[0].max(20.0), true); } return [200.0f32.min(a[0]), e.height.clamp(one, one * *g as f32)]; }
@@ -117,13 +119,13 @@ impl Node {
                 let nat: f32 = self.live().map(|k| k.measure([a[0], a[1]])[0]).sum::<f32>() + gaps; let ws = self.flex(0, [a[0], a[1]]); let h = self.live().zip(ws).map(|(k, w)| k.measure([w, a[1]])[1]).fold(0.0, f32::max); [nat.min(a[0]), h] }
             Kind::Column { gap, align, .. } => { let (gap, al) = (*gap, *align); let n = self.live().count(); if n == 0 { return [0.0; 2]; }
                 let nat = self.live().map(|k| k.measure([a[0], f32::INFINITY])[0]).fold(0.0, f32::max).min(a[0]); let w = if whole[0] && a[0].is_finite() { a[0] } else { nat };
-                let h: f32 = self.live().map(|k| { let kw = if k.fills[0] || al == Side::Fill { w } else { k.measure([w, f32::INFINITY])[0].min(w) }; k.measure([kw, f32::INFINITY])[1] }).sum(); [nat, h + gap * (n - 1) as f32] }
+                let h: f32 = self.live().map(|k| { let kw = if k.fills[0] || al == Side::Fill { w } else { k.measure([w, f32::INFINITY])[0].min(w) }; k.tall([kw, f32::INFINITY]) }).sum(); [nat, h + gap * (n - 1) as f32] }
             Kind::Pile => self.live().map(|k| k.measure(a)).fold([0.0f32; 2], |s, k| [s[0].max(k[0]), s[1].max(k[1])]),
-            Kind::Grid { gap, .. } => { let gap = *gap; let (n, w) = self.cells(if a[0].is_finite() { a[0] } else { 600.0 }); let hs: Vec<f32> = self.live().map(|k| k.measure([w, f32::INFINITY])[1]).collect(); let rows: Vec<f32> = hs.chunks(n).map(|c| c.iter().copied().fold(0.0, f32::max)).collect(); [w * n as f32 + gap[0] * (n - 1) as f32, rows.iter().sum::<f32>() + gap[1] * rows.len().saturating_sub(1) as f32] }
+            Kind::Grid { gap, .. } => { let gap = *gap; let (n, w) = self.cells(if a[0].is_finite() { a[0] } else { 600.0 }); let hs: Vec<f32> = self.live().map(|k| k.tall([w, f32::INFINITY])).collect(); let rows: Vec<f32> = hs.chunks(n).map(|c| c.iter().copied().fold(0.0, f32::max)).collect(); [w * n as f32 + gap[0] * (n - 1) as f32, rows.iter().sum::<f32>() + gap[1] * rows.len().saturating_sub(1) as f32] }
             Kind::Scroll { across, .. } => { let x = *across; let c = self.live().map(|k| k.measure(if x { [f32::INFINITY, a[1]] } else { [a[0], f32::INFINITY] })).fold([0.0f32; 2], |s, k| [s[0].max(k[0]), s[1].max(k[1])]); [c[0].min(a[0]), c[1].min(a[1])] }
             Kind::Text(t) => { let l = rich(&t.s, &style(t), &Lay { width: if a[0].is_finite() { a[0].max(1.0) } else { 0.0 }, align: Align::Start, lines: t.lines }, &parts(t)); [l.w.ceil(), l.h] }
             Kind::Symbol { size, .. } => [*size, *size], Kind::Gap => [0.0; 2], Kind::Rule => [1.0, 1.0],
-            Kind::Image { src, .. } => { let (w, h) = gfx::assets::fetch(src, a[0].min(2000.0)).map_or((64.0f32, 64.0f32), |i| i.size()); let k = (a[0] / w).min(a[1] / h).min(1.0); [w * k, h * k] }
+            Kind::Image { src, .. } => { let (w, h) = gfx::assets::size(src, a[0].min(2000.0)).unwrap_or((64.0, 64.0)); let k = (a[0] / w).min(a[1] / h).min(2000.0 / w.max(h)).min(1.0); [w * k, h * k] }
             Kind::Toggle { .. } => [46.0, 26.0], Kind::Check { .. } => [20.0, 20.0], Kind::Slider { fat, up, .. } => if *up { [54.0, 150.0] } else if *fat { [200.0, 34.0] } else { [160.0, 24.0] },
             Kind::Segment { items, .. } => { let w = items.iter().map(|i| segment_w(i)).fold(0.0, f32::max); [w * items.len() as f32 + 6.0, crate::kit::HIGH] }
             Kind::Field { size, bare, weight, .. } => [200.0, field_style(*size, *weight).size * 1.4 + if *bare { 0.0 } else if old() { 16.0 } else { 10.0 }], Kind::Editor { .. } => [300.0, 200.0], Kind::Term { .. } => [600.0, 380.0],
@@ -137,7 +139,7 @@ impl Node {
         let n = self.live().count(); let room = a[ax] - gap * n.saturating_sub(1) as f32; let hug = !room.is_finite();
         let mut v: Vec<(f32, f32, bool, [f32; 2])> = self.live().map(|k| {
             let share = if k.fills[ax] && !hug { match [k.m.w, k.m.h][ax] { Some(Len::Fill(s)) => s, _ => 1.0 } } else { 0.0 }; let lim = [k.m.min[ax], if k.m.max[ax] > 0.0 { k.m.max[ax] } else { f32::INFINITY }];
-            let base = if share > 0.0 { lim[0] } else if ax == 0 { k.measure([room.max(0.0), a[1]])[0] } else { let w = if k.fills[0] || al == Side::Fill { a[0] } else { k.measure([a[0], f32::INFINITY])[0].min(a[0]) }; k.measure([w, f32::INFINITY])[1] };
+            let base = if share > 0.0 { lim[0] } else if ax == 0 { k.measure([room.max(0.0), a[1]])[0] } else { let w = if k.fills[0] || al == Side::Fill { a[0] } else { k.measure([a[0], f32::INFINITY])[0].min(a[0]) }; k.tall([w, f32::INFINITY]) };
             (base, share, k.soft, lim)
         }).collect();
         if hug { return v.iter().map(|v| v.0).collect(); }
@@ -168,8 +170,8 @@ impl Node {
                     k.place(if ax == 0 { rect(i.x + at, i.y + o, s, c) } else { rect(i.x + o, i.y + at, c, s) }, anim); at += s + step;
                 }
             }
-            Kind::Pile => for k in self.live() { let m = k.measure([i.w, i.h]); let f = |ax: usize, room: f32| if k.fills[ax] { let q = k.m.max[ax]; if q > 0.0 { room.min(q) } else { room } } else { m[ax] }; let (w, h) = (f(0, i.w), f(1, i.h)); let a = k.m.at.unwrap_or([0.5, 0.5]); k.place(rect(i.x + (i.w - w) * a[0], i.y + (i.h - h) * a[1], w, h), anim); },
-            Kind::Grid { gap, .. } => { let gap = *gap; let (n, w) = self.cells(i.w); let hs: Vec<f32> = self.live().map(|k| k.measure([w, f32::INFINITY])[1]).collect(); let mut y = i.y; let mut c = 0; for (j, k) in self.live().enumerate() { let h = hs[j / n * n..(j / n * n + n).min(hs.len())].iter().copied().fold(0.0, f32::max); k.place(rect(i.x + c as f32 * (w + gap[0]), y, w, h), anim); c += 1; if c == n { c = 0; y += h + gap[1]; } } }
+            Kind::Pile => for k in self.live() { let m = if k.fills == [true; 2] { [0.0; 2] } else { k.measure([i.w, i.h]) }; let f = |ax: usize, room: f32| if k.fills[ax] { let q = k.m.max[ax]; if q > 0.0 { room.min(q) } else { room } } else { m[ax] }; let (w, h) = (f(0, i.w), f(1, i.h)); let a = k.m.at.unwrap_or([0.5, 0.5]); k.place(rect(i.x + (i.w - w) * a[0], i.y + (i.h - h) * a[1], w, h), anim); },
+            Kind::Grid { gap, .. } => { let gap = *gap; let (n, w) = self.cells(i.w); let hs: Vec<f32> = self.live().map(|k| k.tall([w, f32::INFINITY])).collect(); let mut y = i.y; let mut c = 0; for (j, k) in self.live().enumerate() { let h = hs[j / n * n..(j / n * n + n).min(hs.len())].iter().copied().fold(0.0, f32::max); k.place(rect(i.x + c as f32 * (w + gap[0]), y, w, h), anim); c += 1; if c == n { c = 0; y += h + gap[1]; } } }
             Kind::Scroll { across, end, to, .. } => {
                 let (x, end, to) = (*across, *end, *to); let mut c = 0.0f32;
                 // (somebody reads further up: what they see stays where it is when something comes above it)
