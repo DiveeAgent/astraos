@@ -225,7 +225,8 @@ impl Ui {
         for i in p.iter().rev() { if let Some(n) = r.find(*i) { if let Kind::Term { .. } = n.kind { return Some(*i); } if let (Ex::Edit(e), Kind::Editor { .. }) = (&n.ex, &n.kind) { if if across { matches!(n.kind, Kind::Editor { grow: 0, mono: true, .. }) } else { e.height > n.r.h + 1.0 } { return Some(*i); } } if let (Ex::Scroll(s), Kind::Scroll { across: a, .. }) = (&n.ex, &n.kind) { if *a == across && s.s.max > 0.5 { if any.is_none() { any = Some(*i); } if (d < 0.0 && s.s.at > 0.5) || (d > 0.0 && s.s.at < s.s.max - 0.5) { return Some(*i); } } } } } any
     }
     /// How far what is shown at this place has been moved up: more than 0, and something lies under the edge.
-    pub fn under(&mut self, x: f32, y: f32) -> f32 { let p = self.path(x, y); let Some(r) = self.root.as_mut() else { return 0.0 }; p.iter().rev().find_map(|i| r.find(*i).and_then(|n| match (&n.ex, &n.kind) { (Ex::Scroll(s), Kind::Scroll { across: false, .. }) => Some(s.s.at), (Ex::Edit(e), Kind::Editor { .. }) => Some(e.scroll.to[1]), _ => None })).unwrap_or(0.0) }
+    /// (A list may lie in another: the one inside stands still while the one around it moves.)
+    pub fn under(&mut self, x: f32, y: f32) -> f32 { let p = self.path(x, y); let Some(r) = self.root.as_mut() else { return 0.0 }; p.iter().filter_map(|i| r.find(*i).and_then(|n| match (&n.ex, &n.kind) { (Ex::Scroll(s), Kind::Scroll { across: false, .. }) => Some(s.s.at), (Ex::Edit(e), Kind::Editor { .. }) => Some(e.scroll.to[1]), _ => None })).fold(0.0, f32::max) }
     /// Two fingers move, or a wheel turns (`step`). true: something scrolls.
     pub fn wheel(&mut self, x: f32, y: f32, dx: f32, dy: f32, step: bool) -> bool { let _l = gfx::Letters::round(self.round);
         if self.pan.is_none() { let p = self.path(x, y); let at = self.root.as_ref().and_then(|r| p.iter().rev().find_map(|i| find(r, *i).filter(|n| n.m.wheel != 0).and_then(|n| r.where_is(*i).map(|w| (n.m.wheel, w))))); if let Some((a, w)) = at { self.emit(a, Val::Pull([x - w.x, y - w.y, dx, dy], 1)); return true; } }
@@ -326,4 +327,16 @@ fn term_key(k: &Key) -> Option<String> {
         "f1" => "\x1bOP".into(), "f2" => "\x1bOQ".into(), "f3" => "\x1bOR".into(), "f4" => "\x1bOS".into(), "f5" => "\x1b[15~".into(), "f6" => "\x1b[17~".into(), "f7" => "\x1b[18~".into(), "f8" => "\x1b[19~".into(), "f9" => "\x1b[20~".into(), "f10" => "\x1b[21~".into(), "f12" => "\x1b[24~".into(),
         n if k.ctrl && n.len() == 1 => { let c = n.as_bytes()[0].to_ascii_lowercase(); if c.is_ascii_lowercase() { ((c - b'a' + 1) as char).to_string() } else { match c { b'[' => "\x1b".into(), b'\\' => "\x1c".into(), b']' => "\x1d".into(), b' ' => "\0".into(), _ => return None } } }
         _ if k.text.is_empty() || k.cmd => return None, _ => if k.alt { format!("\x1b{}", k.text) } else { k.text.clone() } })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// The bar at the side of Settings: a picture, and below it a list in the list.
+    #[test] fn what_lies_under_the_buttons_is_seen_in_a_list_inside_a_list_too() {
+        let v = kit::sidebar(vec![row().h(56.0).tap(1), scroll(column().kids((0..30).map(|i| kit::side_item(symbol("gear", 14.0), &format!("Line {i}"), false, 2 + i)).collect::<Vec<_>>())).fill()]);
+        let mut u = Ui::new(226.0, 400.0, Theme::default()); u.set(v); u.tick(0.016); assert_eq!(u.under(46.0, 26.0), 0.0);
+        for d in [30.0, 40.0, 60.0, 200.0] { assert!(u.wheel(100.0, 200.0, 0.0, d, false)); u.wheel_end(); for _ in 0..120 { u.tick(0.016); } assert!(u.under(46.0, 26.0) > 3.0, "after {d}"); }
+        u.wheel(100.0, 200.0, 0.0, -900.0, false); u.wheel_end(); for _ in 0..200 { u.tick(0.016); } assert!(u.under(46.0, 26.0) < 3.0);
+    }
 }
