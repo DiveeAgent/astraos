@@ -14,5 +14,6 @@ Printers and scanners: one package, in the Market and on the page for drivers. T
 The driver by NVIDIA is offered only for cards that it supports, from the GTX 16 and RTX 20 series on.
 Gaming mice that also report as a keyboard no longer hold the Ctrl key, and a second mouse or touchpad no longer lets go of what you are dragging.
 Recovery can install a version of your choice, older ones too. Your files, apps and settings stay.
+An update now also brings the programs that a new version has in addition. Until now only new installations got them.
 The hardware report says more about the network, and repeats itself less.
 New system core, FreeTNU 0.6.0.

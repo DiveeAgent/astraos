@@ -28,6 +28,8 @@ const NOT_OURS: [&str; 12] = ["proc", "sys", "dev", "run", "tmp", "home", "root"
 const STAYS: [&str; 22] = ["passwd", "shadow", "hostname", "hosts", "localtime", "locale.conf", "vconsole.conf", "machine-id", "fstab", "wlan.conf", "network.conf", "resolv.conf", "adjtime", "astra", "ssh", "bluetooth", "invidio", "sudoers.d", "cups", "NetworkManager", "subuid", "subgid"];
 /// Programs people had added, to be fetched again once there is a network.
 const AGAIN: &str = "var/lib/astra/again";
+/// The packages this system was made of when it was last looked at.
+const MADE: &str = "/var/lib/astra/made-of";
 
 fn text(p: impl AsRef<Path>) -> String { fs::read_to_string(p).unwrap_or_default().trim().to_string() }
 pub fn e<T: std::fmt::Display>(what: &str) -> impl Fn(T) -> String + '_ { move |x| { log(&format!("install: {what}: {x}")); format!("{what} ({x})") } }
@@ -221,18 +223,30 @@ fn beside(at: &str, h: &mut Held, say: Say, from: f64, to: f64) -> Res<()> {
 /// Some of what matters most is read back and compared.
 fn same(at: &str) -> Res<()> { for f in ["/sbin/bootd", "/System/Core/sysboard", "/System/Core/astrad", "/bin/tsh", "/etc/os-release"] { let a = fs::read(f).map_err(e("The installation drive is incomplete"))?; if fs::read(format!("{at}{f}")).ok().as_ref() != Some(&a) { log(&format!("install: {f} is different")); return Err("The written data could not be verified. The disk may be damaged.".into()); } } Ok(()) }
 
-/// After installing anew: what people had added comes back by itself.
+/// What came to the system since it was last looked at, of the packages it is made of: an update brings the new
+/// versions of those that are there, but no others. What somebody has taken away stays away.
+fn added(now: &str, was: Option<&str>, here: &dyn Fn(&str) -> bool) -> Vec<String> { now.split_whitespace().filter(|n| !here(n) && !was.is_some_and(|w| w.split_whitespace().any(|x| x == *n))).map(String::from).collect() }
+fn missing() {
+    let now = text("/usr/share/freetnu/profiles/astra.profile").lines().find_map(|l| l.strip_prefix("packages=").map(String::from)).unwrap_or_default(); let was = fs::read_to_string(MADE).ok(); if now.is_empty() || was.as_deref() == Some(now.as_str()) { return; }
+    let new = added(&now, was.as_deref(), &crate::drivers::have); if !new.is_empty() {
+        log(&format!("packages: to be added: {}", new.join(" "))); let list = format!("/{AGAIN}"); let mut l: Vec<String> = text(&list).lines().map(String::from).collect(); for n in new { if !l.contains(&n) { l.push(n); } } if put(&list, (l.join("\n") + "\n").as_bytes()).is_err() { return; }
+    }
+    let _ = put(MADE, now.as_bytes());
+}
+
+/// After installing anew what people had added comes back by itself, after an update what the new version has more.
 pub fn later() {
-    let list = format!("/{AGAIN}"); if crate::device::live() || !Path::new(&list).exists() { return; }
+    if crate::device::live() { return; } missing(); let list = format!("/{AGAIN}"); if !Path::new(&list).exists() { return; }
     std::thread::spawn(move || { let mut wait = 20; loop {
         std::thread::sleep(Duration::from_secs(wait)); wait = (wait * 2).min(1800); let _one = crate::work::PACKS.lock().unwrap_or_else(|e| e.into_inner()); if sh("tpkg", &["update"]).is_err() { continue; }
-        let (mut left, l) = (vec![], text(&list)); for n in l.lines().filter(|n| !n.is_empty() && !n.starts_with('-')) { if sh("tpkg", &["install", "-y", n]).is_err() { left.push(n.to_string()); } } let _ = if left.is_empty() { fs::remove_file(&list) } else { fs::write(&list, left.join("\n") + "\n") }; if left.is_empty() || wait == 1800 { return; }
+        let (mut left, l) = (vec![], text(&list)); for n in l.lines().filter(|n| !n.is_empty() && !n.starts_with('-')) { if sh("tpkg", &["install", "-y", n]).is_err() { left.push(n.to_string()); } } let _ = if left.is_empty() { fs::remove_file(&list) } else { fs::write(&list, left.join("\n") + "\n") }; if l.lines().any(|n| n == "usbmuxd") && !left.iter().any(|n| n == "usbmuxd") { let _ = sh("bootctl", &["restart", "usbmuxd"]); } if left.is_empty() || wait == 1800 { return; }
     } });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn what_a_version_adds() { let here = |n: &str| n == "curl"; assert_eq!(added("curl usbmuxd e2fsprogs-extra", None, &here), ["usbmuxd", "e2fsprogs-extra"]); assert_eq!(added("curl usbmuxd e2fsprogs-extra", Some("curl e2fsprogs-extra"), &here), ["usbmuxd"]); assert!(added("curl mpv", Some("curl mpv"), &here).is_empty()); }
     #[test] fn by_their_numbers() { assert!(fstab("aa-1", "bb-2").lines().any(|l| l == "PARTUUID=bb-2 /boot/efi vfat noauto 0 2")); }
     #[test] fn both_groups() { assert_eq!(groups("root:x:0:\nwheel:x:10:ada\nada:x:1000:", "root:x:0:\nwheel:x:10:\nnetdev:x:28:"), "root:x:0:\nwheel:x:10:ada\nada:x:1000:\nnetdev:x:28:\n"); }
 }
