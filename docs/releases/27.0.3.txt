@@ -1,4 +1,4 @@
-astraOS can now live beside Windows or another Linux. The installer makes room by itself: a slider says how much each system gets, and nothing of the other system is touched. If you know your way around disks, you can also create, change and delete partitions there.
+astraOS can now live beside Windows or another Linux. The installer makes room by itself: a slider says how much each system gets, and the other system stays with all its files. If you know your way around disks, you can also create, change and delete partitions there.
 A computer with several systems asks which one to start, and remembers the last one. Windows with BitLocker starts from there too.
 Before you install beside another system: make a backup, keep your BitLocker recovery key at hand, and turn off Secure Boot.
 ASTRA Bubble Motion: everything moves more fluidly. Selections glide like drops, buttons push their neighbours aside, menus open line by line, lists stretch when you pull them past the end, and icons in the Dock land softly. Settings › Appearance has a place to try it, and to choose how soft it is.
