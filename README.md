@@ -41,6 +41,8 @@ With AMD graphics the processor draws the desktop for now. The driver of the car
 2. Write it to the stick with [balenaEtcher](https://etcher.balena.io), Rufus (in DD mode) or `dd`. This erases the stick.
 3. Start the computer from the stick. You can try astraOS first; **Install astraOS** puts it on the disk.
 
+If the start says that something on the stick is damaged or cannot be read, try a USB port at the back of the computer first (USB 2.0 if there is one), without a hub, and then another stick.
+
 astraOS can have the whole disk, or share it with Windows or another Linux: the installer makes room, and you choose the system whenever the computer starts. **Manage partitions** creates, resizes and deletes partitions by hand. Before you share a disk:
 
 - Back up what matters to you.
