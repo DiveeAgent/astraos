@@ -1,31 +1,22 @@
 #!/usr/bin/env python3
 """Writes assets/licences.json: everything in astraOS that others made,
-with its licence and where its sources are. Run it after image/build.py, which
-decides what is in the system.
+with its licence and where its sources are. The packages of Debian come from the
+list that image/debian/root.sh leaves beside the image.
 
-    python3 tools/licences.py [UNIVERSE/dists/stable/Packages]
+    python3 tools/licences.py [packages.list]
 """
 import json, os, re, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT + "/image")
 
-def index(path):
-    out = {}
-    for b in open(path).read().split("\n\n"):
-        m = dict(l.split(": ", 1) for l in b.split("\n") if ": " in l)
-        if m.get("Package"): out[m["Package"]] = m
-    return out
-
 def main():
-    p = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "freetnu/universev2/dists/stable/Packages")
-    idx = index(p); there = os.path.join(ROOT, "build/image/root/var/tpkg/installed")
-    system = []
-    for n in sorted(os.listdir(there)):
-        m = idx.get(n)
-        if not m: print("not in the index:", n, file=sys.stderr); continue
-        o = re.fullmatch(r"alpine/v([\d.]+)/(\w+)/(\S+)", m.get("Origin", ""))
-        src = f"https://gitlab.alpinelinux.org/alpine/aports/-/tree/{o[1]}-stable/{o[2]}/{o[3]}" if o else ("https://github.com/tnuproject/universev2" if m.get("License") else "")
-        system.append([n, m["Version"], m.get("License", ""), m.get("Homepage", ""), src])
+    p = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "build/image/packages.list")
+    system = [["linux", "7.3", "GPL-2.0-only WITH Linux-syscall-note", "https://kernel.org", "https://sources.debian.org/src/linux/"]]
+    for l in open(p):
+        n, v, _, home, src, sv, lic = (l.rstrip("\n").split("\t") + [""] * 7)[:7]
+        if n == "astraos": continue
+        if n == "protontnu": system.append([n, v, lic or "BSD-3-Clause, LGPL-2.1-or-later and others", "https://github.com/tnuproject/protontnu", "https://github.com/tnuproject/protontnu"]); continue
+        system.append([n, v, lic, home, f"https://sources.debian.org/src/{src}/{sv.split(':')[-1]}/"])
     r = subprocess.run(["cargo", "metadata", "--format-version", "1", "--offline", "--locked"], capture_output=True, text=True, cwd=ROOT)
     if r.returncode: sys.exit("cargo metadata: " + r.stderr.strip()[-400:])
     ours, texts, seen = [], [], {}

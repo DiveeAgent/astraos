@@ -14,52 +14,35 @@ target/release/apkg check apps/notes         # reads an app and tells what is wr
 
 ## The whole system
 
-Needs Linux or macOS with Python 3, Rust, `xorriso`, `clang`, `lld`, `llvm`, and for Miria's engines `zig`, `cmake` and `ninja`. About 25 GB of room.
+Needs a computer with Linux, Docker, Python 3, Rust, `xorriso`, `zstd` and `musl-tools`, and for the first run `zig`, `cmake` and `ninja`. About 25 GB of room. For 64-bit ARM it has to be a computer with such a processor, and `ASTRA_ARCH=aarch64` goes in front of everything.
 
-1. **FreeTNU**, the kernel and the ground of the system, in the version that `image/freetnu.txt` names (a tag of FreeTNU; one that begins with `base-` is that version with something that astraOS needs already). It lies in `freetnu/` (or anywhere else, with `FREETNU=path`).
-
-   ```sh
-   git clone --recurse-submodules -b "$(cat image/freetnu.txt)" https://github.com/tnuproject/freetnu
-   make -C freetnu limine kernel userland kmods
-   ```
-
-2. **Packages** by others (drivers, Wine, the engine of the browser…) from [universev2](https://github.com/tnuproject/universev2). `image/packages.txt` names them.
-
-   ```sh
-   python3 tools/universe.py
-   ```
-
-3. **Our programs**, for the system. Rust's standard library for it is fetched into `toolchain/`; nothing is installed.
+1. **Our programs.** Rust's standard library for them is fetched into `toolchain/`; nothing is installed. The desktop alone is linked to the C library of Debian.
 
    ```sh
    cargo fetch --locked
    cargo build --release -p lyra
-   sh tools/miria.sh
-   tools/build.sh -p astrad -p lyra -p guest -p link
+   sh tools/miria.sh                 # what Miria thinks and listens with
+   docker run --rm -v "$PWD:/w" debian:trixie sh /w/tools/qt/build.sh     # the look of Qt programs
+   python3 tools/protontnu.py        # ProtonTNU as a package (only x86_64)
+   tools/build.sh -p astrad -p lyra -p guest -p link -p init -p tpkg -p update -p move
    tools/build.sh desktop
    ```
 
-4. **The image.** The version comes from `Cargo.toml`.
+2. **The image.** The version comes from `Cargo.toml`.
 
    ```sh
-   python3 image/build.py --iso --bundle      # build/image/astraOS-VERSION.iso and .tnuup
+   tools/image.sh                    # or: tools/image.sh test
    ```
+
+   Everything that is ours becomes one package, `astraos`. `image/debian/root.sh` lays out Debian 13 with it, and with the packages that `image/debian/packages.txt` names, in a container; that becomes one file, `root.sqfs`, and with the kernel and the boot loader the image `build/image/astraOS-VERSION.iso`. Beside it lie the two bundles for updates. With `test` there is a console for root on the serial line.
 
    The apps in it are signed with `keys/astraos-apps.key`, or with a key made on the spot when that is missing.
 
-To try it out: `python3 freetnu/tools/vm.py start build/image/astraOS-VERSION.iso --mem 6G`, or any virtual machine with 4 GB of memory.
+To try it out: any virtual machine with 4 GB of memory and UEFI. `python3 tools/tryiso.py FILE.iso PICTURES` installs an image in one and starts what it has installed.
 
-### For 64-bit ARM
+## How it starts
 
-The same steps with `ASTRA_ARCH=aarch64` in front of `tools/universe.py`, `tools/miria.sh`, `tools/build.sh` and `image/build.py`. The results lie beside the others: `build/image-aarch64/astraOS-VERSION-aarch64.iso`. The kernel and the programs of FreeTNU are made with
-
-```sh
-rustup target add aarch64-unknown-none && rustup component add rust-src
-freetnu/tools/karm.sh
-(cd freetnu/userland && cargo build --release --target aarch64-unknown-none)
-```
-
-`python3 tools/tryiso.py FILE.iso PICTURES` installs an image of either kind in a virtual machine and starts what it has installed.
+The boot loader (Limine) shows our picture and starts Linux. The first small system is that of Debian (`initramfs-tools`), with our `astra-init` in it: it goes on with the picture, finds the stick or makes an update the system. Then `astra-init` is the first program. It starts what is in `/System/Library/Astra/services`, and services of other packages that somebody has turned on; `systemctl` and `service` talk to it. `astrad` starts the desktop.
 
 A changed version takes updates only from you: put your own address into `assets/source.txt` and your own public key into `assets/release/astraos.pub` (`astra-release key` makes one), and give it a name of its own.
 

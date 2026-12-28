@@ -4,7 +4,7 @@
 
 # astraOS
 
-**A desktop operating system that is friendly, fast and open.**
+**A Linux distribution that is friendly, fast and open.**
 
 [Website](https://astraos.it) · [Download](https://github.com/tnuproject/astraos/releases/latest) · [Make an app](https://developer.astraos.it) · [Discord](https://discord.astraos.it/)
 
@@ -15,13 +15,16 @@
 <img src="docs/pictures/desktop.jpg" alt="The desktop of astraOS">
 </div>
 
-astraOS runs on the [FreeTNU](https://github.com/tnuproject/freetnu) kernel and has a desktop, a set of apps and an app language of its own, all written from scratch in Rust and Lyra. Programs for Linux and Windows run beside them.
+astraOS is a Linux distribution based on [Debian](https://www.debian.org) 13, with the newest kernel and graphics drivers from its backports. The desktop, the apps, the language they are written in, the init and the start of the computer are our own, written from scratch in Rust and Lyra. Programs for Linux and Windows run beside them.
+
+Up to 27.0.9 astraOS ran on the [FreeTNU](https://github.com/tnuproject/freetnu) kernel. The update to 27.1 makes such a computer one on Linux and keeps its people, files, apps and settings.
 
 ## What is in it
 
 - **The desktop.** Drawn on the graphics card by one small program, with spring animations, a control centre, notifications, widgets, Spotlight, Mission Control, screen recording and accessibility tools.
 - **Nearly thirty apps.** Browser, Mail, Calendar, Contacts, Photos, Music, Videos, Notes, Files, Preview, Camera and more.
-- **Other people's programs.** Linux apps from the Market, Flatpak, `.deb` and AppImage; Windows programs with Wine; games with Steam and Proton.
+- **Other people's programs.** Linux apps from Flathub, `.deb` and AppImage; Windows programs with Wine; games with Steam and [ProtonTNU](https://github.com/tnuproject/protontnu), which is there from the start.
+- **Drivers.** The ones of Linux, for AMD, Intel and NVIDIA (nouveau) cards, are part of the system. The driver manager offers NVIDIA's own where there is one, and sets up printers and scanners.
 - **Your phone.** MyAstra for Android brings notifications, calls, photos and the phone's screen to the computer. PetalDrop sends files to any device nearby.
 - **Miria.** An assistant that listens, thinks and answers on the computer itself.
 - **Safe updates.** Signed, installed in the background, with a way back to the version before.
@@ -34,8 +37,6 @@ astraOS runs on the [FreeTNU](https://github.com/tnuproject/freetnu) kernel and 
 ## Install it
 
 You need a 64-bit PC (Intel or AMD, from about 2013 on) with 4 GB of memory, a USB stick of 8 GB and an internet connection for the setup.
-
-With AMD graphics the processor draws the desktop for now. The driver of the card is there, but it has not been seen working on enough computers: it can be switched on in *Settings › Display*. If you try it, [tell us](https://github.com/tnuproject/astraos/issues) how it goes.
 
 1. Download the ISO from the [latest release](https://github.com/tnuproject/astraos/releases/latest): `astraOS-VERSION.iso`. (`astraOS-VERSION-aarch64.iso` is for [64-bit ARM](#on-64-bit-arm).)
 2. Write it to the stick with [balenaEtcher](https://etcher.balena.io), Rufus (in DD mode) or `dd`. This erases the stick.
@@ -56,7 +57,7 @@ From then on it keeps itself up to date from the releases of this repository.
 
 `astraOS-VERSION-aarch64.iso` is a first version for ARM. It is tried in virtual machines of QEMU with UEFI, which UTM on a Mac with Apple silicon uses too. Give the machine 4 GB of memory, a disk of 30 GB, the ISO as a USB drive and `virtio-gpu-pci` as its display.
 
-A Raspberry Pi, a laptop with Snapdragon or a phone needs drivers that [FreeTNU](https://github.com/tnuproject/freetnu) does not have yet. If you try astraOS on such a board, [tell us](https://github.com/tnuproject/astraos/issues) how far it gets.
+It starts on computers with UEFI. A Raspberry Pi, a laptop with Snapdragon or a phone often needs more than that. If you try astraOS on such a board, [tell us](https://github.com/tnuproject/astraos/issues) how far it gets.
 
 Programs for Windows, Steam and NVIDIA's own driver exist only for Intel and AMD processors. Linux programs (.deb, AppImage, Flatpak) work when they are made for ARM.
 
@@ -68,7 +69,7 @@ cargo test --workspace            # on macOS add: --exclude astrad
 tools/look.sh                     # pictures of the desktop and its apps, in build/look
 ```
 
-The whole system, with its kernel and packages, is built by [GitHub Actions](.github/workflows/build.yml). [docs/building.md](docs/building.md) explains how to do the same at home.
+The whole system is built by [GitHub Actions](.github/workflows/build.yml). [docs/building.md](docs/building.md) explains how to do the same at home.
 
 | | |
 | --- | --- |
@@ -78,7 +79,10 @@ The whole system, with its kernel and packages, is built by [GitHub Actions](.gi
 | [`crates/gfx`](crates/gfx), [`crates/ui`](crates/ui) | drawing, and the controls every window is made of |
 | [`crates/lyra`](crates/lyra) | Lyra, the language of the apps |
 | [`apps/`](apps), [`store/`](store) | the apps of the system, and more of ours for the Market |
+| [`crates/init`](crates/init) | the first program that Linux starts: it shows the picture of the start and runs the services |
 | [`astrad/`](astrad) | the service that does what needs an administrator |
+| [`crates/update`](crates/update) | `astra-update`: new versions, and the way back |
+| [`crates/tpkg`](crates/tpkg) | `tpkg`: the packages of [universev2](https://github.com/tnuproject/universev2), beside those of Debian |
 | [`crates/link`](crates/link), [`phone/`](phone) | sync, PetalDrop and MyAstra for Android |
 | [`crates/guest`](crates/guest) | programs for Linux and Windows |
 | [`crates/stage`](crates/stage) | Astra Code for macOS, Windows and Linux |
@@ -92,7 +96,9 @@ Ideas, faults and translations are welcome in the [issues](https://github.com/tn
 
 ## Licence
 
-astraOS is free software under the [GNU General Public License, version 3 or later](LICENSE): you may use, study, change and share it, and whoever gets a changed version from you gets its source code under the same terms.
+What we wrote ourselves is free software under the [GNU General Public License, version 3 or later](LICENSE): you may use, study, change and share it, and whoever gets a changed version from you gets its source code under the same terms.
+
+The kernel is Linux (GPL-2.0), and the programs of Debian have their own licences: `/usr/share/doc/NAME/copyright` on every computer. We ship them as Debian builds them; their sources are at [sources.debian.org](https://sources.debian.org) and [snapshot.debian.org](https://snapshot.debian.org), and we send them to whoever asks for them in the [issues](https://github.com/tnuproject/astraos/issues).
 
 The name astraOS and its logo are not covered by the licence. A changed version needs a name and a logo of its own.
 

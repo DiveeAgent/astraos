@@ -28,7 +28,17 @@ if [ "$try" = test ]; then
 	in_ usermod -p '' root; t=ttyS0; [ -e "$r/usr/lib/grub/x" ] || case $(in_ dpkg --print-architecture) in arm64) t=ttyAMA0;; esac
 	printf '[Service]\nDescription=Test console\nExec=/bin/sh -c "exec setsid -c /bin/login -f root </dev/%s >/dev/%s 2>&1"\nRestart=always\n' $t $t > "$r/System/Library/Astra/services/test.service"
 fi
-in_ dpkg-query -W -f '${Package}\t${Version}\t${Installed-Size}\n' > "$out/packages.list"
+# (name, version, size, where it is from, its source, licences: tools/licences.py)
+in_ dpkg-query -W -f '${Package}\t${Version}\t${Installed-Size}\t${Homepage}\t${source:Package}\t${source:Version}\n' | in_ python3 -c '
+import re, sys
+for l in sys.stdin:
+    f = l.rstrip("\n").split("\t")
+    try: t = open("/usr/share/doc/%s/copyright" % f[0], errors="replace").read()
+    except OSError: t = ""
+    v = []
+    for m in re.findall(r"(?m)^License:[ \t]*(\S.*)$", t) or re.findall(r"/usr/share/common-licenses/([A-Za-z0-9.-]*[A-Za-z0-9])", t):
+        if m not in v and len(m) < 60: v.append(m)
+    print("\t".join(f + [", ".join(v[:12])]))' > "$out/packages.list"
 cp "$r"/boot/vmlinuz-* "$out/vmlinuz"; cp "$r"/boot/initrd.img-* "$out/initrd.img"
 in_ apt-get clean; rm -rf "$r"/var/lib/apt/lists/* "$r"/var/cache/apt/*.bin "$r"/var/cache/debconf/*-old "$r"/var/log/*.log "$r"/var/log/apt "$r"/var/cache/man "$r"/tmp/* "$r"/root/.cache
 mountpoint -q "$r/run" && umount "$r/run"; umount -l "$r/dev" "$r/sys" "$r/proc"

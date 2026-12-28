@@ -1,0 +1,12 @@
+astraOS is a Linux distribution now. Its kernel is Linux 7.3 and its ground is Debian 13; FreeTNU is no longer part of it. The desktop, the apps, the setup, astraID and the activation are the same as before.
+This update downloads about 2 GB and needs about 12 GB of free space. With the next restart the computer changes over, which takes a few minutes. People, passwords, files, apps, Wi-Fi networks and settings stay as they are. The version of before is kept for two weeks: Settings › General › Updates › Revert.
+Drivers: the ones of Linux for graphics by AMD, Intel and NVIDIA, Wi-Fi, Bluetooth, touchpads, webcams, fingerprint readers and sound are ready from the first start. For NVIDIA cards from GeForce GTX 750 on, Settings › General › Drivers offers NVIDIA's own driver, made for your card and kernel.
+If a graphics driver leaves the screen black, the next start goes without it and says so.
+"Not now" means not now: Miria is only downloaded when you ask for it.
+sudo asks for the password of your account and for nothing else. An astraID is not needed for it.
+Market: Flatpak and Flathub are the original ones. Programs are installed in the background, so the desktop stays quick meanwhile.
+ProtonTNU is part of the system, and Steam uses it for Windows games. Games that Steam had downloaded before are found again. On laptops with two graphics cards games run on the stronger one.
+Planet, our browser, and Firefox can be installed beside each other. They share nothing any more.
+Printers and scanners set themselves up when "Printing" is installed from the Market.
+sudo apt install brings any program of Debian. tpkg still works and brings those of universev2.
+Setup and lists scroll to what you choose with the keyboard. Pictures can be copied, pasted and dragged between apps.
