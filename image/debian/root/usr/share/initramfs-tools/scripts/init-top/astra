@@ -1,0 +1,4 @@
+#!/bin/sh
+# Before anything else: the picture of the start (crates/init/src/splash.rs).
+case $1 in prereqs) exit 0;; esac
+/usr/sbin/astra-init splash /astra </dev/null >/dev/null 2>&1 &

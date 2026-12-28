@@ -1,0 +1,22 @@
+#!/bin/sh
+# After our package has been laid out, the first time and with every update.
+set -e
+engine() { # which version the engine of the browser has (apps/browser/src/start.html)
+	v=$(sed -n 's/^Version=//p' /usr/lib/firefox-esr/application.ini 2>/dev/null | head -1); [ -z "$v" ] || printf 'engine["%s"] = "%s";\n' "${v%%.*}" "${v%esr}" > /System/Library/Astra/browser/engine.js
+}
+if [ "$1" = triggered ]; then
+	case " $2 " in *firefox*) engine;; esac
+	case " $2 " in *fonts*) fc-cache -s >/dev/null 2>&1 || true;; esac
+	exit 0
+fi
+[ "$1" = configure ] || exit 0
+for g in wheel netdev bluetooth plugdev lpadmin scanner kvm render; do getent group $g >/dev/null || addgroup --system --quiet $g; done
+chmod 0440 /etc/sudoers.d/astra; mkdir -p /apps /var/lib/astra /etc/astra /var/log/astra
+[ -L /etc/os-release ] || ln -sf ../usr/lib/os-release /etc/os-release
+engine
+glib-compile-schemas /usr/share/glib-2.0/schemas 2>/dev/null || true
+update-desktop-database -q 2>/dev/null || true
+# (what the first small system carries has changed)
+if command -v update-initramfs >/dev/null; then update-initramfs -u; fi
+if [ -S /run/astra-init ]; then udevadm control --reload 2>/dev/null || true; sysctl -q --system 2>/dev/null || true; fi
+exit 0

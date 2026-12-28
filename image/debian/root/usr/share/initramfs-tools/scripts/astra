@@ -1,0 +1,16 @@
+# The live system (boot=astra): /usr/sbin/astra-init finds the stick and lays it
+# open. (sourced by the init of initramfs-tools)
+mountroot()
+{
+	run_scripts /scripts/local-top
+	modprobe -a -q loop squashfs overlay isofs
+	mkdir -p "$rootmnt" /run/astra
+	if ! /usr/sbin/astra-init live "$rootmnt"; then
+		# (what is wrong stands on the screen)
+		sleep 120; reboot -f
+	fi
+	run_scripts /scripts/local-bottom
+}
+mount_top() { :; }
+mount_premount() { :; }
+mount_bottom() { :; }

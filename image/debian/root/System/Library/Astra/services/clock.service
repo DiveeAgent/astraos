@@ -1,0 +1,6 @@
+[Service]
+Description=The right time
+Late=3
+Exec=/usr/sbin/chronyd -n -F 1
+RuntimeDirectory=chrony
+Restart=on-failure

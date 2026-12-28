@@ -1,0 +1,6 @@
+#!/bin/sh
+# Who we are says our own file; the one of Debian lies beside it.
+set -e
+case $1 in install|upgrade)
+	dpkg-divert --package astraos --rename --divert /usr/lib/os-release.debian --add /usr/lib/os-release >/dev/null;;
+esac

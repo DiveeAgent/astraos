@@ -1,50 +1,41 @@
 #!/usr/bin/env python3
-"""Makes astraOS: the whole system as a tree and as an archive, the USB stick,
-and the bundle for updates.
+"""Makes astraOS from Debian and our own programs, in steps (all of them:
+tools/image.sh, and .github/workflows/build.yml):
 
-    image/build.py [--iso] [--bundle] [--options "..."] [--test]
+    image/build.py deb      our own part as a package: build/image/astraos_V_ARCH.deb
+    image/debian/root.sh    Debian with it in it, as one file: root.sqfs, and the kernel
+    image/build.py iso      the USB stick: astraOS-V.iso
+    image/build.py bundle   what computers with astraOS on Linux take as an update
+    image/build.py move     what computers with astraOS on FreeTNU take: it makes them Linux
 
-Needs a checkout of FreeTNU in ./freetnu or beside this one (FREETNU=path) with
-its kernel, its programs and drivers built, the packages (tools/universe.py) and
-our own programs (tools/build.sh): see docs/building.md. The version comes from
-one place: Cargo.toml. --test: a console on the serial port
-and a password for root ("freetnu"), for the test machine only.
-
-ASTRA_ARCH=aarch64 makes the one for 64-bit ARM (computers and virtual machines
-with UEFI), in build/image-aarch64: astraOS-VERSION-aarch64.iso and .tnuup.
+The version comes from one place: Cargo.toml. ASTRA_ARCH=aarch64 makes the one
+for 64-bit ARM (computers and virtual machines with UEFI).
 """
-import argparse, glob, os, re, shutil, subprocess, sys, time
+import argparse, glob, hashlib, io, json, os, re, shutil, subprocess, sys, tarfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-FREETNU = os.path.abspath(os.environ.get("FREETNU") or next((p for p in (ROOT + "/freetnu", ROOT + "/../freetnu") if os.path.isdir(p)), ""))
 ARCH = os.environ.get("ASTRA_ARCH", "x86_64")
 PC = ARCH == "x86_64"
 if not PC and ARCH != "aarch64": sys.exit(f"ASTRA_ARCH={ARCH}?")
+DEB = "amd64" if PC else "arm64"
 SUFFIX = "" if PC else "-" + ARCH
 OUT = os.path.join(ROOT, "build/image" + SUFFIX)
-STAGE = os.path.join(OUT, "root")
+STAGE = os.path.join(OUT, "deb")
 OURS = os.path.join(ROOT, f"target/{ARCH}-unknown-linux-musl/release")
-KERNEL = os.path.join(FREETNU, f"kernel/target/{ARCH}-unknown-none{'' if PC else '-softfloat'}/release/freetnu")
+DESKTOP = os.path.join(ROOT, f"target/{ARCH}-unknown-linux-gnu/release")
+LIMINE = os.environ.get("LIMINE") or os.path.join(ROOT, "build/limine")
 EFI = "BOOTX64.EFI" if PC else "BOOTAA64.EFI"
-sys.path[:0] = [os.path.join(FREETNU, "tools"), HERE]
-os.environ.update(FREETNU_EDITION="minimal", FREETNU_ARCH=ARCH)
-import build_rootfs as base, packs
+sys.path[:0] = [HERE]
 
 VERSION = re.search(r'^version = "(\d+\.\d+)\.(\d+)"', open(ROOT + "/Cargo.toml").read(), re.M)
 VERSION = VERSION[1] if VERSION[2] == "0" else f"{VERSION[1]}.{VERSION[2]}"
 VERSION = os.environ.get("ASTRA_VERSION") or VERSION  # (only to try an update out)
 SITE = open(ROOT + "/assets/site.txt").read().strip()
 SOURCE = open(ROOT + "/assets/source.txt").read().strip()
-# (has copies of the ISO and of the bundle for updates, and is faster: tools/cdn.py)
+# (has copies of the ISO and of what updates are made of, and is faster: tools/cdn.py)
 MIRROR = open(ROOT + "/assets/mirror.txt").read().strip()
-UPDATES = f"# where new versions of astraOS come from\nChannel=stable\nServer={SOURCE}/releases/latest/download\nMirror={MIRROR}\nAutoCheck=no\n"
-# where FreeTNU, the ground of it all, has its own from (tnu-update)
-GROUND = "# where new versions of FreeTNU come from (those of astraOS: astra-update.conf)\nChannel=stable\nServer=https://github.com/tnuproject/freetnu/releases/latest/download\nAutoCheck=no\n"
-
-# services of FreeTNU that are not for us: its own updates and login, the text consoles
-GONE = ["36-updated", "60-update-check", "70-firstboot", "80-sddm", "90-getty-tty0", "92-getty-tty2", "93-getty-tty3", "94-getty-tty4", "95-getty-tty5", "96-getty-tty6"]
-GROUPS = {"netdev": 105, "bluetooth": 106}
+UPDATES = f"# where new versions of astraOS come from\nChannel=linux\nServer={SOURCE}/releases/latest/download\nMirror={MIRROR}\nAutoCheck=no\n"
 
 def path(rel): return os.path.join(STAGE, rel)
 def write(rel, text, mode=0o644):
@@ -53,14 +44,23 @@ def write(rel, text, mode=0o644):
     with open(p, "wb" if isinstance(text, bytes) else "w") as f: f.write(text)
     os.chmod(p, mode)
 def read(rel): return open(path(rel)).read()
-def packages(): return packs.names(ARCH)
+def link(to, rel):
+    p = path(rel); os.makedirs(os.path.dirname(p), exist_ok=True)
+    if os.path.lexists(p): os.remove(p)
+    os.symlink(to, p)
+def packages():
+    """What of Debian the system is made of (debian/packages.txt), for this kind of processor."""
+    v = []
+    for l in open(HERE + "/debian/packages.txt"):
+        l = l.split("#")[0].strip(); m = re.match(r"(amd64|arm64):(.*)", l)
+        if m: l = m[2] if m[1] == DEB else ""
+        v += l.split()
+    return v
 
-def licences(idx):
+def licences():
     """Everything in the system that is not ours, and under what terms."""
     o = ["astraOS contains programs by many others. This is what they are called, who", "keeps them and under which licence they are. Their sources:", f"{SITE}/licences", ""]
-    for n in sorted(os.listdir(path("var/tpkg/installed"))):
-        m = idx.get(n, {})
-        if m: o.append(f"{n} {m['Version']}\n    {m.get('License', '')}\n    {m.get('Homepage', '')}")
+    o += ["The programs of Debian: /usr/share/doc/NAME/copyright on each computer, and", "https://sources.debian.org for what they are made from. The kernel is Linux", "(GPL-2.0), as Debian builds it.", ""]
     r = subprocess.run(["cargo", "metadata", "--format-version", "1", "--offline", "--locked", "--filter-platform", ARCH + "-unknown-linux-musl"], capture_output=True, text=True, cwd=ROOT)
     if r.returncode: sys.exit("cargo metadata: " + r.stderr.strip()[-400:])
     import json
@@ -70,18 +70,6 @@ def licences(idx):
     o += ["", "What Miria is made of", "", "llama.cpp\n    MIT\n    https://github.com/ggml-org/llama.cpp", "whisper.cpp\n    MIT\n    https://github.com/ggml-org/whisper.cpp", "(fetched when wanted)", "Qwen 3.5\n    Apache-2.0\n    https://huggingface.co/Qwen", "Whisper\n    MIT\n    https://github.com/openai/whisper", "Piper\n    MIT, with eSpeak NG (GPL-3.0-or-later)\n    https://github.com/rhasspy/piper", "Voices: LJ Speech (public domain), Paola, DaveFX, Thorsten, Faber (CC0), SIWIS (CC BY 4.0)\n    https://huggingface.co/rhasspy/piper-voices", "", "Pictures and letters", "", "Phosphor Icons\n    MIT\n    https://phosphoricons.com"]
     o += [f"{n}\n    OFL-1.1\n    {u}" for n, u, _ in (l.strip().split(" | ") for l in open(ROOT + "/assets/fonts/SOURCES.txt") if l.strip())]
     return "\n".join(o) + "\n"
-
-# programs of others that ours start: without one of them something would wait for ever
-NEEDED = "curl nmcli tpkg wpctl pw-play pw-record mpv ffmpeg gsettings flatpak bwrap Xwayland unsquashfs 7z unzip zip pdftoppm heif-dec useradd usermod userdel gpasswd ps sha256sum tnu-update astra-update invidio dbus-update-activation-environment mkfs.ext4 mkfs.exfat mkfs.ntfs mkfs.vfat ntfsresize ntfsfix resize2fs dumpe2fs e2fsck fsck.vfat fsck.exfat xdg-open firefox".split()
-NEEDED_FILES = (["usr/share/limine/limine", "usr/share/limine/limine-bios.sys"] if PC else []) + ["usr/share/limine/" + EFI, "System/Library/Astra/boot/limine.conf", "System/Library/Astra/boot/start.png", "System/Library/Astra/boot/start.splash", "System/Library/Astra/boot/startup.efi", "System/Library/Astra/boot/art"]
-if not PC: NEEDED.remove("invidio")
-def needed():
-    there = {f for d in ("bin", "sbin", "usr/bin", "usr/sbin", "usr/libexec") if os.path.isdir(path(d)) for f in os.listdir(path(d))}
-    gone = [n for n in NEEDED if n not in there]
-    if gone: sys.exit("not in the image: " + " ".join(gone))
-    # what the installer looks for before it touches a disk (astrad/src/install.rs, files())
-    gone = [f for f in NEEDED_FILES if not os.path.isfile(path(f)) or not os.path.getsize(path(f))]
-    if gone: sys.exit("nobody could install this image, it has no " + ", ".join(gone))
 
 def pack_apps():
     """Our apps, packed anew each time and signed with the key they keep (an app
@@ -97,120 +85,67 @@ def pack_apps():
     subprocess.run([ROOT + "/tools/apps.sh", to, key], check=True)
     return sorted(glob.glob(to + "/*.apkg"))
 
-def dress(test):
-    """From the tree of FreeTNU to ours. Runs when it is nearly done, before
-    the sums of /etc are written down and it is packed."""
-    idx = base.universe_index(); ours = pack_apps()
-    for n in GONE:
-        for f in glob.glob(path(f"etc/bootd/services/{n}.service")): os.remove(f)
-    # our programs and what they show
-    for n in ["sysboard", "astrad", "astra-link", "astra-run", "astra-guest"]:
-        os.makedirs(path("System/Core"), exist_ok=True)
-        shutil.copyfile(f"{OURS}/{n}", path(f"System/Core/{n}")); os.chmod(path(f"System/Core/{n}"), 0o755)
+
+def deb():
+    """Everything that is ours, as one package of Debian. Its new versions are what
+    an update brings; what it depends on comes from Debian."""
+    ours = pack_apps(); shutil.rmtree(STAGE, ignore_errors=True)
+    for n, d in [("sysboard", DESKTOP), ("astrad", OURS), ("astra-link", OURS), ("astra-run", OURS), ("astra-guest", OURS), ("astra-init", OURS), ("astra-update", OURS)]:
+        if n == "astra-update" and not os.path.exists(f"{d}/{n}"): continue
+        if not os.path.exists(f"{d}/{n}"): sys.exit(f"{d}/{n} is not built: tools/build.sh")
+        write(f"System/Core/{n}", open(f"{d}/{n}", "rb").read(), 0o755)
     # what Miria thinks and listens with (tools/miria.sh)
     for l in ["v2", "v3", "v4"] if PC else ["a80", "a82"]:
         for n in ["llama-server", "whisper-cli"]:
             f = f"{ROOT}/build/miria/{l}/{n}"
             if not os.path.exists(f): sys.exit("Miria has no engine: sh tools/miria.sh")
             write(f"System/Core/miria/{l}/{n}", open(f, "rb").read(), 0o755)
-    shutil.copytree(ROOT + "/assets", path("System/Library/Astra"), dirs_exist_ok=True, ignore=shutil.ignore_patterns(".DS_Store", "*.svg", "release", "legal", "site.txt", "source.txt", "licences.json"))
+    shutil.copytree(ROOT + "/assets", path("System/Library/Astra"), dirs_exist_ok=True, ignore=shutil.ignore_patterns(".DS_Store", "*.svg", "release", "legal", "site.txt", "source.txt", "mirror.txt", "licences.json"))
     write("System/Library/Astra/site", SITE + "\n")
-    # (what the Market has for one kind of processor only: Steam, Wine, NVIDIA's driver)
-    import json; write("System/Library/Astra/linux/packs.json", json.dumps([p for p in json.loads(read("System/Library/Astra/linux/packs.json")) if p.get("only", ARCH) == ARCH], ensure_ascii=False))
+    write("System/Library/Astra/linux/packs.json", json.dumps([p for p in json.loads(read("System/Library/Astra/linux/packs.json")) if p.get("only", ARCH) == ARCH], ensure_ascii=False))
     # our letters, for the browser and the programs of Linux too; the large ones lie only there
     f = path("usr/share/fonts/astra"); os.makedirs(f, exist_ok=True); shutil.move(path("System/Library/Astra/fonts/more"), f + "/more")
     for x in glob.glob(ROOT + "/assets/fonts/*.ttf"):
         if not os.path.basename(x).startswith("Noto"): shutil.copyfile(x, f + "/" + os.path.basename(x))
     # the clothes of the browser: its own pages and looks, and how its engine behaves
-    b, e = ROOT + "/apps/browser/src/", "usr/lib/firefox/"
-    if not os.path.isdir(path(e)): sys.exit("the engine of the browser is not where it was: " + e)
+    b, e = ROOT + "/apps/browser/src/", "usr/lib/firefox-esr/"
     for f, to in [("chrome.css", "System/Library/Astra/browser/chrome.css"), ("start.html", "System/Library/Astra/browser/start.html"), ("planet.cfg", e + "planet.cfg"), ("autoconfig.js", e + "defaults/pref/autoconfig.js"), ("policies.json", e + "distribution/policies.json")]: write(to, open(b + f).read())
-    v = re.search(r"^Version=(\d+)([\d.]*)$", read(e + "application.ini"), re.M); write("System/Library/Astra/browser/engine.js", f'engine["{v[1]}"] = "{v[1]}{v[2]}";\n')
-    # how it starts from a disk (astrad puts this there: astrad/src/install.rs)
+    # how it starts from a disk (crates/init/src/boot.rs and astrad/src/install.rs put this there)
     b = path("System/Library/Astra/boot"); os.makedirs(b, exist_ok=True); pics = art()
     for f in ["start.png", "start.splash", "art"]: shutil.copyfile(f"{pics}/{f}", f"{b}/{f}")
-    chooser(b + "/startup.efi")
-    write("System/Library/Astra/boot/limine.conf", limine("root=PARTUUID=@ROOT@ " + OPTIONS, ["start.splash"]))
-    apps = path("System/Applications"); os.makedirs(apps, exist_ok=True)
-    for f in ours: shutil.copyfile(f, os.path.join(apps, os.path.basename(f)))
-    sys.path.insert(0, HERE); import icons; icons.put(ROOT + "/assets/icons/png", path("usr/share/icons/Astra"))
-    if os.path.isdir(HERE + "/root"): shutil.copytree(HERE + "/root", STAGE, dirs_exist_ok=True, symlinks=True)
-    # who we are
-    write("etc/os-release", f'NAME="astraOS"\nID=astraos\nID_LIKE=freetnu\nVERSION="{VERSION}"\nVERSION_ID={VERSION}\nPRETTY_NAME="astraOS {VERSION}"\nVARIANT_ID=astra\nHOME_URL="{SITE}"\nSUPPORT_URL="{SITE}"\nBUILD_ID={time.strftime("%Y%m%d")}\n')
-    write("etc/hostname", "astra\n"); write("etc/issue", ""); write("etc/motd", "")
-    # two commands, one program: astra-update brings astraOS up to date, tnu-update FreeTNU below it
-    if os.path.lexists(path("usr/sbin/astra-update")): os.remove(path("usr/sbin/astra-update"))
-    os.symlink("tnu-update", path("usr/sbin/astra-update"))
-    # (a name of its own: an update puts it on computers that have the older file beside it, and it is read after that one)
-    write("etc/sysctl.d/20-astra.conf", "# Short turns, quick wake-ups: a desktop. docs/kernel-profiles.md of FreeTNU\nkernel.profile = desktop\n")
-    write("etc/astra-update.conf", UPDATES); write("etc/tnu-update.conf", GROUND)
-    write("etc/astra-update/keys/astraos.pub", open(ROOT + "/assets/release/astraos.pub").read())
-    # nobody is here yet, and nobody can sign in as root
-    for d in ["home/liveuser", "etc/freetnu"]: shutil.rmtree(path(d), ignore_errors=True)
-    os.makedirs(path("etc/freetnu"), exist_ok=True); write("etc/freetnu/profile", "PROFILE=astra\nROLES=\nAPPS=\n")
-    write("etc/bootd/tmpfiles.conf", "".join(l + "\n" for l in read("etc/bootd/tmpfiles.conf").splitlines() if "liveuser" not in l))
-    write("etc/passwd", "".join(l + "\n" for l in read("etc/passwd").splitlines() if l.split(":")[0] not in ("liveuser", "sddm")))
-    g = [l.split(":") for l in read("etc/group").splitlines() if l.split(":")[0] not in ("liveuser", "sddm")]
-    for l in g: l[3] = ",".join(u for u in l[3].split(",") if u not in ("liveuser", "sddm"))
-    for n, i in GROUPS.items():
-        if not any(l[0] == n for l in g): g.append([n, "x", str(i), ""])
-    write("etc/group", "".join(":".join(l) + "\n" for l in g))
-    root = base.shadow_hash("freetnu") if test else "!"
-    write("etc/shadow", f"root:{root}:{base.DAY}:0:99999:7:::\nmessagebus:!:{base.DAY}:0:99999:7:::\nnobody:!:{base.DAY}:0:99999:7:::\n")
-    if test: write("etc/bootd/services/90-test.service", "[Service]\nDescription=Test console\nType=simple\nExec=/sbin/login\nRestart=always\nForeground=yes\n")
-    write("usr/share/doc/astraos/LICENCES.txt", licences(idx))
-    # what belongs to the system: an update installs what is new in this list
-    write("usr/share/freetnu/profiles/astra.profile", f"name=astraOS\nvariant_id=astra\npackages={' '.join(packages())}\n")
-    # programs of the base that make no sense without its text console
-    for f in ["usr/share/applications/freetnu-installer.desktop"]:
-        if os.path.exists(path(f)): os.remove(path(f))
-    ground()
-
-BASE = "usr/share/freetnu/base-release"
-def freetnu():
-    """The version of FreeTNU that this is made from: 0.7.0"""
-    # (without a repository of its own git answers for the one around it: 27.0.8 went out with "FreeTNU 27.0.8" in it)
-    own = os.path.exists(FREETNU + "/.git")
-    v = os.environ.get("FREETNU_VERSION") or (own and subprocess.run(["git", "-C", FREETNU, "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*"], capture_output=True, text=True).stdout) or open(HERE + "/freetnu.txt").read()
-    v = re.search(r"\d+\.\d+\.\d+", v)
-    return v[0] if v else sys.exit("which version of FreeTNU is this? FREETNU_VERSION=0.7.0")
-
-def ground():
-    """What of FreeTNU is here as it is, and what is not: tnu-update brings only
-    the first up to date (usr/share/freetnu/derived). For that FreeTNU is laid
-    out once more, by itself, as it makes its own bundle for updates."""
-    import filecmp, mkota
-    bare = os.path.join(OUT, "ground"); v = freetnu()
-    # (27.0.8 went out with a kernel that called itself 0.1.0)
-    k = open(KERNEL, "rb").read()
-    if f"FreeTNU version {v} ".encode() not in k: sys.exit(f"the kernel is not of FreeTNU {v}: {re.findall(rb'FreeTNU version [0-9.]+', k)[:1]}")
-    subprocess.run([sys.executable, "-c", "import sys, build_rootfs as b; b.STAGE, b.OUT, b.OFFLINE_PKGS = sys.argv[1], '/dev/null', []; b.main()", bare], check=True, stdout=subprocess.DEVNULL,
-                   env={**os.environ, "PYTHONPATH": os.path.join(FREETNU, "tools"), "FREETNU_EDITION": "minimal", "FREETNU_ARCH": ARCH, "FREETNU_VERSION": v})
-    here = base.STAGE; mkota.STAGE = bare; theirs = mkota.owned(); mkota.STAGE = here
-    def same(a, b):
-        if os.path.islink(a) or os.path.islink(b): return os.path.islink(a) and os.path.islink(b) and os.readlink(a) == os.readlink(b)
-        return os.path.isfile(b) and os.stat(a).st_mode == os.stat(b).st_mode and filecmp.cmp(a, b, shallow=False)
-    out = []
-    for d, ds, fs in os.walk(bare):
-        for f in fs + [x for x in ds if os.path.islink(os.path.join(d, x))]:
-            p = os.path.join(d, f); rel = os.path.relpath(p, bare)
-            if mkota.excluded(rel) or rel in theirs or rel == "usr/share/freetnu/etc.sums": continue
-            # (a package of ours may lie over it: then FreeTNU's own is kept below)
-            under = path("var/tpkg/base/" + rel); mine = under if os.path.lexists(under) else path(rel)
-            out.append(("= " if same(p, mine) else "- ") + rel)
-    write("usr/share/freetnu/derived", "tool astra-update\n" + "".join(l + "\n" for l in sorted(out, key=lambda l: l[2:])))
-    write(BASE, "".join(l + "\n" for l in open(bare + "/etc/os-release").read().splitlines() if not l.startswith(("VARIANT", "BUILD_ID"))))
-    shutil.rmtree(bare); print(f"FreeTNU {v}: {sum(l[0] == '=' for l in out)} files as they are, {sum(l[0] == '-' for l in out)} of our own or left out")
-
-def stage(test):
-    if not os.path.exists(f"{OURS}/sysboard"): sys.exit(f"our programs are not built{'' if PC else ' for ' + ARCH}: tools/build.sh")
-    os.makedirs(OUT, exist_ok=True)
-    base.STAGE, base.OUT, base.DESKTOP, base.SERVER = STAGE, os.path.join(OUT, "initrd.tar"), True, False
-    base.DESKTOP_PKGS, base.LIVE_DESKTOP_PKGS, base.OFFLINE_PKGS, base.VERSION = packages(), [], [], VERSION
-    base.desktop_config = lambda: base.hardlink(f"{STAGE}/usr/bin/tnu-auth", f"{STAGE}/usr/libexec/tnu-checkpass")
-    base.edition_config = lambda idx: None
-    base.stamp_version = lambda: dress(test)
-    base.main()
+    chooser(b + "/startup.efi"); write("System/Library/Astra/boot/limine.conf", limine("root=PARTUUID=@ROOT@ ro " + OPTIONS + " @MORE@"))
+    for f in ([EFI, "BOOTIA32.EFI", "limine-bios.sys", "limine"] if PC else [EFI]): write("usr/share/limine/" + f, open(f"{LIMINE}/{f}", "rb").read(), 0o755 if f == "limine" else 0o644)
+    for f in ours: write("System/Applications/" + os.path.basename(f), open(f, "rb").read())
+    import icons; icons.put(ROOT + "/assets/icons/png", path("usr/share/icons/Astra"))
+    for d in ["/root", "/debian/root"]: shutil.copytree(HERE + d, STAGE, dirs_exist_ok=True, symlinks=True, ignore=shutil.ignore_patterns(".DS_Store"))
+    for q in glob.glob(f"{ROOT}/build/qt{SUFFIX}/*/libqastra.so"): v = os.path.basename(os.path.dirname(q)); write(f"usr/lib/{ARCH}-linux-gnu/{v}/plugins/styles/libqastra.so", open(q, "rb").read())
+    for n in ["init", "poweroff", "reboot", "halt", "shutdown", "telinit", "runlevel"]: link("/System/Core/astra-init", "usr/sbin/" + n)
+    link("/System/Core/astra-init", "usr/local/bin/systemctl"); link("/System/Core/astra-init", "usr/local/sbin/service"); link("/System/Core/astra-update", "usr/sbin/astra-update")
+    # who we are (the file of Debian is put aside: debian/preinst)
+    write("usr/lib/os-release", f'NAME="astraOS"\nID=astraos\nID_LIKE=debian\nVERSION="{VERSION}"\nVERSION_ID={VERSION}\nVERSION_CODENAME=trixie\nPRETTY_NAME="astraOS {VERSION}"\nVARIANT_ID=astra\nHOME_URL="{SITE}"\nSUPPORT_URL="{SITE}"\nBUG_REPORT_URL="{SOURCE}/issues"\nBUILD_ID={time.strftime("%Y%m%d")}\n')
+    write("etc/astra-update.conf", UPDATES); write("etc/astra-update/keys/astraos.pub", open(ROOT + "/assets/release/astraos.pub").read())
+    write("usr/share/doc/astraos/LICENCES.txt", licences()); write("usr/share/doc/astraos/copyright", f"astraOS\nCopyright 2026 ryzen's tech!\nLicence: GPL-3.0-or-later (/usr/share/common-licenses/GPL-3)\nSources: {SOURCE}\nWhat it is made with: LICENCES.txt beside this file\n")
+    # the package itself
+    size = sum(os.lstat(os.path.join(d, f)).st_size for d, _, l in os.walk(STAGE) for f in l) >> 10; etc = sorted(os.path.relpath(os.path.join(d, f), STAGE) for d, _, l in os.walk(path("etc")) for f in l)
+    write("DEBIAN/control", f"""Package: astraos
+Version: {VERSION}{os.environ.get("ASTRA_BUILD", "")}
+Architecture: {DEB}
+Maintainer: astraOS <{SOURCE}>
+Section: metapackages
+Priority: optional
+Protected: yes
+Installed-Size: {size}
+Pre-Depends: base-files
+Depends: {", ".join(packages())}
+Conflicts: systemd-sysv, sysvinit-core, runit-init
+Replaces: systemd-sysv, sysvinit-core, runit-init
+Homepage: {SITE}
+Description: astraOS
+ The desktop of astraOS, its apps, its init and how it starts.
+""")
+    write("DEBIAN/conffiles", "".join(f"/{f}\n" for f in etc))
+    for n in ["preinst", "postinst", "triggers"]: write("DEBIAN/" + n, open(f"{HERE}/debian/{n}").read(), 0o644 if n == "triggers" else 0o755)
+    to = f"{OUT}/astraos_{VERSION}_{DEB}.deb"; subprocess.run(["dpkg-deb", "--root-owner-group", "-Zzstd", "-z15", "--build", STAGE, to], check=True, stdout=subprocess.DEVNULL); print(f"{to} ({os.path.getsize(to) >> 20} MiB)")
 
 def chooser(to):
     """what asks for the system where there are several (startup/startup.c)"""
@@ -242,81 +177,28 @@ term_foreground_bright: 000000
 term_palette: 000000;000000;000000;000000;000000;000000;000000;000000
 term_palette_bright: 000000;000000;000000;000000;000000;000000;000000;000000
 """
-def limine(options, modules):
+def limine(options, name="astraOS"):
     """The boot loader shows our picture and starts; its own words are black
     on black. In no place does it ask anything."""
-    return LOOK + "\n/astraOS\n    protocol: limine\n    path: boot():/boot/freetnu\n" + "".join(f"    module_path: boot():/boot/{m}\n" for m in modules) + f"    cmdline: {options}\n"
-OPTIONS = "init=/sbin/bootd quiet splash vt=off panic=30"
-
-def beside(to):
-    """The packages that lie beside the system on the stick (image/packs.py)."""
-    want = packs.beside(ARCH)
-    idx = base.universe_index(); have = set(os.listdir(path("var/tpkg/installed"))); os.makedirs(to); o = []
-    for n in want:
-        if n not in idx: sys.exit(f"{n} is not in universev2")
-    for n in reversed([n for n in base.closure(want, idx) if n not in have] if want else []):
-        f = os.path.basename(idx[n]["Filename"]); shutil.copyfile(os.path.join(base.UNIVERSE_OUT, idx[n]["Filename"]), os.path.join(to, f)); o.append(f"{n} {f} {idx[n]['SHA256']}\n")
-    open(os.path.join(to, "list"), "w").write("".join(o))
+    return LOOK + f"\n/{name}\n    protocol: linux\n    path: boot():/boot/astra/vmlinuz\n    module_path: boot():/boot/astra/initrd.img\n    cmdline: {options.strip()}\n"
+# (preempt=full: what the person does comes before everything else)
+OPTIONS = "quiet loglevel=0 rd.udev.log_level=3 vt.global_cursor_default=0 preempt=full panic=30"
 
 def iso(more):
-    # the newer Limine of FreeTNU's Makefile: it finds the drive it was started from on more
-    # computers (Fast Boot, Ventoy without UEFI, drives that take no large reads)
-    # (on ARM the older one: the new one does not start our kernel there)
-    lim = FREETNU + "/third_party/limine" + ("/new" if PC else ""); r = os.path.join(OUT, "iso"); shutil.rmtree(r, ignore_errors=True)
-    for d in ["boot/limine", "EFI/BOOT"]: os.makedirs(os.path.join(r, d))
-    a = art()
-    shutil.copyfile(KERNEL, r + "/boot/freetnu")
-    subprocess.run([sys.executable, FREETNU + "/tools/pgzip.py", OUT + "/initrd.tar", r + "/boot/initrd.tar"], check=True)
-    shutil.copyfile(a + "/start.png", r + "/boot/limine/start.png"); shutil.copyfile(a + "/start.splash", r + "/boot/start.splash")
-    open(r + "/boot/limine/limine.conf", "w").write(limine(f"{OPTIONS} astra.live{' ' + more if more else ''}", ["initrd.tar", "start.splash"]))
-    for f in ["limine-bios.sys", "limine-bios-cd.bin"] if PC else []: shutil.copy(f"{lim}/{f}", r + "/boot/limine/")
-    shutil.copy(lim + "/limine-uefi-cd.bin", r + "/boot/limine/")
-    for f in ["BOOTX64.EFI", "BOOTIA32.EFI"] if PC else [EFI]: shutil.copy(f"{lim}/{f}", r + "/EFI/BOOT/")
-    beside(r + "/packs")
+    r = os.path.join(OUT, "iso"); shutil.rmtree(r, ignore_errors=True)
+    for d in ["boot/limine", "boot/astra", "EFI/BOOT", "astra"]: os.makedirs(os.path.join(r, d))
+    for f, to in [("vmlinuz", "boot/astra/vmlinuz"), ("initrd.img", "boot/astra/initrd.img"), ("root.sqfs", "astra/root.sqfs")]: os.link(f"{OUT}/{f}", f"{r}/{to}")
+    shutil.copyfile(art() + "/start.png", r + "/boot/limine/start.png"); open(r + "/boot/limine/limine.conf", "w").write(limine(f"boot=astra astra.live {OPTIONS} {more}"))
+    for f in ["limine-bios.sys", "limine-bios-cd.bin"] if PC else []: shutil.copy(f"{LIMINE}/{f}", r + "/boot/limine/")
+    shutil.copy(LIMINE + "/limine-uefi-cd.bin", r + "/boot/limine/")
+    for f in ["BOOTX64.EFI", "BOOTIA32.EFI"] if PC else [EFI]: shutil.copy(f"{LIMINE}/{f}", r + "/EFI/BOOT/")
     out = os.path.join(OUT, f"astraOS-{VERSION}{SUFFIX}.iso")
     subprocess.run(["xorriso", "-as", "mkisofs", "-R", "-r", "-J", "-V", "ASTRAOS", *(["-b", "boot/limine/limine-bios-cd.bin", "-no-emul-boot", "-boot-load-size", "4", "-boot-info-table", "-hfsplus", "-apm-block-size", "2048"] if PC else []),
                     "--efi-boot", "boot/limine/limine-uefi-cd.bin", "-efi-boot-part", "--efi-boot-image", "--protective-msdos-label", r, "-o", out], check=True, stderr=subprocess.DEVNULL)
-    if PC: subprocess.run([lim + "/limine", "bios-install", out], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    print(f"{out} ({os.path.getsize(out) >> 20} MiB)")
-
-def bundle():
-    """What an installed system needs to become this version (astra-update): all
-    files of the system that no package brings, and the kernel. Packages come
-    from universev2, by the list in astra.profile."""
-    import gzip, tarfile, io, mkota
-    notes = f"{ROOT}/docs/releases/{VERSION}.txt"; notes = open(notes).read().strip().replace("\n", "\\n") if os.path.exists(notes) else f"astraOS {VERSION}"
-    mkota.STAGE = STAGE; now = int(time.time()); out = os.path.join(OUT, f"astraOS-{VERSION}{SUFFIX}.tnuup")
-    below = open(os.path.join(STAGE, BASE)).read()
-    with gzip.open(out, "wb", compresslevel=9) as z, tarfile.open(fileobj=z, mode="w|", format=tarfile.GNU_FORMAT) as t:
-        def put(name, data, mode=0o644):
-            i = tarfile.TarInfo(name); i.size = len(data); i.mode = mode; i.mtime = now; t.addfile(i, io.BytesIO(data))
-        put("UPDATE/manifest", f"Version: {VERSION}\nCodename: \nReleased: {time.strftime('%Y-%m-%d', time.gmtime(now))}\n{'' if PC else f'Architecture: {ARCH}' + chr(10)}Notes: {notes}\n".encode())
-        put("UPDATE/post-update", f"""/usr/sbin/tnu-update migrate
-# until 27.0.7 tnu-update was the command that updated astraOS. Now astra-update
-# does that, and tnu-update brings FreeTNU up to date, from its own releases
-if grep -q -e '{SOURCE.split("github.com/")[-1]}' -e '://bank[.]' /etc/tnu-update.conf; then
-    cat > /etc/tnu-update.conf <<'END'
-{GROUND}END
-    rm -f /etc/tnu-update/keys/astraos.pub /var/tnu-update/incoming/*
-fi
-# which FreeTNU this is. (27.0.8 said 27.0.8, and would keep it for ever as the newer one)
-if [ ! -e /{BASE} ] || grep -q '^VERSION_ID=2[0-9]' /{BASE}; then
-    cat > /{BASE} <<'END'
-{below}END
-fi
-""".encode(), 0o755)
-        # beside the files and not among them: the astra-update of 27.0.8 compares the one that is there
-        put("UPDATE/base-release", below.encode())
-        mkota.add_system(t, now, mkota.owned() | {BASE})
-        put("boot/freetnu", open(KERNEL, "rb").read())
-    print(f"{out} ({os.path.getsize(out) >> 20} MiB)")
+    if PC: subprocess.run([LIMINE + "/limine", "bios-install", out], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    n = os.path.getsize(out); print(f"{out} ({n >> 20} MiB)")
+    if n >= 2 << 30: sys.exit("GitHub takes no file of 2 GiB or more")
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(); ap.add_argument("--iso", action="store_true"); ap.add_argument("--bundle", action="store_true"); ap.add_argument("--no-stage", action="store_true"); ap.add_argument("--options", default=""); ap.add_argument("--test", action="store_true"); a = ap.parse_args()
-    if not a.no_stage: stage(a.test)
-    needed()
-    # where the bootloader of an installed system takes its settings from (disk.install)
-    if a.iso: iso(a.options)
-    if a.bundle:
-        if a.test: sys.exit("an update is never made of a test system")
-        bundle()
+    ap = argparse.ArgumentParser(); ap.add_argument("what", choices=["deb", "iso", "packages", "version"]); ap.add_argument("--options", default=""); a = ap.parse_args(); os.makedirs(OUT, exist_ok=True)
+    {"deb": deb, "iso": lambda: iso(a.options), "packages": lambda: print(" ".join(packages())), "version": lambda: print(VERSION)}[a.what]()

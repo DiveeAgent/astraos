@@ -1,0 +1,5 @@
+[Service]
+Description=Networks
+After=dbus
+Exec=/usr/sbin/NetworkManager --no-daemon
+Restart=always

@@ -1,11 +1,79 @@
-# astraOS on Debian and the Linux kernel, while it is being made.
+# astraOS on Debian and the Linux kernel, while it is being made: every push to
+# this branch gives an image, started once.
 name: linux
-on: { push: { branches: [linux] } }
+on: { push: { branches: [linux], paths-ignore: ["docs/**", "**.md"] } }
+concurrency: { group: "linux", cancel-in-progress: true }
 permissions: { contents: read }
+env: { RUST: "1.100.1", CARGO_TERM_COLOR: never }
 jobs:
-  probe:
+  miria:
+    strategy: { fail-fast: false, matrix: { arch: [x86_64, aarch64] } }
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - run: docker run --rm -v "$PWD:/w" debian:trixie sh /w/image/debian/probe.sh
+      - id: have
+        uses: actions/cache@v4
+        with: { path: "build/miria/v2\nbuild/miria/v3\nbuild/miria/v4\nbuild/miria/a80\nbuild/miria/a82", key: "miria-${{ matrix.arch }}-${{ hashFiles('tools/miria.sh') }}-1" }
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: mlugg/setup-zig@v2
+        with: { version: 0.17.1 }
+      - if: steps.have.outputs.cache-hit != 'true'
+        run: sudo apt-get install -yq --no-install-recommends ninja-build cmake >/dev/null; ASTRA_ARCH=${{ matrix.arch }} sh tools/miria.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: "miria-${{ matrix.arch }}", path: "build/miria/[va][0-9]*", retention-days: 1 }
+  qt:
+    strategy: { fail-fast: false, matrix: { include: [{ arch: x86_64, on: ubuntu-24.04 }, { arch: aarch64, on: ubuntu-24.04-arm }] } }
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - id: have
+        uses: actions/cache@v4
+        with: { path: "build/qt\nbuild/qt-aarch64", key: "qt-${{ matrix.arch }}-${{ hashFiles('tools/qt/*') }}" }
+      - if: steps.have.outputs.cache-hit != 'true'
+        run: docker run --rm -v "$PWD:/w" debian:trixie sh /w/tools/qt/build.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: "qt-${{ matrix.arch }}", path: "build/qt*", retention-days: 1 }
+  image:
+    needs: [miria, qt]
+    strategy: { fail-fast: false, matrix: { include: [{ arch: x86_64, on: ubuntu-24.04 }, { arch: aarch64, on: ubuntu-24.04-arm }] } }
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 90
+    env: { ASTRA_ARCH: "${{ matrix.arch }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: "~/.cargo/registry\ntarget\ntoolchain/sysroot\ntoolchain/dl", key: "linux-${{ matrix.arch }}-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}", restore-keys: "linux-${{ matrix.arch }}-" }
+      - uses: actions/download-artifact@v4
+        with: { name: "miria-${{ matrix.arch }}", path: build/miria }
+      - uses: actions/download-artifact@v4
+        with: { name: "qt-${{ matrix.arch }}", path: build }
+      - uses: mlugg/setup-zig@v2
+        with: { version: 0.17.1 }
+      - name: What it needs
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*; sudo apt-get update -q >/dev/null || true
+          case $ASTRA_ARCH in x86_64) q="qemu-system-x86 ovmf";; aarch64) q="qemu-system-arm qemu-efi-aarch64 ipxe-qemu";; esac
+          sudo apt-get install -yq --no-install-recommends xorriso zstd musl-tools $q >/dev/null
+          rustup toolchain install $RUST --profile minimal && rustup default $RUST; cargo fetch --locked; chmod +x build/miria/*/*; find build -maxdepth 3
+      - run: cargo test -q --release --locked -p init -p astrad
+      - name: Our programs
+        run: |
+          cargo build --release --locked -p lyra -p release
+          tools/build.sh -p astrad -p lyra -p guest -p link -p init; tools/build.sh desktop; ls -la target/$ASTRA_ARCH-unknown-linux-*/release | grep -v '\.d$'
+      - name: The image
+        env: { LEVEL: "6" }
+        run: |
+          tools/image.sh test; o=$(ls -d build/image*); mkdir out; mv $o/astraOS-*.iso $o/packages.list $o/*.deb out/; cp $o/apt.log out/ || true; ls -la out; df -h . | tail -1
+      - name: Does it start?
+        if: ${{ matrix.arch == 'x86_64' }}
+        run: |
+          sudo chmod 666 /dev/kvm || true; python3 image/debian/look.py out/astraOS-*.iso pictures
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "pictures-${{ matrix.arch }}", path: pictures, retention-days: 7 }
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with: { name: "astraOS-${{ matrix.arch }}", path: out, retention-days: 3, compression-level: 0 }

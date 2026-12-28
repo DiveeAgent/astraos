@@ -1,0 +1,2 @@
+# Whoever has set the computer up may do everything, with their own password.
+%wheel ALL=(ALL:ALL) ALL

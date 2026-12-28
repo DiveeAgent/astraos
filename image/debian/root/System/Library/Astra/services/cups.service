@@ -1,0 +1,8 @@
+[Service]
+Description=Printers
+If=/usr/sbin/cupsd
+After=dbus
+Late=3
+RuntimeDirectory=cups cups/certs
+Exec=/usr/sbin/cupsd -f
+Restart=always

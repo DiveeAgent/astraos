@@ -1,0 +1,4 @@
+[Service]
+Description=The drivers of this computer's parts
+Type=oneshot
+Exec=/usr/bin/udevadm settle --timeout=20

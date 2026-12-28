@@ -1,0 +1,5 @@
+[Service]
+Description=iPhones and iPads on USB
+Late=2
+Exec=/usr/sbin/usbmuxd --foreground --user usbmux
+Restart=on-failure

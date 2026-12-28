@@ -1,0 +1,5 @@
+[Service]
+Description=Bluetooth
+After=dbus
+Exec=/usr/libexec/bluetooth/bluetoothd
+Restart=on-failure

@@ -1,0 +1,5 @@
+[Service]
+Description=Once a week SSDs hear what is free
+Type=oneshot
+Late=600
+Exec=/bin/sh -c 'f=/var/lib/astra/trimmed; [ -n "$$(find $$f -mtime -7 2>/dev/null)" ] || { fstrim -a; touch $$f; }'

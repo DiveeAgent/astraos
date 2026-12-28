@@ -1,0 +1,12 @@
+// What the people of this computer may do without being asked. There are no
+// login sessions of systemd here: what counts is the group somebody is in.
+polkit.addAdminRule(function(action, subject) { return ["unix-group:wheel"]; });
+polkit.addRule(function(action, subject) {
+    var a = action.id; function is(p) { return a.indexOf(p) === 0; }
+    if (!subject.isInGroup("users") && !subject.isInGroup("netdev")) return polkit.Result.NOT_HANDLED;
+    if (subject.isInGroup("netdev") && (is("org.freedesktop.NetworkManager.") || is("org.freedesktop.ModemManager1."))) return polkit.Result.YES;
+    if (is("org.freedesktop.login1.") && !is("org.freedesktop.login1.manage") && !is("org.freedesktop.login1.set-user-linger") && !is("org.freedesktop.login1.attach-device")) return polkit.Result.YES;
+    if (["org.freedesktop.udisks2.filesystem-mount", "org.freedesktop.udisks2.filesystem-mount-other-seat", "org.freedesktop.udisks2.encrypted-unlock", "org.freedesktop.udisks2.eject-media", "org.freedesktop.udisks2.power-off-drive", "org.freedesktop.udisks2.loop-setup"].indexOf(a) >= 0) return polkit.Result.YES;
+    if (is("net.reactivated.fprint.device.verify") || is("org.freedesktop.UPower.PowerProfiles.") || is("net.hadess.PowerProfiles.") || is("org.freedesktop.RealtimeKit1.") || is("org.freedesktop.color-manager.")) return polkit.Result.YES;
+    return polkit.Result.NOT_HANDLED;
+});

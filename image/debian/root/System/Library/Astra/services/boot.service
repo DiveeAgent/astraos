@@ -1,0 +1,6 @@
+[Service]
+Description=The first start after an update from FreeTNU
+Type=oneshot
+If=/var/lib/astra/moved
+Late=15
+Exec=/System/Core/astra-init kernel

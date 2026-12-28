@@ -1,0 +1,18 @@
+[package]
+name = "init"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The first program of the system: it starts and ends everything else, and draws the start"
+
+[lib]
+name = "ground"
+path = "src/lib.rs"
+
+[[bin]]
+name = "astra-init"
+path = "src/main.rs"
+
+[dependencies]
+libc = "0.2"

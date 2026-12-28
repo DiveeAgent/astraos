@@ -1,0 +1,9 @@
+#!/bin/sh
+# What the first small system carries besides: the picture of the start, and
+# what it needs to find the stick or to make an installed system the next version.
+case $1 in prereqs) exit 0;; esac
+. /usr/share/initramfs-tools/hook-functions
+copy_file binary /System/Core/astra-init /usr/sbin/astra-init
+mkdir -p "$DESTDIR/astra"; cp /System/Library/Astra/boot/start.splash /System/Library/Astra/boot/art "$DESTDIR/astra/"
+copy_exec /usr/sbin/e2fsck /usr/sbin; copy_exec /usr/sbin/logsave /usr/sbin; copy_exec /usr/sbin/fsck /usr/sbin; ln -sf e2fsck "$DESTDIR/usr/sbin/fsck.ext4"
+manual_add_modules loop squashfs overlay isofs vfat exfat ntfs3 ext4 nls_cp437 nls_iso8859-1 nls_utf8 nls_ascii usb_storage uas sr_mod cdrom sd_mod nvme mmc_block sdhci_pci sdhci_acpi vmd ahci virtio_blk virtio_scsi virtio_pci simpledrm

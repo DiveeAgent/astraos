@@ -1,0 +1,4 @@
+DPkg::Post-Invoke { "[ ! -S /run/astra-init ] || /System/Core/astra-init changed >/dev/null 2>&1 || true"; };
+APT::Install-Suggests "false";
+Acquire::Languages "none";
+Acquire::Retries "3";

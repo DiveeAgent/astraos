@@ -1,0 +1,3 @@
+#!/bin/sh
+# The kernel and its first system go where the computer starts from.
+exec /System/Core/astra-init kernel
