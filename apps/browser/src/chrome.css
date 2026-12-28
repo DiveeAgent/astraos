@@ -39,8 +39,9 @@
   .urlbarView-row-inner { border-radius: 7px !important; }
   #urlbar .urlbarView-row[selected] > .urlbarView-row-inner { background: var(--p-accent) !important; color: #fff !important; }
   #tabbrowser-tabpanels, .browserStack { background: var(--p-win) !important; }
-  .browserStack > browser { border-radius: 10px 10px 0 0 !important; }
-  :root[inFullscreen] .browserStack > browser { border-radius: 0 !important; }
+  /* The page's upper corners are round because two pieces of the frame lie over them. (With a radius on the page itself the engine draws all of it anew for every line that it is scrolled: five times the work.) */
+  .browserStack::after { content: ""; grid-area: 1 / 1; align-self: start; z-index: 1; height: 10px; pointer-events: none; background: radial-gradient(circle at 10px 10px, transparent 9.5px, var(--p-win) 10.5px) left / 10px 10px no-repeat, radial-gradient(circle at 0 10px, transparent 9.5px, var(--p-win) 10.5px) right / 10px 10px no-repeat; }
+  :root[inFullscreen] .browserStack::after { display: none; }
   menupopup, panel { --panel-border-radius: 12px !important; font-family: Inter, "Noto Sans", sans-serif !important; }
   /* menus: those of the right button look like the ones of the system (the engine has had two sets of names for this) */
   menupopup { --p-menu: light-dark(#f7f7f8, #242427); --p-edge: light-dark(#0000001f, #ffffff26);
