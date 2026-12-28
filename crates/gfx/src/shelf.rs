@@ -70,8 +70,8 @@ pub fn size(name: &str) -> Option<(f32, f32)> {
 fn hands() {
     static H: std::sync::Once = std::sync::Once::new(); H.call_once(|| { let n = std::thread::available_parallelism().map_or(2, |n| n.get()).saturating_sub(1).clamp(1, 3); for k in 0..n { let _ = std::thread::Builder::new().name(format!("pictures{k}")).spawn(|| { gentle(); loop { let (name, step, cover) = next(); read(&name, step, cover); } }); } });
 }
-#[cfg(target_os = "linux")] fn gentle() { unsafe extern "C" { fn setpriority(which: i32, who: u32, to: i32) -> i32; } unsafe { setpriority(0, 0, 10); } }
-#[cfg(not(target_os = "linux"))] fn gentle() {}
+#[cfg(target_os = "linux")] pub fn gentle() { unsafe extern "C" { fn setpriority(which: i32, who: u32, to: i32) -> i32; } unsafe { setpriority(0, 0, 10); } }
+#[cfg(not(target_os = "linux"))] pub fn gentle() {}
 /// What is to be read next. Sizes first: they take no time, and the window is laid out by them.
 fn next() -> (String, u32, bool) {
     let (m, more) = S.get().unwrap(); let mut g = m.lock().unwrap();

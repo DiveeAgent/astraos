@@ -61,7 +61,7 @@ impl Dev {
     fn cornered(&self) -> bool { let v: Vec<&Finger> = self.f.iter().filter(|f| f.on).collect(); v.len() == 1 && { let k = |a: &Axis, v: f32| (v - a.min) / (a.max - a.min).max(1.0); k(&self.x, v[0].x) > 0.68 && k(&self.y, v[0].y) > 0.80 } }
     fn flush(&mut self, now: f64, t: &Taste) {
         if self.at_new { self.at_new = false; let k = |a: &Axis, v: f32| ((v - a.min) / (a.max - a.min).max(1.0)).clamp(0.0, 1.0); self.out.push(Act::At(k(&self.x, self.at.0), k(&self.y, self.at.1))); if self.rel[0] != 0.0 && matches!(self.kind, Kind::Screen | Kind::Tablet) { self.rel[0] = 0.0; let d = self.touch; self.out.push(Act::In(InB::Button(0, d))); } }
-        if self.kind == Kind::Mouse && self.rel != [0.0; 2] { let dt = (now - self.last).clamp(0.001, 0.05) as f32; self.last = now; let v = self.rel[0].hypot(self.rel[1]) / dt; self.speed += (v - self.speed) * 0.35; let k = 2f32.powf((t.speed - 0.5) * 3.0) * (0.72 + 0.9 * (self.speed / 2200.0).min(1.2)); self.out.push(Act::Move(self.rel[0] * k, self.rel[1] * k)); self.rel = [0.0; 2]; }
+        if self.kind == Kind::Mouse && self.rel != [0.0; 2] { let dt = (now - self.last).clamp(0.0005, 0.05) as f32; self.last = now; let v = self.rel[0].hypot(self.rel[1]) / dt; self.speed += (v - self.speed) * 0.35; let k = 2f32.powf((t.speed - 0.5) * 3.0) * (0.72 + 0.9 * (self.speed / 2200.0).min(1.2)); self.out.push(Act::Move(self.rel[0] * k, self.rel[1] * k)); self.rel = [0.0; 2]; }
     }
     fn plain(&mut self, now: f64, t: &Taste) { self.flush(now, t); if self.wheel != [0.0; 2] { let s = if t.natural { 1.0 } else { -1.0 }; self.out.push(Act::In(InB::Wheel(self.wheel[0] * 56.0 * s, self.wheel[1] * 56.0 * s, true))); self.wheel = [0.0; 2]; } }
 
@@ -104,6 +104,15 @@ impl Repeat {
     pub fn due(&self) -> Option<f64> { self.key.map(|k| k.1) }
     pub fn take(&mut self, now: f64) -> Option<u32> { let k = self.key.as_mut()?; if now < k.1 { return None; } k.1 = (k.1 + 0.031).max(now); Some(k.0) }
 }
+/// Many small ways of the hand between two pictures become four: a mouse that reports a thousand times a second does not
+/// make everything under it be looked at a thousand times, and a line that somebody draws stays round.
+pub fn one_way(acts: Vec<Act>) -> Vec<Act> {
+    let mut v: Vec<Act> = Vec::with_capacity(acts.len()); let mut it = acts.into_iter().peekable();
+    while let Some(a) = it.next() {
+        let of = |a: &Act| match a { Act::Move(..) => 1, Act::At(..) => 2, _ => 0 }; let k = of(&a); if k == 0 { v.push(a); continue; } let mut run = vec![a]; while let Some(b) = it.next_if(|b| of(b) == k) { run.push(b); }
+        let n = run.len().div_ceil(4); for g in run.chunks(n) { v.push(match g[g.len() - 1] { Act::Move(..) => g.iter().fold(Act::Move(0.0, 0.0), |s, m| match (s, m) { (Act::Move(x, y), Act::Move(p, q)) => Act::Move(x + p, y + q), (s, _) => s }), Act::At(x, y) => Act::At(x, y), _ => continue }); }
+    } v
+}
 /// One device among several of the same sort.
 pub type Devs = HashMap<i32, Dev>;
 
@@ -114,6 +123,14 @@ mod tests {
     fn pad() -> Dev { let a = |m| Axis { min: 0.0, max: m, res: 12.0, now: 0.0 }; Dev::new(Kind::Pad, a(1260.0), a(780.0)) }
     fn put(d: &mut Dev, t: f64, f: &[(u16, i32, i32, i32)]) -> Vec<Act> { let mut o = vec![]; for (s, id, x, y) in f { o.extend(d.event(3, 0x2f, *s as i32, t, &T)); if *id != 0 { o.extend(d.event(3, 0x39, *id, t, &T)); } if *id >= 0 { o.extend(d.event(3, 0x35, *x, t, &T)); o.extend(d.event(3, 0x36, *y, t, &T)); } } o.extend(d.event(0, 0, 0, t, &T)); o }
     fn b(v: &[Act]) -> Vec<InB> { v.iter().filter_map(|a| if let Act::In(i) = a { Some(*i) } else { None }).collect() }
+    #[test]
+    fn ways() {
+        // the same way of the hand comes to the same, whether we read it at once or late
+        let go = |step: usize| { let mut d = Dev::new(Kind::Mouse, Default::default(), Default::default()); let mut x = 0.0; let mut v = vec![]; for i in 0..64 { let t = i as f64 * 0.008; v.extend(d.event(2, 0, 9, t, &T)); v.extend(d.event(0, 0, 0, t, &T)); if v.len() >= step { for a in one_way(std::mem::take(&mut v)) { if let Act::Move(a, _) = a { x += a; } } } } for a in one_way(v) { if let Act::Move(a, _) = a { x += a; } } x };
+        assert!((go(1) - go(12)).abs() < 0.01);
+        let v = one_way(vec![Act::Move(1.0, 0.0); 16]); assert_eq!(v, vec![Act::Move(4.0, 0.0); 4]);
+        let v = one_way(vec![Act::At(0.1, 0.1), Act::At(0.2, 0.2), Act::In(InB::Button(0, true)), Act::At(0.3, 0.3)]); assert_eq!(v.len(), 4);
+    }
     #[test]
     fn touchpad() {
         let mut d = pad(); let mut o = put(&mut d, 0.0, &[(0, 5, 600, 400)]); o.extend(put(&mut d, 0.08, &[(0, -1, 0, 0)])); assert_eq!(b(&o), [Button(0, true)]); assert_eq!(b(&d.late(0.3)), [Button(0, false)]);

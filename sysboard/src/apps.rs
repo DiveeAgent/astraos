@@ -24,7 +24,7 @@ impl Apps {
         for d in desktops() { for e in std::fs::read_dir(d).into_iter().flatten().flatten() { let p = e.path(); if p.extension().is_some_and(|x| x == "desktop") && !engine(&p) { if let Some(mut a) = desktop(&p, lang) { if linked.contains(&p) { a.developer = false; a.linked = true; } if !v.iter().any(|o| o.id == a.id) { v.push(a); } } } } }
         // (what the person added themself lies somewhere else, and is only known from there)
         for p in &linked { if let Some(mut a) = desktop(p, lang) { a.developer = false; a.linked = true; if !v.iter().any(|o| o.id == a.id) { v.push(a); } } }
-        (v, self.rest) = v.into_iter().partition(|a| developer || !a.developer && (a.system || a.exec.is_empty() || a.linked || a.path.to_string_lossy().contains("flatpak"))); v.sort_by_key(|a| a.name.to_lowercase()); self.all = v; true
+        (v, self.rest) = v.into_iter().partition(|a| developer || !a.developer && (a.system || a.exec.is_empty() || a.linked || a.path.to_string_lossy().contains("flatpak"))); v.sort_by_key(|a| a.name.to_lowercase()); gfx::assets::warm(v.iter().filter(|a| !a.hidden).map(|a| a.icon.clone()).collect(), 256.0); self.all = v; true
     }
     pub fn get(&self, id: &str) -> Option<&App> { self.all.iter().chain(&self.guests).find(|a| a.id == id) }
     pub fn guest(&mut self, id: &str, mut name: String, mut icon: String) {

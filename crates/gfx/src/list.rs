@@ -84,6 +84,14 @@ pub enum Op {
 pub struct Item { pub op: Op, pub clip: IRect, pub round: Option<Arc<Shape>>, pub b: IRect, pub h: u64 }
 #[derive(Default, Clone)]
 pub struct List { pub items: Vec<Item> }
+impl List {
+    /// The picture that is all there is to see on a screen of this size, dot for dot: a game or a film that has the whole
+    /// of it, with nothing above. The card can show such a one from where the program drew it.
+    pub fn sole(&self, w: i32, h: i32) -> Option<&Arc<Image>> {
+        let all = IRect { x0: 0, y0: 0, x1: w, y1: h }; let l = self.items.iter().rev().find(|i| !i.b.and(&all).is_empty())?; if l.round.is_some() || l.b.and(&all) != all { return None; }
+        match &l.op { Op::Pic { i, s, m, a: 255, tint: None, whole: true, .. } if i.opaque && (i.w, i.h) == (w, h) && m[1].abs() < 0.5 && m[3].abs() < 0.5 && s.solid().holds(&all) => Some(i), _ => None }
+    }
+}
 
 pub struct H(pub u64);
 impl H {

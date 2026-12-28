@@ -3,6 +3,8 @@ use crate::board::{Board, In, Mode};
 use crate::{conf::Conf, input::*, keymap::Keymap};
 use gfx::{irect, IRect, Image, Region};
 use std::ffi::CString;
+use crate::way::Done;
+use std::rc::Rc;
 use std::sync::Arc;
 
 // ---- system calls
@@ -20,6 +22,7 @@ fn clock(c: i32) -> f64 { let mut t: libc::timespec = unsafe { std::mem::zeroed(
 #[repr(C)] #[derive(Default)] struct Fb { id: u32, w: u32, h: u32, pitch: u32, bpp: u32, depth: u32, handle: u32 }
 #[repr(C)] #[derive(Default)] struct Dumb { h: u32, w: u32, bpp: u32, flags: u32, handle: u32, pitch: u32, size: u64 }
 #[repr(C)] #[derive(Default)] struct Map { handle: u32, pad: u32, off: u64 }
+#[repr(C)] #[derive(Default)] struct Fb2 { id: u32, w: u32, h: u32, four: u32, flags: u32, handles: [u32; 4], pitches: [u32; 4], offsets: [u32; 4], order: [u64; 4] }
 #[repr(C)] #[derive(Default)] struct Flip { crtc: u32, fb: u32, flags: u32, res: u32, data: u64 }
 #[repr(C)] #[derive(Default)] struct Cur { flags: u32, crtc: u32, x: i32, y: i32, w: u32, h: u32, handle: u32 }
 #[repr(C)] #[derive(Default)] struct Dirty { fb: u32, flags: u32, color: u32, n: u32, clips: u64 }
@@ -28,15 +31,22 @@ fn clock(c: i32) -> f64 { let mut t: libc::timespec = unsafe { std::mem::zeroed(
 
 /// Memory the screen reads from.
 struct Buf { fb: u32, handle: u32, pitch: usize, size: usize, at: *mut u8, pend: Region, w: u32, h: u32, /// the same memory, for the graphics card
-    far: Option<Arc<Image>> }
+    far: Option<Arc<Image>>, /// the card's driver made it: the processor cannot reach it
+    bo: Option<crate::egl::Bo> }
 impl Buf {
+    fn own(fd: i32, w: u32, h: u32) -> Option<Buf> {
+        let b = crate::egl::own_screen(fd, w, h)?; let mut f = Fb2 { w, h, four: crate::egl::XR24, handles: [b.handle, 0, 0, 0], pitches: [b.pitch, 0, 0, 0], offsets: [b.offset, 0, 0, 0], ..Default::default() };
+        if b.order != crate::egl::NONE { f.order[0] = b.order; f.flags = 2; } if !ctl(fd, 0xb8, &mut f) { (f.flags, f.order[0]) = (0, 0); if !ctl(fd, 0xb8, &mut f) { crate::egl::end_screen(fd, &b); return None; } }
+        let mut c = gfx::Rec::new(w as i32, h as i32, 1.0); c.fill(gfx::rect(0.0, 0.0, w as f32, h as f32), 0.0, gfx::hex(0)); gfx::gl::paint(&b.far, &c.list, &Region(vec![irect(0, 0, w as i32, h as i32)])); gfx::gl::done(true);
+        Some(Buf { fb: f.id, handle: b.handle, pitch: b.pitch as usize, size: 0, at: std::ptr::null_mut(), pend: Region::default(), w, h, far: Some(b.far.clone()), bo: Some(b) })
+    }
     fn new(fd: i32, w: u32, h: u32, show: bool) -> Option<Buf> {
         let mut d = Dumb { h, w, bpp: 32, ..Default::default() }; if !ctl(fd, 0xb2, &mut d) { return None; } let mut f = Fb { w, h, pitch: d.pitch, bpp: 32, depth: 24, handle: d.handle, ..Default::default() }; if show && !ctl(fd, 0xae, &mut f) { return None; }
         let mut m = Map { handle: d.handle, ..Default::default() }; if !ctl(fd, 0xb3, &mut m) { return None; } let at = unsafe { libc::mmap(std::ptr::null_mut(), d.size as usize, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_SHARED, fd, m.off as _) }; if at == libc::MAP_FAILED { return None; }
-        unsafe { std::ptr::write_bytes(at as *mut u8, 0, d.size as usize); } Some(Buf { fb: f.id, handle: d.handle, pitch: d.pitch as usize, size: d.size as usize, at: at as *mut u8, pend: Region::default(), w, h, far: if show { crate::egl::of_screen(fd, d.handle, w, h, d.pitch) } else { None } })
+        unsafe { std::ptr::write_bytes(at as *mut u8, 0, d.size as usize); } Some(Buf { fb: f.id, handle: d.handle, pitch: d.pitch as usize, size: d.size as usize, at: at as *mut u8, pend: Region::default(), w, h, far: if show { crate::egl::of_screen(fd, d.handle, w, h, d.pitch) } else { None }, bo: None })
     }
-    fn free(self, fd: i32) { unsafe { libc::munmap(self.at as _, self.size); } let mut f = self.fb; if f != 0 { ctl(fd, 0xaf, &mut f); } let mut h = self.handle; ctl(fd, 0xb4, &mut h); }
-    fn put(&self, i: &Image, r: &IRect) { copy(self.at, self.pitch, i, r); }
+    fn free(self, fd: i32) { if let Some(b) = &self.bo { let mut f = self.fb; ctl(fd, 0xaf, &mut f); crate::egl::end_screen(fd, b); return; } unsafe { libc::munmap(self.at as _, self.size); } let mut f = self.fb; if f != 0 { ctl(fd, 0xaf, &mut f); } let mut h = self.handle; ctl(fd, 0xb4, &mut h); }
+    fn put(&self, i: &Image, r: &IRect) { if self.at.is_null() { return; } copy(self.at, self.pitch, i, r); }
     /// The card copies the picture here, as large as it fits, and puts the pointer on it.
     fn paint(&self, i: &Arc<Image>, r: &Region, soft: Option<(&Arc<Image>, i32, i32)>) -> bool {
         let Some(far) = &self.far else { return false }; let (w, h) = (self.w as f32, self.h as f32); let mut c = gfx::Rec::new(self.w as i32, self.h as i32, 1.0); let k = (w / i.w as f32).min(h / i.h as f32); let to = gfx::rect(((w - i.w as f32 * k) / 2.0).floor(), ((h - i.h as f32 * k) / 2.0).floor(), (i.w as f32 * k).floor(), (i.h as f32 * k).floor()); let same = (i.w, i.h) == (self.w as i32, self.h as i32); c.image(i, None, to, 0.0, None);
@@ -44,12 +54,12 @@ impl Buf {
     }
     /// What has changed since it was last its turn, and the pointer if it is drawn by hand; true: the card did it.
     fn fill(&mut self, i: &Arc<Image>, soft: Option<(&Arc<Image>, i32, i32)>) -> bool {
-        let p = std::mem::take(&mut self.pend); let mut all = p.clone(); if let Some((c, x, y)) = soft { all.add(irect(x, y, x + c.w, y + c.h).and(&i.rect())); } let far = i.place() != gfx::image::HERE && self.paint(i, &all, soft); if far { gfx::gl::done(false); } else { for x in &p.0 { self.put(i, x); } }
+        let p = std::mem::take(&mut self.pend); let mut all = p.clone(); if let Some((c, x, y)) = soft { all.add(irect(x, y, x + c.w, y + c.h).and(&i.rect())); } let far = i.place() != gfx::image::HERE && self.paint(i, &all, soft); if far { gfx::gl::done(false); } else if self.at.is_null() { self.pend = p; return false; } else { for x in &p.0 { self.put(i, x); } }
         if let Some((c, x, y)) = soft { let r = irect(x, y, x + c.w, y + c.h).and(&i.rect()); if !far { for yy in r.y0..r.y1 { for xx in r.x0..r.x1 { let s = c.px()[((yy - y) * c.w + xx - x) as usize]; let a = s >> 24; if a == 0 { continue; } let q = unsafe { (self.at.add(yy as usize * self.pitch) as *mut u32).add(xx as usize) }; let d = i.px()[(yy * i.w + xx) as usize]; let m = |sh: u32| ((s >> sh & 255) + (d >> sh & 255) * (255 - a) / 255).min(255) << sh; unsafe { q.write_volatile(m(16) | m(8) | m(0)); } } } } self.pend.add(r); } far
     }
     /// The picture as large as it fits here, by hand.
     fn fit(&self, i: &Arc<Image>, r: &Region, m: &Info) {
-        let b = self; let (w, h) = (m.hd as i32, m.vd as i32); if (w, h) == (i.w, i.h) { for x in &r.0 { b.put(i, x); } return; }
+        let b = self; if b.at.is_null() { return; } let (w, h) = (m.hd as i32, m.vd as i32); if (w, h) == (i.w, i.h) { for x in &r.0 { b.put(i, x); } return; }
         let k = (w as f32 / i.w as f32).min(h as f32 / i.h as f32); let (tw, th) = ((i.w as f32 * k) as i32, (i.h as f32 * k) as i32); let (ox, oy) = ((w - tw) / 2, (h - th) / 2); let l = i.level(k); let (lw, lh, l) = (l.w, l.h, l.px()); struct P(*mut u8); unsafe impl Sync for P {} let at = P(b.at); let pitch = b.pitch; gfx::pool::pool().run(th as usize, &|y| { let at = &at; let sy = (y as f32 + 0.5) / th as f32 * lh as f32; let q = unsafe { (at.0.add((y as i32 + oy) as usize * pitch) as *mut u32).add(ox as usize) }; for x in 0..tw { let s = gfx::image::sample(l, lw, lh, (x as f32 + 0.5) / tw as f32 * lw as f32, sy); unsafe { q.add(x as usize).write(s); } } });
     }
 }
@@ -60,7 +70,27 @@ fn copy(at: *mut u8, pitch: usize, i: &Image, r: &IRect) {
 }
 /// A screen that is plugged in, as it was found.
 #[derive(Clone)] struct Plug { conn: u32, crtc: u32, modes: Vec<Info>, mm: (u32, u32), inner: bool, dpms: u32 }
-pub struct Screen { fd: i32, plug: Plug, mode: Info, bufs: Vec<Buf>, front: usize, pub flying: bool, flips: bool, hw: bool, cur: Option<Buf>, cw: u32, shown: Option<(u64, i32, i32)>, saved: Option<Crtc>, pub flip_at: f64, off: bool, others: Vec<(Plug, Buf, Info)>, /// pictures that have appeared, and when the one under way was handed over
+/// Memory of a program that the screen shows as it is: it does not get it back before the screen has something else.
+struct Guest(Rc<Done>);
+impl Guest { fn new(d: &Rc<Done>) -> Guest { d.on.set(d.on.get() + 1); Guest(d.clone()) } }
+impl Drop for Guest { fn drop(&mut self) { self.0.on.set(self.0.on.get() - 1); } }
+/// The card forgets its name for this memory.
+pub fn unframe(f: (u32, i32)) { let mut id = f.0; if id > 1 { ctl(f.1, 0xaf, &mut id); } }
+/// ... and here it gets one. It is said to have no transparent dots (the programs said so), which is what our own has too.
+fn frame(fd: i32, d: &Done) -> u32 {
+    let mut f = Fb2 { w: d.w as u32, h: d.h as u32, four: crate::egl::XR24, ..Default::default() }; let mut got = vec![]; let mut ok = d.planes.len() <= 4;
+    for (i, p) in d.planes.iter().enumerate().take(4) { let mut h = [0u32, 0, p.0 as u32]; if !ctl(fd, 0x2e, &mut h) { ok = false; break; } if !got.contains(&h[0]) { got.push(h[0]); } f.handles[i] = h[0]; f.offsets[i] = p.1; f.pitches[i] = p.2; if p.3 != crate::egl::NONE { f.order[i] = p.3; f.flags = 2; } }
+    // (a driver that knows no orders refuses the word itself: rows one after the other are what it takes it for anyway)
+    ok = ok && (ctl(fd, 0xb8, &mut f) || f.flags != 0 && d.planes.iter().all(|p| p.3 == 0) && { f.flags = 0; ctl(fd, 0xb8, &mut f) }); for h in got { let mut c = [h, 0]; ctl(fd, 0x09, &mut c); } if ok { f.id } else { 1 }
+}
+pub struct Screen { /// what is shown of others, and what is on its way
+    guest: Option<Guest>, coming: Option<Guest>, /// orders of memory that the card does not show; not before this time again
+    never: Vec<u64>, later: f64, /// so many pictures have appeared sooner than a panel could show them: such a card (a virtual one) paces nobody
+    quick: u8, /// the plain memory is of no use to the card: its driver makes ours
+    own: bool, fd: i32, plug: Plug, mode: Info, bufs: Vec<Buf>, front: usize, /// the one that is seen while the next is under way, one that is drawn and waits for that
+    seen: usize, ready: Option<usize>, /// until when pictures are drawn ahead, for how long the next time, and how long that has helped
+    ahead: f64, spell: f64, /// number of the last picture, as the card counts
+    pub seq: u32, pub flying: bool, flips: bool, hw: bool, cur: Option<Buf>, cw: u32, shown: Option<(u64, i32, i32)>, saved: Option<Crtc>, pub flip_at: f64, off: bool, others: Vec<(Plug, Buf, Info)>, /// pictures that have appeared, and when the one under way was handed over
     pub came: u32, flew: f64, /// the card does not say that a picture has appeared: whatever is asked of it may take many seconds
     pub blind: bool, stuck: u8, /// for tests (astra.flip=lost): nothing is heard of it
     deaf: bool }
@@ -70,9 +100,11 @@ const PATIENCE: [f64; 2] = [2.5, 5.0];
 const STUCK: f64 = 5.0;
 /// The desktop fell again and again, or the card hung: no card, no second picture, no pointer of its own.
 pub fn safe() -> bool { std::env::var_os("ASTRA_SAFE").is_some() }
-fn plugs(fd: i32) -> Vec<Plug> {
+/// `probe`: every socket is asked anew who is there. That takes tens of milliseconds for each, in which nothing is drawn:
+/// only when something was plugged in or out. Otherwise the card says what it knows.
+fn plugs(fd: i32, probe: bool) -> Vec<Plug> {
     let mut r: Res = unsafe { std::mem::zeroed() }; if !ctl(fd, 0xa0, &mut r) { return vec![]; } let (mut c, mut n, mut e, mut f) = (vec![0u32; r.nc as usize], vec![0u32; r.nn as usize], vec![0u32; r.ne as usize], vec![0u32; r.nf as usize]); r.crtcs = c.as_mut_ptr() as u64; r.conns = n.as_mut_ptr() as u64; r.encs = e.as_mut_ptr() as u64; r.fbs = f.as_mut_ptr() as u64; if !ctl(fd, 0xa0, &mut r) { return vec![]; }
-    let mut out: Vec<Plug> = vec![]; for id in n { let mut k: Conn = unsafe { std::mem::zeroed() }; k.id = id; if !ctl(fd, 0xa7, &mut k) || k.on != 1 || k.nm == 0 { continue; }
+    let mut out: Vec<Plug> = vec![]; for id in n { let mut one: Info = unsafe { std::mem::zeroed() }; let mut k: Conn = unsafe { std::mem::zeroed() }; k.id = id; if !probe { k.nm = 1; k.modes = &mut one as *mut Info as u64; } if !ctl(fd, 0xa7, &mut k) || k.on != 1 || k.nm == 0 { continue; }
         let zero: Info = unsafe { std::mem::zeroed() }; let (mut m, mut p, mut v, mut es) = (vec![zero; k.nm as usize], vec![0u32; k.np as usize], vec![0u64; k.np as usize], vec![0u32; k.ne as usize]); k.modes = m.as_mut_ptr() as u64; k.props = p.as_mut_ptr() as u64; k.vals = v.as_mut_ptr() as u64; k.encs = es.as_mut_ptr() as u64; if !ctl(fd, 0xa7, &mut k) { continue; } m.truncate(k.nm as usize); if m.is_empty() { continue; }
         let mut dpms = 0; for q in &p { let mut x: Prop = unsafe { std::mem::zeroed() }; x.id = *q; if ctl(fd, 0xaa, &mut x) && x.name.starts_with(b"DPMS\0") { dpms = *q; } }
         let mut crtc = 0; let mut first = vec![k.enc]; first.extend(&es); for q in first { let mut x = Enc { id: q, ..Default::default() }; if q == 0 || !ctl(fd, 0xa6, &mut x) { continue; } let free = |c: u32| !out.iter().any(|o| o.crtc == c); if x.crtc != 0 && free(x.crtc) { crtc = x.crtc; break; } if let Some((_, c)) = c.iter().enumerate().find(|(i, c)| x.can >> i & 1 != 0 && free(**c)) { crtc = *c; break; } }
@@ -85,18 +117,22 @@ fn asked(s: &str) -> Option<(u32, u32, u32)> { let (z, hz) = s.split_once('@')?;
 impl Screen {
     pub fn open() -> Option<Screen> {
         for i in 0..4 { let fd = open(&format!("/dev/dri/card{i}"), libc::O_RDWR | libc::O_NONBLOCK); if fd < 0 { continue; } unsafe { libc::ioctl(fd, ioc(0, b'd', 0x1e, 0) as _); }
-            let mut cap = [1u64, 0]; let dumb = loop { let r = unsafe { libc::ioctl(fd, ioc(3, b'd', 0x0c, 16) as _, cap.as_mut_ptr()) }; break r == 0 && cap[1] != 0 }; let v = plugs(fd); if !dumb || v.is_empty() { unsafe { libc::close(fd); } continue; }
+            let mut cap = [1u64, 0]; let dumb = loop { let r = unsafe { libc::ioctl(fd, ioc(3, b'd', 0x0c, 16) as _, cap.as_mut_ptr()) }; break r == 0 && cap[1] != 0 }; let v = plugs(fd, true); if !dumb || v.is_empty() { unsafe { libc::close(fd); } continue; }
             let plug = v[0].clone(); let mode = best(&plug.modes);
             let mut old: Crtc = unsafe { std::mem::zeroed() }; old.id = plug.crtc; let saved = ctl(fd, 0xa1, &mut old).then_some(old); cap = [8, 0]; unsafe { libc::ioctl(fd, ioc(3, b'd', 0x0c, 16) as _, cap.as_mut_ptr()); } let cw = (cap[1] as u32).clamp(64, 256);
-            let mut s = Screen { fd, plug, mode, bufs: vec![], front: 0, flying: false, flips: true, hw: false, cur: None, cw, shown: None, saved, flip_at: 0.0, off: false, others: vec![], came: 0, flew: 0.0, blind: false, stuck: 0, deaf: std::fs::read_to_string("/proc/cmdline").unwrap_or_default().split_whitespace().any(|w| w == "astra.flip=lost") }; if !s.set(mode) { crate::log(&format!("card{i}: the mode cannot be set")); unsafe { libc::close(fd); } continue; }
+            let mut s = Screen { guest: None, coming: None, never: vec![], later: 0.0, quick: 0, own: false, fd, plug, mode, bufs: vec![], front: 0, seen: 0, ready: None, ahead: 0.0, spell: 1.0, seq: 0, flying: false, flips: true, hw: false, cur: None, cw, shown: None, saved, flip_at: 0.0, off: false, others: vec![], came: 0, flew: 0.0, blind: false, stuck: 0, deaf: std::fs::read_to_string("/proc/cmdline").unwrap_or_default().split_whitespace().any(|w| w == "astra.flip=lost") }; if !s.set(mode) { crate::log(&format!("card{i}: the mode cannot be set")); unsafe { libc::close(fd); } continue; }
             s.cur = if safe() { None } else { Buf::new(fd, cw, cw, false) }; s.hw = s.cur.is_some(); s.mirror(v[1..].to_vec()); return Some(s); } None
     }
-    fn set(&mut self, m: Info) -> bool { let (w, h) = (m.hd as u32, m.vd as u32); let Some(a) = Buf::new(self.fd, w, h, true) else { return false }; let b = if safe() { None } else { Buf::new(self.fd, w, h, true) }; let mut c = self.plug.conn; let mut k: Crtc = unsafe { std::mem::zeroed() }; k.conns = &mut c as *mut u32 as u64; k.n = 1; k.id = self.plug.crtc; k.fb = a.fb; k.valid = 1; k.mode = m; if !ctl(self.fd, 0xa2, &mut k) { a.free(self.fd); if let Some(b) = b { b.free(self.fd); } return false; } for o in std::mem::take(&mut self.bufs) { o.free(self.fd); } self.flips = b.is_some(); self.bufs = std::iter::once(a).chain(b).collect(); self.front = 0; self.flying = false; self.mode = m; let all = irect(0, 0, w as i32, h as i32); for b in &mut self.bufs { b.pend.add(all); } self.shown = None; true }
+    fn make(&self, w: u32, h: u32) -> Option<Buf> { if self.own && crate::egl::on() { if let Some(b) = Buf::own(self.fd, w, h) { return Some(b); } } Buf::new(self.fd, w, h, true) }
+    fn set(&mut self, m: Info) -> bool { let (w, h) = (m.hd as u32, m.vd as u32); let Some(a) = self.make(w, h) else { return false }; let b = if safe() { None } else { self.make(w, h) }; let mut c = self.plug.conn; let mut k: Crtc = unsafe { std::mem::zeroed() }; k.conns = &mut c as *mut u32 as u64; k.n = 1; k.id = self.plug.crtc; k.fb = a.fb; k.valid = 1; k.mode = m; if !ctl(self.fd, 0xa2, &mut k) { a.free(self.fd); if let Some(b) = b { b.free(self.fd); } return false; } for o in std::mem::take(&mut self.bufs) { o.free(self.fd); } self.flips = b.is_some(); self.bufs = std::iter::once(a).chain(b).collect(); self.front = 0; self.seen = 0; self.ready = None; self.flying = false; (self.guest, self.coming) = (None, None); self.mode = m; self.third(); let all = irect(0, 0, w as i32, h as i32); for b in &mut self.bufs { b.pend.add(all); } self.shown = None; true }
+    /// Where the card draws, a picture may take longer than the screen shows one: with a third memory the next is begun
+    /// meanwhile, and such pictures come late but one after the other, not each second time.
+    fn third(&mut self) { if self.bufs.len() == 2 && crate::egl::on() { if let Some(mut b) = self.make(self.mode.hd as u32, self.mode.vd as u32) { b.pend.add(irect(0, 0, self.mode.hd as i32, self.mode.vd as i32)); self.bufs.push(b); } } }
     /// Other screens show the same, as large as it fits.
-    fn mirror(&mut self, v: Vec<Plug>) { for (_, b, _) in std::mem::take(&mut self.others) { b.free(self.fd); } for p in v { let m = *p.modes.iter().find(|m| m.hd == self.mode.hd && m.vd == self.mode.vd).or(p.modes.iter().find(|m| m.ty & 8 != 0)).unwrap_or(&p.modes[0]); let Some(b) = Buf::new(self.fd, m.hd as u32, m.vd as u32, true) else { continue }; let mut c = p.conn; let mut k: Crtc = unsafe { std::mem::zeroed() }; k.conns = &mut c as *mut u32 as u64; k.n = 1; k.id = p.crtc; k.fb = b.fb; k.valid = 1; k.mode = m; if ctl(self.fd, 0xa2, &mut k) { self.others.push((p, b, m)); } else { b.free(self.fd); } } }
+    fn mirror(&mut self, v: Vec<Plug>) { for (_, b, _) in std::mem::take(&mut self.others) { b.free(self.fd); } for p in v { let m = *p.modes.iter().find(|m| m.hd == self.mode.hd && m.vd == self.mode.vd).or(p.modes.iter().find(|m| m.ty & 8 != 0)).unwrap_or(&p.modes[0]); let Some(b) = self.make(m.hd as u32, m.vd as u32) else { continue }; let mut c = p.conn; let mut k: Crtc = unsafe { std::mem::zeroed() }; k.conns = &mut c as *mut u32 as u64; k.n = 1; k.id = p.crtc; k.fb = b.fb; k.valid = 1; k.mode = m; if ctl(self.fd, 0xa2, &mut k) { self.others.push((p, b, m)); } else { b.free(self.fd); } } }
     /// The graphics card draws from now on, if there is one that can.
-    pub fn light(&mut self) { if safe() { crate::log("graphics: safe start, the processor draws"); return; } if !crate::egl::start(self.fd) { return; } for b in self.bufs.iter_mut().chain(self.others.iter_mut().map(|o| &mut o.1)) { b.far = crate::egl::of_screen(self.fd, b.handle, b.w, b.h, b.pitch as u32); } if self.bufs.iter().any(|b| b.far.is_none()) { crate::log("graphics: the card cannot paint on the screen, pictures are copied"); } }
-    pub fn dark(&mut self) { for b in self.bufs.iter_mut().chain(self.others.iter_mut().map(|o| &mut o.1)) { b.far = None; } }
+    pub fn light(&mut self) { if safe() { crate::log("graphics: safe start, the processor draws"); return; } if !crate::egl::start(self.fd) { return; } self.third(); for b in self.bufs.iter_mut().chain(self.others.iter_mut().map(|o| &mut o.1)) { b.far = crate::egl::of_screen(self.fd, b.handle, b.w, b.h, b.pitch as u32); } if crate::egl::plain_blind() || self.bufs.iter().any(|b| b.far.is_none()) { self.own = true; let m = self.mode; let ok = self.set(m) && self.bufs.iter().all(|b| b.bo.is_some()); if ok { crate::log("graphics: the card's driver makes the memory of the screen"); let v: Vec<Plug> = self.others.iter().map(|o| o.0.clone()).collect(); self.mirror(v); } else { self.own = false; self.set(m); } } if self.bufs.iter().any(|b| b.far.is_none()) { crate::log("graphics: the card cannot paint on the screen, pictures are copied"); } }
+    pub fn dark(&mut self) { if self.own { self.own = false; let m = self.mode; self.set(m); let v: Vec<Plug> = self.others.iter().map(|o| o.0.clone()).collect(); self.mirror(v); } for b in self.bufs.iter_mut().chain(self.others.iter_mut().map(|o| &mut o.1)) { b.far = None; } }
     pub fn size(&self) -> (i32, i32) { (self.mode.hd as i32, self.mode.vd as i32) }
     /// How many dots make one of ours, for this panel.
     pub fn scale(&self) -> f32 { let (w, h) = self.size(); let mm = self.plug.mm.0 as f32; let dpi = if mm > 60.0 { w as f32 / mm * 25.4 } else { 96.0 }; let k = if self.plug.inner { dpi / 106.0 } else { dpi / 98.0 }; let k = k.clamp(1.0, 3.0).min((h as f32 / 720.0).max(0.8)).min((w as f32 / 1180.0).max(0.8)); if k > 0.99 && k < 1.13 { 1.0 } else { (k * 20.0).round() / 20.0 } }
@@ -108,7 +144,7 @@ impl Screen {
     pub fn fd(&self) -> i32 { self.fd }
     /// Something was plugged in or out.
     /// true: the picture has another size now (another screen was connected in the place of the first one).
-    pub fn look(&mut self, want: &str) -> bool { if self.blind { return false; } let v = plugs(self.fd); let list = |p: &Plug| p.modes.iter().map(|m| (m.hd, m.vd, m.hz)).collect::<Vec<_>>(); let mut new = false;
+    pub fn look(&mut self, want: &str, probe: bool) -> bool { if self.blind { return false; } let v = plugs(self.fd, probe); let list = |p: &Plug| p.modes.iter().map(|m| (m.hd, m.vd, m.hz)).collect::<Vec<_>>(); let mut new = false;
         let main = v.iter().find(|p| p.conn == self.plug.conn).or(v.first()); if let Some(p) = main.filter(|p| p.conn != self.plug.conn || list(p) != list(&self.plug)) {
             let p = p.clone(); let was = (self.size(), self.plug.clone()); let other = p.conn != self.plug.conn; if other { self.mirror(vec![]); } self.plug = p; let m = asked(want).and_then(|(w, h, hz)| self.plug.modes.iter().find(|m| (m.hd as u32, m.vd as u32, m.hz) == (w, h, hz)).copied()).unwrap_or_else(|| best(&self.plug.modes)); let same = !other && (m.hd, m.vd, m.hz) == (self.mode.hd, self.mode.vd, self.mode.hz);
             if same || self.set(m) { crate::log(&format!("another screen: {} x {}, {} Hz", m.hd, m.vd, m.hz)); new = self.size() != was.0 || other; } else { self.plug = was.1; } } let ids: Vec<u32> = v.iter().map(|p| p.conn).collect(); let have: Vec<u32> = std::iter::once(self.plug.conn).chain(self.others.iter().map(|o| o.0.conn)).collect(); if ids != have { if let Some(i) = v.iter().position(|p| p.conn == self.plug.conn) { let mut v = v; v.remove(i); self.mirror(v); } } for b in &mut self.bufs { b.pend.add(irect(0, 0, self.mode.hd as i32, self.mode.vd as i32)); } new }
@@ -118,7 +154,7 @@ impl Screen {
     /// Is the picture under way overdue? true: from now on nothing is asked of the card any more. The picture goes
     /// into all of its memory, so that it is seen whichever part the card shows.
     pub fn late(&mut self) -> bool { if self.blind || !self.flying || now() - self.flew < PATIENCE[(self.came > 0) as usize] { return false; } self.give_up(&format!("a picture has not appeared for {:.1} s ({} have)", now() - self.flew, self.came)); true }
-    fn give_up(&mut self, why: &str) { if self.blind { return; } crate::log(&format!("screen: {why}; pictures go straight into its memory")); self.blind = true; self.flying = false; self.shown = None; let all = irect(0, 0, self.mode.hd as i32, self.mode.vd as i32); for b in &mut self.bufs { b.pend.add(all); } }
+    fn give_up(&mut self, why: &str) { if self.blind { return; } crate::log(&format!("screen: {why}; pictures go straight into its memory")); self.blind = true; self.flying = false; self.ready = None; self.shown = None; let all = irect(0, 0, self.mode.hd as i32, self.mode.vd as i32); for b in &mut self.bufs { b.pend.add(all); } }
     /// Nothing is asked of the card: each of its parts gets the same picture.
     fn show_blind(&mut self, i: &Arc<Image>, r: &Region, soft: Option<(&Arc<Image>, i32, i32)>) {
         for b in &mut self.bufs { for x in &r.0 { b.pend.add(*x); } b.fill(i, soft); } for (_, b, m) in &self.others { b.fit(i, r, m); } self.flip_at = now();
@@ -134,13 +170,37 @@ impl Screen {
         let mut d = Dirty { fb, ..Default::default() }; if ctl(self.fd, 0xb1, &mut d) { return true; } for _ in 0..50 { let mut f = Flip { crtc: self.plug.crtc, fb, ..Default::default() }; if ctl(self.fd, 0xb0, &mut f) { return true; } if std::io::Error::last_os_error().raw_os_error() != Some(libc::EBUSY) { return true; } std::thread::sleep(std::time::Duration::from_millis(2)); } false
     }
     fn offer(&mut self, i: &Arc<Image>, r: &Region, soft: Option<(&Arc<Image>, i32, i32)>) {
-        for b in &mut self.bufs { for x in &r.0 { b.pend.add(*x); } } let k = if self.bufs.len() > 1 { 1 - self.front } else { 0 }; let far = self.bufs[k].fill(i, soft);
-        if self.bufs.len() > 1 && self.flips { let mut f = Flip { crtc: self.plug.crtc, fb: self.bufs[k].fb, flags: 1, data: 1, ..Default::default() }; if ctl(self.fd, 0xb0, &mut f) { self.front = k; self.flying = true; self.flew = now(); } else { let mut c = self.plug.conn; let mut q: Crtc = unsafe { std::mem::zeroed() }; q.conns = &mut c as *mut u32 as u64; q.n = 1; q.id = self.plug.crtc; q.fb = self.bufs[k].fb; q.valid = 1; q.mode = self.mode; if ctl(self.fd, 0xa2, &mut q) { self.front = k; } self.flip_at = now(); } }
+        for b in &mut self.bufs { for x in &r.0 { b.pend.add(*x); } } let k = (0..self.bufs.len()).find(|k| *k != self.front && *k != self.seen && self.ready != Some(*k)).unwrap_or(0); let far = self.bufs[k].fill(i, soft);
+        if self.bufs.len() > 1 && self.flips { if self.flying { self.ready = Some(k); } else { self.flip(k); } }
         else { if !self.tell(self.bufs[0].fb) { self.give_up("the card does not take the picture"); } self.flip_at = now(); }
         for (_, b, m) in &self.others { if far && b.paint(i, r, None) { continue; } b.fit(i, r, m); let mut d = Dirty { fb: b.fb, ..Default::default() }; ctl(self.fd, 0xb1, &mut d); }
     }
+    fn flip(&mut self, k: usize) {
+        let mut f = Flip { crtc: self.plug.crtc, fb: self.bufs[k].fb, flags: 1, data: 1, ..Default::default() }; if ctl(self.fd, 0xb0, &mut f) { self.coming = None; self.front = k; self.flying = true; self.flew = now(); return; }
+        let mut c = self.plug.conn; let mut q: Crtc = unsafe { std::mem::zeroed() }; q.conns = &mut c as *mut u32 as u64; q.n = 1; q.id = self.plug.crtc; q.fb = self.bufs[k].fb; q.valid = 1; q.mode = self.mode; if ctl(self.fd, 0xa2, &mut q) { self.front = k; self.seen = k; self.quick = 0; (self.guest, self.coming) = (None, None); } self.flip_at = now();
+    }
+    /// The whole screen is one program's: the card shows what that one drew, and nobody copies it. false: it is to be drawn.
+    pub fn lend(&mut self, d: &Rc<Done>) -> bool {
+        if !self.paced() || self.deaf || self.flying || self.off || !self.others.is_empty() || !self.hw || (d.w, d.h) != self.size() || !matches!(d.four, crate::egl::XR24 | crate::egl::AR24) || self.never.contains(&d.planes[0].3) || now() < self.later { return false; }
+        if d.fb.get().0 == 0 { d.fb.set((frame(self.fd, d), self.fd)); } let id = d.fb.get().0; let mut f = Flip { crtc: self.plug.crtc, fb: id, flags: 1, data: 1, ..Default::default() };
+        if id < 2 || !ctl(self.fd, 0xb0, &mut f) { crate::log(&format!("screen: a program's picture cannot be shown as it is (order {:#x}): {}", d.planes[0].3, std::io::Error::last_os_error())); self.never.push(d.planes[0].3); self.later = now() + 2.0; return false; }
+        if self.guest.is_none() && self.coming.is_none() { crate::log("screen: one program has all of it"); } self.coming = Some(Guest::new(d)); self.flying = true; self.flew = now(); true
+    }
+    /// Pictures appear by themselves, one for each time the panel shows one: that is what paces us.
+    pub fn paced(&self) -> bool { self.bufs.len() > 1 && self.flips && !self.blind }
+    /// The number of the picture that was handed over last, if it will be said when it appears.
+    pub fn turn(&self) -> Option<u32> { (self.paced() && self.flying && !self.deaf).then(|| self.came.saturating_add(1 + self.ready.is_some() as u32)) }
+    /// Is there a place for another picture although one is under way?
+    pub fn room(&self) -> bool { !self.blind && self.guest.is_none() && self.coming.is_none() && !self.off && self.bufs.len() > 2 && self.ready.is_none() && { let t = now(); t < self.ahead || t - self.flew > self.period() * 1.1 } }
+    /// How long until there may be, if nothing appears before.
+    pub fn next_room(&self, t: f64) -> f64 { if self.bufs.len() > 2 && self.ready.is_none() && self.guest.is_none() && self.coming.is_none() { (self.flew + self.period() * 1.1 - t).clamp(0.001, 0.25) } else { 0.25 } }
+    /// It appeared; a picture that took longer than the panel shows one means that the card has a lot to do.
+    fn landed(&mut self) {
+        let per = self.period(); let t = now(); if self.came > 2 && self.flip_at - self.flew > per * 1.08 { if t > self.ahead { self.spell = if t - self.ahead < 3.0 { (self.spell * 2.0).min(30.0) } else { 1.0 }; } self.ahead = self.ahead.max(t + self.spell); }
+        self.flying = false; self.seen = self.front; self.guest = self.coming.as_ref().map(|g| Guest::new(&g.0)); if let Some(k) = self.ready.take() { if self.blind { return; } self.flip(k); }
+    }
     /// What the card says about itself: has the new picture appeared?
-    pub fn events(&mut self) { let mut b = [0u8; 1024]; loop { let n = unsafe { libc::read(self.fd, b.as_mut_ptr() as _, 1024) }; if n < 8 { break; } let mut i = 0; while i + 8 <= n as usize { let ty = u32::from_ne_bytes(b[i..i + 4].try_into().unwrap()); let l = u32::from_ne_bytes(b[i + 4..i + 8].try_into().unwrap()) as usize; if ty == 2 && l >= 24 && !self.deaf { self.flying = false; self.came = self.came.saturating_add(1); if self.blind { crate::log("screen: pictures appear again"); self.blind = false; let all = irect(0, 0, self.mode.hd as i32, self.mode.vd as i32); for b in &mut self.bufs { b.pend.add(all); } } let s = u32::from_ne_bytes(b[i + 16..i + 20].try_into().unwrap()) as f64; let u = u32::from_ne_bytes(b[i + 20..i + 24].try_into().unwrap()) as f64; let t = s + u * 1e-6; self.flip_at = if (now() - t).abs() < 0.2 { t } else { now() }; } i += l.max(8); } } }
+    pub fn events(&mut self) { let mut b = [0u8; 1024]; loop { let n = unsafe { libc::read(self.fd, b.as_mut_ptr() as _, 1024) }; if n < 8 { break; } let mut i = 0; while i + 8 <= n as usize { let ty = u32::from_ne_bytes(b[i..i + 4].try_into().unwrap()); let l = u32::from_ne_bytes(b[i + 4..i + 8].try_into().unwrap()) as usize; if ty == 2 && l >= 24 && !self.deaf { self.came = self.came.saturating_add(1); if self.blind { crate::log("screen: pictures appear again"); self.blind = false; let all = irect(0, 0, self.mode.hd as i32, self.mode.vd as i32); for b in &mut self.bufs { b.pend.add(all); } } let s = u32::from_ne_bytes(b[i + 16..i + 20].try_into().unwrap()) as f64; let u = u32::from_ne_bytes(b[i + 20..i + 24].try_into().unwrap()) as f64; let t = s + u * 1e-6; let was = self.flip_at; self.flip_at = if (now() - t).abs() < 0.2 { t } else { now() }; if self.quick < 12 { self.quick = if self.flip_at - was < self.period() * 0.6 { self.quick + 1 } else { self.quick.saturating_sub(1) }; if self.quick == 12 { crate::log("screen: this card does not wait for the panel; the clock paces the pictures"); } } if l >= 28 && i + 28 <= n as usize { self.seq = u32::from_ne_bytes(b[i + 24..i + 28].try_into().unwrap()); } self.landed(); } i += l.max(8); } } }
     /// The pointer; false: it has to be drawn by hand.
     pub fn pointer(&mut self, i: &Arc<Image>, hot: (i32, i32), x: i32, y: i32) -> bool {
         if !self.hw || self.blind { return false; } if i.w > self.cw as i32 || i.h > self.cw as i32 { self.hide(); return false; } let Some(b) = &self.cur else { return false }; let (px, py) = (x - hot.0, y - hot.1); let old = self.shown;
@@ -194,6 +254,10 @@ impl Pace {
     }
 }
 
+/// The kernel says here when a screen was plugged in or out.
+fn plug_bell() -> i32 { unsafe { let fd = libc::socket(libc::AF_NETLINK, libc::SOCK_DGRAM | libc::SOCK_NONBLOCK | libc::SOCK_CLOEXEC, 15); if fd < 0 { return -1; } let mut a: libc::sockaddr_nl = std::mem::zeroed(); a.nl_family = libc::AF_NETLINK as _; a.nl_groups = 1; if libc::bind(fd, &a as *const _ as _, std::mem::size_of_val(&a) as _) != 0 { libc::close(fd); return -1; } fd } }
+fn rung(fd: i32) -> bool { let mut hit = false; let mut b = [0u8; 4096]; loop { let n = unsafe { libc::recv(fd, b.as_mut_ptr() as _, b.len(), 0) }; if n <= 0 { return hit; } hit |= b[..n as usize].split(|c| *c == 0).any(|w| w == b"SUBSYSTEM=drm"); } }
+
 pub fn run() -> i32 {
     unsafe { libc::signal(libc::SIGPIPE, libc::SIG_IGN); } let wake = crate::waker(); gfx::assets::bell(crate::wake); let conf = Conf::load();
     let mut scr = { let t = now(); loop { if let Some(s) = Screen::open() { break s; } if now() - t > 8.0 { crate::log("no screen"); return 3; } std::thread::sleep(std::time::Duration::from_millis(120)); } };
@@ -203,17 +267,20 @@ pub fn run() -> i32 {
     // what the system hears of the screen: `presses`, `typed` and `opened` (the locked screen) mean that somebody sees it
     let (mut told, mut presses, mut typed, mut opened, mut shut) = (false, 0, 0, false, false);
     crate::log(&format!("{w} x {h}, {} Hz, scale {}", scr.modes().iter().find(|m| m.on).map_or(0, |m| m.hz), b.scale)); say_ready(); b.clients.look(&b.conf, b.theme.dark);
+    let bell = plug_bell(); let (mut probe, mut probed, mut hand_at) = (false, now(), now());
     loop {
-        // how long there is nothing to do
-        let t = now(); let mut wait = if moving && !scr.flying { if still { (last + scr.period() - t).max(0.0) } else { 0.0 } } else if scr.flying { 0.25 } else { 1.0 - (t - last).min(1.0) + 0.001 }; for d in hands.devs.values().filter_map(|d| d.due()).chain(rep.due()).chain(again) { wait = wait.min((d - t).max(0.0)); }
-        let mut p: Vec<libc::pollfd> = vec![scr.fd(), wake, hands.watch].into_iter().chain(hands.names.iter().map(|n| n.0)).chain(way.fds()).map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 }).collect(); let ms = (wait * 1000.0).ceil(); if unsafe { libc::poll(p.as_mut_ptr(), p.len() as _, ms as i32) } == 0 { pace.add(0, (now() - t - ms / 1000.0).max(0.0)); }
+        // how long there is nothing to do (where the screen does not pace us, the clock does)
+        let t = now(); let brake = !scr.paced() || scr.quick > 11; let mut wait = if scr.flying && moving && scr.room() { 0.0 } else if (moving || brake && (b.dirty || b.wet)) && !scr.flying { if still || brake { (last + scr.period() - t).max(0.0) } else { 0.0 } } else if scr.flying { if moving && scr.paced() { scr.next_room(t) } else { 0.25 } } else { 1.0 - (t - last).min(1.0) + 0.001 }; for d in hands.devs.values().filter_map(|d| d.due()).chain(rep.due()).chain(again) { wait = wait.min((d - t).max(0.0)); }
+        let mut p: Vec<libc::pollfd> = vec![scr.fd(), wake, hands.watch, bell].into_iter().chain(hands.names.iter().map(|n| n.0)).chain(way.fds()).map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 }).collect(); let ms = (wait * 1000.0).ceil(); if unsafe { libc::poll(p.as_mut_ptr(), p.len() as _, ms as i32) } == 0 { pace.add(0, (now() - t - ms / 1000.0).max(0.0)); }
         if p[0].revents != 0 { scr.events(); } if p[1].revents != 0 { let mut x = [0u8; 256]; while unsafe { libc::read(wake, x.as_mut_ptr() as _, 256) } > 0 {} moving = true; }
         if p[2].revents != 0 { let mut x = [0u8; 4096]; while unsafe { libc::read(hands.watch, x.as_mut_ptr() as _, 4096) } > 0 {} hands.scan(); }
+        if p[3].revents != 0 && rung(bell) { probe = true; }
         // hands
         let taste = Taste { speed: b.conf.mouse_speed, tap: b.conf.tap_click, natural: b.conf.natural, corner: b.conf.right_corner }; let mut acts = vec![]; let t = now();
-        for q in &p[3..] { if q.revents == 0 || !hands.devs.contains_key(&q.fd) { continue; } let mut x = [0u8; 24 * 64]; loop { let n = unsafe { libc::read(q.fd, x.as_mut_ptr() as _, x.len()) }; if n <= 0 { if n < 0 && std::io::Error::last_os_error().raw_os_error() == Some(libc::ENODEV) || q.revents & (libc::POLLERR | libc::POLLHUP) != 0 { hands.drop(q.fd); } break; } let Some(d) = hands.devs.get_mut(&q.fd) else { break }; for e in x[..n as usize].chunks_exact(24) { let g = |a: usize| u16::from_ne_bytes([e[a], e[a + 1]]); let v = i32::from_ne_bytes(e[20..24].try_into().unwrap()); acts.extend(d.event(g(16), g(18), v, t, &taste)); } } }
+        for q in &p[3..] { if q.revents == 0 || !hands.devs.contains_key(&q.fd) { continue; } let mut x = [0u8; 24 * 64]; loop { let n = unsafe { libc::read(q.fd, x.as_mut_ptr() as _, x.len()) }; if n <= 0 { if n < 0 && std::io::Error::last_os_error().raw_os_error() == Some(libc::ENODEV) || q.revents & (libc::POLLERR | libc::POLLHUP) != 0 { hands.drop(q.fd); } break; } let Some(d) = hands.devs.get_mut(&q.fd) else { break }; for e in x[..n as usize].chunks_exact(24) { let g = |a: usize| u16::from_ne_bytes([e[a], e[a + 1]]); let v = i32::from_ne_bytes(e[20..24].try_into().unwrap()); let l = |a: usize| i64::from_ne_bytes(e[a..a + 8].try_into().unwrap()) as f64; /* (when it happened, not when we came to read it) */ let at = l(0) + l(8) * 1e-6; let at = if (0.0..1.0).contains(&(t - at)) { at } else { t }; acts.extend(d.event(g(16), g(18), v, at, &taste)); } } }
         for d in hands.devs.values_mut() { acts.extend(d.late(t)); } if let Some(c) = rep.take(t) { let k = keys.press(c, true, true); if b.key_for_way().is_none() { b.input(In::Key(k, true)); } }
         keys.stick(b.conf.sticky); let lid = acts.iter().rev().find_map(|a| if let Act::Lid(s) = a { Some(*s) } else { None });
+        if !acts.is_empty() { hand_at = t; } if !way.locked() { acts = one_way(acts); }
         for a in acts { moving = true; match a {
             Act::Move(x, y) => { let m = b.mouse; let (x, y) = (m[0] + x, m[1] + y); if !way.locks(x - m[0], y - m[1]) { b.input(In::Move(x, y)); } } Act::At(x, y) => { let (x, y) = (x * b.w, y * b.h); b.input(In::Move(x, y)); } Act::In(i) => { let i: In = i.into(); let up = matches!(i, In::Button(_, false)); presses += matches!(i, In::Button(_, true)) as u32; b.input(i); if up { keys.used(); } }
             Act::Key(c, d) => { let k = keys.press(c, d, false); typed += (d && k.text != "") as u32; if d && b.rest.on { b.input(In::Key(k, true)); continue; } rep.press(c, d, keys.repeat_ok(c), t); if d && !matches!(k.name.as_str(), "shift" | "ctrl" | "alt" | "super" | "altgr") && k.text != "" { for x in hands.devs.values_mut() { x.typing(t); } } let grabbed = b.key_for_way().is_some() && !ours(&k) && !(b.dict.on && d && k.name == "escape") && (d || way.holds(c)); let mine = !grabbed; if mine || matches!(k.name.as_str(), "super" | "alt" | "ctrl" | "shift") { b.input(In::Key(k, d)); } if grabbed { way.key(c, d); } way.mods(&keys); let l = (keys.caps(), keys.num()); if l != lamps { lamps = l; hands.lights(l.0, l.1); b.lock.caps(l.0); } }
@@ -224,21 +291,22 @@ pub fn run() -> i32 {
         if let Some(shut) = lid { b.lid(shut); } let s = keys.stuck(); if b.eyes.stuck != s { b.eyes.stuck = s; b.dirty = true; moving = true; }
         if b.conf.keys != layout { layout = b.conf.keys.clone(); let n = Keymap::load(&layout); keys = { let mut n = n; n.carry(&keys); n }; way.keymap(&keys); }
         // the machine slept
-        let ahead = clock(libc::CLOCK_BOOTTIME) - now(); if ahead - woke > 1.0 { woke = ahead; scr.again(); keys.clear(); rep.stop(); b.wake_up(); b.link_wake(); b.host.look(); moving = true; }
-        if t - looked > 3.0 { looked = t; way.rest(); let m = resident(); if m > most + most / 4 { most = m; let (n, z) = gfx::gl::held(); crate::log(&format!("memory: {m} MB, {} windows; on the card {n} pictures, {} MB, the largest {:?}", b.wins.len(), z >> 20, gfx::gl::largest(6))); } if scr.look(&b.conf.mode) { let (w, h) = scr.size(); b.resize(w, h, scr.scale() * factor); b.modes = scr.modes(); cur.0 = ui::Cursor::Wait; way.screen(&b); moving = true; } }
+        let ahead = clock(libc::CLOCK_BOOTTIME) - now(); if ahead - woke > 1.0 { woke = ahead; probe = true; scr.again(); keys.clear(); rep.stop(); b.wake_up(); b.link_wake(); b.host.look(); moving = true; }
+        if probe || t - looked > 3.0 { looked = t; way.rest(); let m = resident(); if m > most + most / 4 { most = m; let (n, z) = gfx::gl::held(); crate::log(&format!("memory: {m} MB, {} windows; on the card {n} pictures, {} MB, the largest {:?}", b.wins.len(), z >> 20, gfx::gl::largest(6))); } /* (a card whose sockets do not say when something is plugged in is asked while nobody is there to see that it takes a moment) */ if bell < 0 || t - hand_at > 20.0 && !flowing && t - probed > 60.0 { probe = true; } if probe { probed = t; } if scr.look(&b.conf.mode, std::mem::take(&mut probe)) { let (w, h) = scr.size(); b.resize(w, h, scr.scale() * factor); b.modes = scr.modes(); cur.0 = ui::Cursor::Wait; way.screen(&b); moving = true; } }
+        if way.per != scr.period() { way.per = scr.period(); way.screen(&b); } way.appeared(scr.came, scr.flying, scr.flip_at, scr.seq);
         let t0 = now(); moving |= way.serve(&mut b); for o in std::mem::take(&mut b.ways) { way.tell(&b, o); } pace.add(1, now() - t0);
         if let Some(d) = b.display.take() { let g = |k: &str| d[k].as_i64().unwrap_or(0) as i32; if match d["mode"].as_str() { Some(m) => scr.want(m), None => scr.choose(g("w"), g("h"), g("hz") as u32) } { let (w, h) = scr.size(); b.resize(w, h, scr.scale() * factor); b.modes = scr.modes(); cur.0 = ui::Cursor::Wait; way.screen(&b); } } if (grow(&b.conf) - factor).abs() > 0.01 { factor = grow(&b.conf); let (w, h) = scr.size(); b.resize(w, h, scr.scale() * factor); cur.0 = ui::Cursor::Wait; way.screen(&b); }
         // the pointer follows the hand at once, whatever else is being drawn
         let dark = b.rest.dark() && !scr.flying; scr.sleep(dark); if dark { if t - last > 0.9 { b.pass((t - last) as f32); b.tick(0.001); last = t; } moving = false; continue; }
         let pic = if b.saver.on || b.rest.on { Some((Image::new(0, 0), (0, 0))) } else { way.cursor(&b) }; let kind = b.cursor; let z = b.pointer_size(); if (cur.0 != kind || size != z) && pic.is_none() { size = z; cur = (kind, arrow(kind, b.scale * z, 512)); } let (img, hot) = pic.unwrap_or_else(|| cur.1.clone()); let (mx, my) = ((b.mouse[0] * b.scale) as i32, (b.mouse[1] * b.scale) as i32); if b.reel_on() && b.shot.hand.as_ref().is_none_or(|h| h.0.id != img.id) { b.shot.hand = Some((img.clone(), hot)); } let hidden = img.w == 0; if hidden { scr.hide(); } let hw = hidden || scr.pointer(&img, hot, mx, my); let mut region = Region::default(); let mut need = false;
         if !hw { let r = irect(mx - hot.0, my - hot.1, mx - hot.0 + img.w, my - hot.1 + img.h); if soft_at != Some(r) { if let Some(o) = soft_at.replace(r) { region.add(o); } region.add(r); need = true; } } else if let Some(o) = soft_at.take() { region.add(o); need = true; }
-        if scr.flying && !scr.late() { continue; }
+        if scr.flying && !scr.late() && !(scr.room() && (moving || need || b.dirty || b.wet)) { continue; }
         // (a card that has never shown a picture of ours is not to draw one either, and at the next start its driver stays away)
         if scr.blind && !told { told = true; b.modes = scr.modes(); if scr.came == 0 { crate::egl::LAME.store(true, std::sync::atomic::Ordering::Relaxed); if lit { crate::egl::stop(); } tell_screen("bad"); } }
         if !told && scr.came >= 60 && (presses >= 5 || typed >= 12 || opened) { told = true; tell_screen("good"); } if lit && !crate::egl::on() { lit = false; unlit(&mut scr, &mut b, &mut way); }
         // light: one picture for each time the panel shows one
-        let t = now(); let news = b.dirty || b.wet; if still && t < last + scr.period() - 0.0005 && !need && !news { continue; } if !moving && !need && !news && t - last < 1.0 && again.is_none_or(|a| t < a) { continue; } let per = scr.period(); let when = (scr.flip_at + per).max(t); let mut dt = when - next; next = when; if dt > 0.05 || dt <= 0.0 { let rest = (dt - per).max(0.0); b.pass(rest as f32); dt = per; } last = t;
-        still = true; let asked = moving; ui::soon(); let t0 = now(); moving = b.tick(dt as f32); pace.add(2, now() - t0); again = Some(ui::soon()).filter(|s| *s < 1.0).map(|s| t + s as f64); for o in std::mem::take(&mut b.ways) { way.tell(&b, o); } if b.dirty || b.wet || need { crate::egl::hold(); if b.dirty || b.wet { let t0 = now(); for r in b.frame().0 { region.add(r); } let ms = (now() - t0) * 1000.0; pace.add(3, ms / 1000.0); if ms > per * 1000.0 { slow += 1; if slow % 240 == 1 { crate::log(&format!("slow picture: {ms:.1} ms")); } } } let soft = (!hw).then_some((&img, mx - hot.0, my - hot.1)); if !region.0.is_empty() { let t0 = now(); scr.show(&b.screen, &region, soft); still = false; let e = now(); pace.add(4, e - t0); pace.shown(flowing.then(|| e - shown), per, e); shown = e; } crate::egl::free(); way.drawn(&b); } else if moving || asked { /* (a program may wait to be told when to draw its next picture without a new one now) */ way.drawn(&b); } if lit && !crate::egl::on() { lit = false; unlit(&mut scr, &mut b, &mut way); } flowing = moving && !still;
+        let t = now(); let news = b.dirty || b.wet; if (still && !news || brake) && t < last + scr.period() - 0.0005 && !need { continue; } if !moving && !need && !news && t - last < 1.0 && again.is_none_or(|a| t < a) { continue; } let per = scr.period(); let when = (scr.flip_at + if scr.flying { 2.0 * per } else { per }).max(t); let mut dt = when - next; next = when; if dt > 0.05 || dt <= 0.0 { let rest = (dt - per).max(0.0); b.pass(rest as f32); dt = per; } last = t;
+        still = true; let asked = moving; ui::soon(); let t0 = now(); moving = b.tick(dt as f32); pace.add(2, now() - t0); let lent = !need && lit && b.sole().and_then(|t| way.memory(t)).is_some_and(|d| scr.lend(&d)); again = Some(ui::soon()).filter(|s| *s < 1.0).map(|s| t + s as f64); for o in std::mem::take(&mut b.ways) { way.tell(&b, o); } if lent { b.passed(); still = false; let e = now(); pace.shown(flowing.then(|| e - shown), per, e); shown = e; way.drawn(&b, scr.turn()); } else if b.dirty || b.wet || need { crate::egl::hold(); if b.dirty || b.wet { let t0 = now(); for r in b.frame().0 { region.add(r); } let ms = (now() - t0) * 1000.0; pace.add(3, ms / 1000.0); if ms > per * 1000.0 { slow += 1; if slow % 240 == 1 { crate::log(&format!("slow picture: {ms:.1} ms")); } } } let soft = (!hw).then_some((&img, mx - hot.0, my - hot.1)); if !region.0.is_empty() { let t0 = now(); scr.show(&b.screen, &region, soft); still = false; let e = now(); pace.add(4, e - t0); pace.shown(flowing.then(|| e - shown), per, e); shown = e; } crate::egl::free(); way.drawn(&b, scr.turn().filter(|_| !still)); } else if moving || asked { /* (a program may wait to be told when to draw its next picture without a new one now) */ way.drawn(&b, None); } if lit && !crate::egl::on() { lit = false; unlit(&mut scr, &mut b, &mut way); } flowing = moving && !still;
         if b.quit { break; }
     }
     0

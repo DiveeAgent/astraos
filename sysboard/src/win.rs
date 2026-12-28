@@ -68,10 +68,10 @@ impl Win {
     pub fn src(&self) -> Rect { match &self.way { Some(w) => rect(0.0, 0.0, w.size.0, w.size.1), None => rect(0.0, 0.0, self.px.0 as f32, self.px.1 as f32) } }
     pub fn now(&self) -> Rect { Rect::from(self.at.x) }
     pub fn radius(&self) -> f32 { if self.fit == Fit::Full { 0.0 } else { RADIUS } }
-    /// Room at the top that belongs to the frame (only programs that do not
-    /// draw one themselves).
     /// Does the board draw the three buttons?
     pub fn lit(&self) -> bool { !self.spec.bare && self.fit != Fit::Full && self.way.as_ref().is_none_or(|w| w.lights) }
     pub fn lights_at(&self, x: f32, y: f32) -> Option<u8> { if !self.lit() { return None; } crate::board::lights_at(x, y + if self.top() > 0.0 { 9.0 } else { 0.0 }) }
-    pub fn top(&self) -> f32 { if self.way.as_ref().is_some_and(|w| w.decor) { 34.0 } else { 0.0 } }
+    /// Room at the top that belongs to the frame (only programs that do not
+    /// draw one themselves). Who has the whole screen has all of it.
+    pub fn top(&self) -> f32 { if self.fit != Fit::Full && self.way.as_ref().is_some_and(|w| w.decor) { 34.0 } else { 0.0 } }
 }

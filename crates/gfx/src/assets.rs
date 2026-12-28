@@ -36,10 +36,22 @@ static DRESS: Mutex<Dress> = Mutex::new(Dress::Own);
 static ACCENT: AtomicU32 = AtomicU32::new(0xff0084);
 static DAY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 fn clothes(kind: &str) -> Dress { match kind { "dark" => Dress::Dark, "clear" => Dress::Clear(DAY.load(Relaxed)), "tint" => Dress::Tint(ACCENT.load(Relaxed)), _ => Dress::Own } }
+/// These icons will be seen soon, about so large: they are read, scaled and dressed now and on a thread of their own, so
+/// that nobody has to wait for them when the place opens that shows them all.
+pub fn warm(names: Vec<String>, most: f32) {
+    static N: AtomicU32 = AtomicU32::new(0); let n = N.fetch_add(1, Relaxed) + 1; if let Some(m) = B.get() { m.lock().unwrap().retain(|_, o| { o.3 = true; true }); }
+    let _ = std::thread::Builder::new().name("icons".into()).spawn(move || { crate::shelf::gentle(); for i in names { for _ in 0..200 { if N.load(Relaxed) != n { return; } match fetch(&i, most) { Err(true) => std::thread::sleep(std::time::Duration::from_millis(15)), _ => break } } } });
+}
+/// Icons on their plates: whose they were made from, when they were last wanted, and whether the file may be another one by now.
+type Plates = HashMap<String, (u64, Arc<Image>, u32, bool)>;
+static B: OnceLock<Mutex<Plates>> = OnceLock::new();
+static USE: AtomicU32 = AtomicU32::new(0);
+/// Room for `n`: those that nobody wanted for longest go, never all at once.
+fn thin<V>(g: &mut HashMap<String, V>, n: usize, used: impl Fn(&V) -> u32) { if g.len() < n { return; } let mut v: Vec<u32> = g.values().map(&used).collect(); v.sort_unstable(); let at = v[v.len() / 3]; g.retain(|_, x| used(x) > at); }
 fn dressed(name: &str, i: Arc<Image>) -> Arc<Image> { let d = *DRESS.lock().unwrap(); cut(name, i, d) }
 fn cut(name: &str, i: Arc<Image>, d: Dress) -> Arc<Image> {
-    if d == Dress::Own { return i; } type Kept = HashMap<String, (u64, Dress, Arc<Image>)>; static M: OnceLock<Mutex<Kept>> = OnceLock::new(); let m = M.get_or_init(Default::default);
-    if let Some(o) = m.lock().unwrap().get(name) { if o.0 == i.id && o.1 == d { return o.2.clone(); } } let n = crate::plate::dress(&i, d); let mut g = m.lock().unwrap(); if g.len() > 400 { g.clear(); } g.insert(name.into(), (i.id, d, n.clone())); n
+    if d == Dress::Own { return i; } type Kept = HashMap<String, (u64, Dress, Arc<Image>, u32)>; static M: OnceLock<Mutex<Kept>> = OnceLock::new(); let m = M.get_or_init(Default::default);
+    let u = USE.fetch_add(1, Relaxed); if let Some(o) = m.lock().unwrap().get_mut(name) { if o.0 == i.id && o.1 == d { o.3 = u; return o.2.clone(); } } let n = crate::plate::dress(&i, d); let mut g = m.lock().unwrap(); thin(&mut g, 600, |x| x.3); g.insert(name.into(), (i.id, d, n.clone(), u)); n
 }
 /// As large as icons are seen: the files have 512 dots a side, four times as many as a screen shows of them.
 const SMALL: i32 = 256;
@@ -79,8 +91,11 @@ pub fn fetch(name: &str, most: f32) -> Result<Arc<Image>, bool> {
     if name.is_empty() { return Err(false); }
     if let Some((n, always)) = based(name) {
         // (made once for each picture, and again when the file is another one)
-        static B: OnceLock<Mutex<HashMap<String, (u64, Arc<Image>)>>> = OnceLock::new(); let small = most <= SMALL as f32 * 1.1; let size = if small { SMALL } else { 512 }; let i = fetch(n, size as f32)?; let m = B.get_or_init(Default::default); let key = if small { name.to_string() } else { format!("{name}@") }; if let Some(o) = m.lock().unwrap().get(&key) { if o.0 == i.id { let p = o.1.clone(); return Ok(dressed(name, p)); } }
-        let p = crate::plate::plate(&i, always, size); let mut g = m.lock().unwrap(); if g.len() > 300 { g.clear(); } g.insert(key, (i.id, p.clone())); drop(g); return Ok(dressed(name, p));
+        let small = most <= SMALL as f32 * 1.1; let size = if small { SMALL } else { 512 }; let m = B.get_or_init(Default::default); let key = if small { name.to_string() } else { format!("{name}@") }; let u = USE.fetch_add(1, Relaxed);
+        if let Some(o) = m.lock().unwrap().get_mut(&key) { o.2 = u; if !o.3 { let p = o.1.clone(); return Ok(dressed(name, p)); } }
+        let old = |m: &Mutex<Plates>| m.lock().unwrap().get(&key).map(|o| (o.0, o.1.clone())); let i = match fetch(n, size as f32) { Ok(i) => i, Err(w) => return old(m).map(|o| dressed(name, o.1)).ok_or(w) };
+        if let Some(o) = old(m).filter(|o| o.0 == i.id) { if let Some(x) = m.lock().unwrap().get_mut(&key) { x.3 = false; } return Ok(dressed(name, o.1)); }
+        let p = crate::plate::plate(&i, always, size); let mut g = m.lock().unwrap(); thin(&mut g, 500, |x| x.2); g.insert(key, (i.id, p.clone(), u, false)); drop(g); return Ok(dressed(name, p));
     }
     if name.starts_with("wallpapers/") { return fetch(&path(name), most); }
     if !name.starts_with('/') { return icon(name, most).ok_or(false); }

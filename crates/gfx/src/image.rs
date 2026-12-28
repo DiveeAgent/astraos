@@ -126,7 +126,7 @@ impl Image {
     /// Icons and the like that stand still: made anew in exactly the size in
     /// which they are seen, as sharp as the screen can show them, and kept.
     pub fn exact(self: &Arc<Image>, w: i32, h: i32) -> Option<Arc<Image>> {
-        const MOST: i32 = 360; const ROOM: usize = 4 << 20;
+        const MOST: i32 = 360; const ROOM: usize = 10 << 20;
         if w < 1 || h < 1 || w > MOST || h > MOST || (w >= self.w && h >= self.h) || self.moved.load(Relaxed) || self.place() != HERE { return None; }
         type Kept = (HashMap<(u64, i32, i32), (Arc<Image>, u32)>, usize, u32); static K: OnceLock<Mutex<Kept>> = OnceLock::new(); let m = K.get_or_init(Default::default); let key = (self.id, w, h);
         { let mut g = m.lock().unwrap(); g.2 += 1; let now = g.2; if let Some(i) = g.0.get_mut(&key) { i.1 = now; return Some(i.0.clone()); } }

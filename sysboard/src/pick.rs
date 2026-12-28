@@ -7,7 +7,7 @@ use std::sync::Arc;
 /// Who waits for the colour.
 pub enum For { Us, App(u32, u32), Portal(u32) }
 pub struct Pick { pub on: Option<Arc<Image>>, pub wait: Option<u8>, who: For }
-impl Pick { pub fn new() -> Pick { Pick { on: None, wait: None, who: For::Us } } }
+impl Pick { pub fn busy(&self) -> bool { self.on.is_some() || self.wait.is_some() } pub fn new() -> Pick { Pick { on: None, wait: None, who: For::Us } } }
 impl Board {
     pub fn pick_start(&mut self, who: For) { self.pick_end(None); self.close_panels(); self.shot.pick.who = who; self.shot.pick.wait = Some(2); self.dirty = true; self.stale = true; }
     /// First a picture without our tools, then that one stays while one looks for the dot.
