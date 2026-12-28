@@ -141,6 +141,8 @@ def dress(test):
     # two commands, one program: astra-update brings astraOS up to date, tnu-update FreeTNU below it
     if os.path.lexists(path("usr/sbin/astra-update")): os.remove(path("usr/sbin/astra-update"))
     os.symlink("tnu-update", path("usr/sbin/astra-update"))
+    # (a name of its own: an update puts it on computers that have the older file beside it, and it is read after that one)
+    write("etc/sysctl.d/20-astra.conf", "# Short turns, quick wake-ups: a desktop. docs/kernel-profiles.md of FreeTNU\nkernel.profile = desktop\n")
     write("etc/astra-update.conf", UPDATES); write("etc/tnu-update.conf", GROUND)
     write("etc/astra-update/keys/astraos.pub", open(ROOT + "/assets/release/astraos.pub").read())
     # nobody is here yet, and nobody can sign in as root
