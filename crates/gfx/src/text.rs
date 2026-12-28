@@ -45,7 +45,7 @@ fn clock(i: usize, step: u16) -> Option<Face> { let c = CLOCKS.get(i)?; let w = 
 /// for Chinese, Japanese and Korean (which is large) last.
 fn more() -> &'static Vec<String> {
     static M: OnceLock<Vec<String>> = OnceLock::new();
-    M.get_or_init(|| { let mut v: Vec<String> = [assets::dir().join("fonts/more"), "/usr/share/fonts/astra/more".into(), "/host/usr/share/fonts/astra/more".into()].iter().find_map(|d| std::fs::read_dir(d).ok()).into_iter().flatten().flatten().filter_map(|e| Some(e.path().to_str()?.to_string())).filter(|f| f.ends_with(".ttf") || f.ends_with(".ttc")).collect(); v.sort_by_key(|f| (f.ends_with(".ttc"), f.clone()));
+    M.get_or_init(|| { let mut v: Vec<String> = [assets::dir().join("fonts/more"), "/usr/share/fonts/astra/more".into()].iter().find_map(|d| std::fs::read_dir(d).ok()).into_iter().flatten().flatten().filter_map(|e| Some(e.path().to_str()?.to_string())).filter(|f| f.ends_with(".ttf") || f.ends_with(".ttc")).collect(); v.sort_by_key(|f| (f.ends_with(".ttc"), f.clone()));
         // (where ours is not: the ones of the system around)
         if !v.iter().any(|f| f.ends_with(".ttc")) { v.extend(["/System/Library/Fonts/Hiragino Sans GB.ttc", "/System/Library/Fonts/AppleSDGothicNeo.ttc", "C:\\Windows\\Fonts\\msyh.ttc", "C:\\Windows\\Fonts\\malgun.ttf", "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc", "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc"].into_iter().filter(|f| std::path::Path::new(f).exists()).map(String::from)); } v })
 }

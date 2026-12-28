@@ -19,7 +19,7 @@ fn write_down(m: &std::path::Path, wav: &std::path::Path, lang: &str, any: bool)
 /// by sentence, and the player takes it as it comes.
 pub fn say(s: &str, lang: &str, sh: &Mutex<Shared>, run: u32) {
     let Some(v) = crate::models::voice(lang) else { return }; crate::models::mend(&v); let m = crate::models::mouth(); let home = m.parent().unwrap().to_path_buf();
-    let Ok(mut c) = Command::new("/usr/bin/glibc-run").arg(&m).args(["--model", &v.display().to_string(), "--output-raw", "--sentence_silence", "0.18", "--quiet"]).env("LD_LIBRARY_PATH", &home).current_dir(&home).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else { return };
+    let Ok(mut c) = Command::new(&m).args(["--model", &v.display().to_string(), "--output-raw", "--sentence_silence", "0.18", "--quiet"]).env("LD_LIBRARY_PATH", &home).current_dir(&home).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else { return };
     let out = c.stdout.take().unwrap(); let Ok(mut p) = Command::new("pw-play").args(["--rate", "22050", "--channels", "1", "--format", "s16", "-"]).stdin(out).stdout(Stdio::null()).stderr(Stdio::null()).spawn() else { let _ = c.kill(); let _ = c.wait(); return };
     { let mut g = sh.lock().unwrap(); if g.run != run { let _ = p.kill(); } else { g.pid = p.id(); } } if let Some(mut i) = c.stdin.take() { let _ = i.write_all(spoken(s).as_bytes()); }
     let _ = p.wait(); if let Ok(Some(e)) = c.try_wait() { if !e.success() { crate::log(&format!("miria: the voice for {lang} ended: {e}")); } } let _ = c.kill(); let _ = c.wait(); let mut g = sh.lock().unwrap(); if g.pid == p.id() { g.pid = 0; }

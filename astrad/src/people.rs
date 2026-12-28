@@ -25,8 +25,8 @@ fn here(t: &str) -> People { let all: Vec<Person> = t.lines().filter_map(|l| { l
 #[test] fn who_has_a_home() { let p = here("root:x:0:0:root:/root:/bin/sh\nada:x:1000:1000:Ada Rossi,,,:/home/ada:/bin/sh\nbob:x:1001:1001::/home/bob:/bin/sh\nnobody:x:65534:65534::/:/bin/false\nxpra:x:990:990::/home/x:/bin/sh\n"); assert_eq!(p.all.iter().map(|x| x.name.as_str()).collect::<Vec<_>>(), ["Ada Rossi", "bob"]); assert_eq!(p.last, "ada"); }
 pub fn save(p: &People) { let _ = home::files::keep(Path::new(FILE), &serde_json::to_vec_pretty(p).unwrap()); }
 
-pub struct Pw { pub name: String, pub uid: u32, pub gid: u32, pub home: String, pub shell: String, pub full: String }
-pub fn pw(n: &str) -> Option<Pw> { let t = std::fs::read_to_string("/etc/passwd").ok()?; t.lines().find_map(|l| { let f: Vec<&str> = l.split(':').collect(); if f.len() < 7 || f[0] != n { return None; } Some(Pw { name: n.into(), uid: f[2].parse().ok()?, gid: f[3].parse().ok()?, full: f[4].split(',').next().unwrap_or("").into(), home: f[5].into(), shell: f[6].into() }) }) }
+pub struct Pw { pub name: String, pub uid: u32, pub gid: u32, pub home: String, pub shell: String }
+pub fn pw(n: &str) -> Option<Pw> { let t = std::fs::read_to_string("/etc/passwd").ok()?; t.lines().find_map(|l| { let f: Vec<&str> = l.split(':').collect(); if f.len() < 7 || f[0] != n { return None; } Some(Pw { name: n.into(), uid: f[2].parse().ok()?, gid: f[3].parse().ok()?, home: f[5].into(), shell: f[6].into() }) }) }
 /// May this person use sudo?
 pub fn wheel(user: &str) -> bool { std::fs::read_to_string("/etc/group").unwrap_or_default().lines().any(|l| { let f: Vec<&str> = l.split(':').collect(); f.len() == 4 && f[0] == "wheel" && f[3].split(',').any(|u| u == user) }) }
 /// Whose password it takes to become an administrator: of whoever has set the computer up. Another account does not get there by itself.
@@ -36,14 +36,21 @@ pub fn groups(p: &Pw) -> Vec<u32> { let t = std::fs::read_to_string("/etc/group"
 fn good(u: &str) -> bool { !u.is_empty() && u.len() < 32 && u.bytes().next().is_some_and(|c| c.is_ascii_lowercase()) && u.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-') }
 fn feed(cmd: &str, args: &[&str], text: &str) -> bool { let Ok(mut c) = Command::new(cmd).args(args).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() else { return false }; if let Some(mut i) = c.stdin.take() { let _ = i.write_all(text.as_bytes()); } c.wait().is_ok_and(|s| s.success()) }
 /// Is this the person's password?
-pub fn check(user: &str, word: &str) -> bool { if !good(user) || word.contains('\n') || word.contains('\0') { return false; } let Ok(mut c) = Command::new("/usr/libexec/tnu-checkpass").env("PAM_USER", user).env("PAM_TYPE", "auth").stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() else { return false }; if let Some(mut i) = c.stdin.take() { let _ = i.write_all(word.as_bytes()); } c.wait().is_ok_and(|s| s.success()) }
+pub fn check(user: &str, word: &str) -> bool { if !good(user) || word.contains('\n') || word.contains('\0') { return false; } let t = std::fs::read_to_string("/etc/shadow").unwrap_or_default(); let h = t.lines().find_map(|l| { let mut f = l.split(':'); (f.next() == Some(user)).then(|| f.next().unwrap_or("").to_string()) }).unwrap_or_default(); if h.is_empty() || h.starts_with(['!', '*']) { return false; }
+    if let Some(ok) = older(&h, word) { if ok { self::word(user, word); } return ok; } feed("/usr/sbin/unix_chkpwd", &[user, "nonull"], &format!("{word}\0"))
+}
+/// As the first versions of astraOS wrote them: $tnu$SALT$sum of salt and password. The right one is written anew.
+fn older(h: &str, word: &str) -> Option<bool> { use sha2::Digest; let (salt, sum) = h.strip_prefix("$tnu$")?.split_once('$')?; let d = sha2::Sha256::digest(format!("{salt}{word}").as_bytes()); Some(d.iter().map(|x| format!("{x:02x}")).collect::<String>() == sum) }
+#[test] fn an_older_password() { let h = "$tnu$ab$fb8e20fc2e4c3f248c60c39bd652f3c1347298bb977b8b4d5903b85055620603"; assert_eq!(older(h, "x"), Some(false)); assert_eq!(older(h, "c"), Some(false)); assert_eq!(older("$6$a$b", "x"), None); let s = { use sha2::Digest; sha2::Sha256::digest(b"abhello").iter().map(|x| format!("{x:02x}")).collect::<String>() }; assert_eq!(older(&format!("$tnu$ab${s}"), "hello"), Some(true)); }
 pub fn word(user: &str, word: &str) -> bool { good(user) && !word.is_empty() && !word.contains(['\n', '\0', ':']) && feed("chpasswd", &[], &format!("{user}:{word}\n")) }
 
+/// What somebody with an account here may use.
+const GROUPS: [&str; 12] = ["audio", "video", "render", "users", "netdev", "bluetooth", "plugdev", "dialout", "cdrom", "scanner", "lpadmin", "kvm"];
 /// A new account with its folders and settings.
 pub fn make(w: &Value) -> Result<Value, String> {
     let g = |k: &str| w[k].as_str().unwrap_or("").to_string(); let (user, name) = (g("user"), g("name").replace([':', ',', '\n'], " "));
     if !good(&user) { return Err("This account name cannot be used".into()); } if pw(&user).is_some() { return Err("This account name is taken".into()); } if g("word").is_empty() || g("word").contains(['\n', '\0', ':']) { return Err("This password cannot be used".into()); }
-    let _ = std::fs::create_dir_all("/home"); let o = Command::new("useradd").args(["-m", "-c", &name, "-s", "/bin/tsh", "-G", "audio,video,users,netdev,bluetooth", &user]).output().map_err(|e| e.to_string())?; if !o.status.success() { return Err(String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or("useradd").into()); }
+    let _ = std::fs::create_dir_all("/home"); let all = std::fs::read_to_string("/etc/group").unwrap_or_default(); let o = Command::new("useradd").args(["-m", "-c", &name, "-s", "/bin/bash", "-G", &GROUPS.iter().copied().filter(|g| all.lines().any(|l| l.split(':').next() == Some(g))).collect::<Vec<_>>().join(","), &user]).output().map_err(|e| e.to_string())?; if !o.status.success() { return Err(String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or("useradd").into()); }
     let p = pw(&user).ok_or("the account was not made")?; if !word(&user, &g("word")) { let _ = Command::new("userdel").args(["-r", &user]).status(); return Err("This password cannot be used".into()); }
     for d in ["Applications", "Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos", ".config/astra", ".local/share/astra"] { let _ = std::fs::create_dir_all(format!("{}/{d}", p.home)); }
     if w["settings"].is_object() { let _ = std::fs::write(format!("{}/.config/astra/settings.json", p.home), serde_json::to_vec_pretty(&w["settings"]).unwrap()); } if !g("model").is_empty() { let _ = std::fs::write(format!("{}/.config/astra/first.json", p.home), json!({ "model": g("model") }).to_string()); }

@@ -21,8 +21,6 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// Where programs built for the usual Linux find their libraries.
-const RUNTIME: &str = "/usr/lib/glibc-runtime";
 /// This kind of processor, as Debian calls it and as programs say it of themselves.
 const DEB: &str = if cfg!(target_arch = "aarch64") { "arm64" } else { "amd64" };
 const ELF: u8 = if cfg!(target_arch = "aarch64") { 183 } else { 62 };
@@ -60,7 +58,7 @@ fn look(p: &Path) -> Value {
             if x.bits == 0 { v["wrong"] = "This is not a program that this computer can run.".into(); } let n = [g("ProductName"), g("FileDescription")].into_iter().find(|s| !s.is_empty()); if let Some(n) = n { v["name"] = n.into(); } v["by"] = g("CompanyName").into(); v["version"] = g("ProductVersion").into(); let f = p.file_name().map_or(String::new(), |f| f.to_string_lossy().to_lowercase()); let d = g("FileDescription").to_lowercase(); v["setup"] = (f.contains("setup") || f.contains("install") || d.contains("setup") || d.contains("install")).into(); v["console"] = x.console.into(); if let Some(b) = &x.icon { v["icon"] = keep_icon(&key(p), "png", b).into(); }
         }
         Kind::Deb => {
-            v["kind"] = "linux".into(); if !Path::new(RUNTIME).exists() { v["packs"] = json!(["glibc-runtime"]); } let c = match deb::control(p) { Ok(c) => c, Err(e) => { v["wrong"] = e.into(); return v; } }; let g = |k: &str| c.get(k).cloned().unwrap_or_default();
+            v["kind"] = "linux".into(); let c = match deb::control(p) { Ok(c) => c, Err(e) => { v["wrong"] = e.into(); return v; } }; let g = |k: &str| c.get(k).cloned().unwrap_or_default();
             if ![DEB, "all"].contains(&g("architecture").as_str()) { v["wrong"] = "This program was made for another kind of computer.".into(); } v["id"] = slug(&g("package")).into(); v["version"] = g("version").into(); v["by"] = g("maintainer").split('<').next().unwrap_or("").trim().into(); v["about"] = g("description").lines().next().unwrap_or("").into();
             let f = deb::few(p, |n| n.starts_with("usr/share/applications/") && n.ends_with(".desktop") || (n.starts_with("usr/share/icons/") || n.starts_with("usr/share/pixmaps/") || n.starts_with("opt/") && n.contains("icon")) && (n.ends_with(".png") || n.ends_with(".svg"))); let mut l: Vec<&(String, Vec<u8>)> = f.iter().filter(|x| x.0.ends_with(".desktop")).collect(); l.sort_by_key(|x| (x.0.len(), &x.0)); // (the app itself has the shortest name; "foo-settings" lies beside it)
             let d = l.iter().map(|x| String::from_utf8_lossy(&x.1).into_owned()).find(|t| entry(t, "NoDisplay").as_deref() != Some("true"));
@@ -68,9 +66,9 @@ fn look(p: &Path) -> Value {
             let id = v["id"].as_str().unwrap_or("").to_string(); if let Some(o) = meta(&id) { v["had"] = o["version"].clone(); }
         }
         Kind::AppImage => {
-            v["kind"] = "linux".into(); v["once"] = true.into(); if !has("appimage-run") || !Path::new(RUNTIME).exists() { v["packs"] = json!(["appimage"]); } let h = head(p, 64); if h.get(10) != Some(&2) { v["wrong"] = "This program is packed in an old way that is not known here.".into(); } if !fits(p, &h) { v["wrong"] = "This program was made for another kind of computer.".into(); }
-            // what it says of itself can be read once the helper is there
-            let t = home().join(".cache/astra/guests").join(format!("{}.look", key(p))); if has("unsquashfs") { let _ = std::fs::remove_dir_all(&t); if squash(p, &t, &["*.desktop", ".DirIcon", "*.png", "*.svg"]) { let l = pointed(&t); if !l.is_empty() { squash(p, &t, &l.iter().map(|x| x.as_str()).collect::<Vec<_>>()); } let (n, i, about) = inside(&t); if !n.is_empty() { v["name"] = n.into(); } v["about"] = about.into(); if let Some(i) = i { if let Ok(b) = std::fs::read(&i) { let e = if b.starts_with(b"\x89PNG") { "png" } else { "svg" }; v["icon"] = keep_icon(&key(p), e, &b).into(); } } } let _ = std::fs::remove_dir_all(&t); }
+            v["kind"] = "linux".into(); v["once"] = true.into(); let h = head(p, 64); if h.get(10) != Some(&2) { v["wrong"] = "This program is packed in an old way that is not known here.".into(); } if !fits(p, &h) { v["wrong"] = "This program was made for another kind of computer.".into(); }
+            // what it says of itself
+            let t = home().join(".cache/astra/guests").join(format!("{}.look", key(p))); { let _ = std::fs::remove_dir_all(&t); if squash(p, &t, &["*.desktop", ".DirIcon", "*.png", "*.svg"]) { let l = pointed(&t); if !l.is_empty() { squash(p, &t, &l.iter().map(|x| x.as_str()).collect::<Vec<_>>()); } let (n, i, about) = inside(&t); if !n.is_empty() { v["name"] = n.into(); } v["about"] = about.into(); if let Some(i) = i { if let Ok(b) = std::fs::read(&i) { let e = if b.starts_with(b"\x89PNG") { "png" } else { "svg" }; v["icon"] = keep_icon(&key(p), e, &b).into(); } } } let _ = std::fs::remove_dir_all(&t); }
             let id = slug(v["name"].as_str().unwrap_or("")); if let Some(o) = meta(&id) { v["had"] = o["version"].clone(); } v["id"] = id.into();
         }
         Kind::Ours => ours::look(p, Path::new(SYSTEM), &apps(), &mut v), Kind::Flatpak => v["kind"] = "flatpak".into(), Kind::Other => { v["kind"] = "no".into(); v["wrong"] = "This is not a program that can be opened here.".into(); }
@@ -107,7 +105,7 @@ fn add(p: &Path) -> Result<Value, String> {
     match k {
         Kind::Deb => { if let Err(e) = deb::unpack(p, &root, &mut |x| say(x * 0.5)) { return gone(e); } let a = root.join("usr/share/applications"); let mut l: Vec<String> = std::fs::read_dir(&a).into_iter().flatten().flatten().filter_map(|e| std::fs::read_to_string(e.path()).ok()).filter(|t| entry(t, "NoDisplay").as_deref() != Some("true") && entry(t, "Exec").is_some()).collect(); l.sort_by_key(|t| entry(t, "Name").as_deref() != v["name"].as_str()); let Some(t) = l.into_iter().next() else { return gone("There is no app in this package.".into()) }; m["kind"] = "deb".into(); m["exec"] = entry(&t, "Exec").unwrap_or_default().into(); let x = m["exec"].as_str().unwrap_or("").to_string(); let want = || missing(&root, &x); let mut left = want();
             if !left.is_empty() { println!("s Getting what it needs…"); let first = deb::control(p).ok().map_or(String::new(), |c| [c.get("pre-depends"), c.get("depends")].into_iter().flatten().cloned().collect::<Vec<_>>().join(", ")); if let Err(e) = parts::fetch(&first, &root, &want, &mut |x| say(0.5 + x * 0.45)) { eprintln!("{e}"); m["offline"] = true.into(); } left = want(); }
-            m["missing"] = json!(left); parts::schemas(&root, Path::new(RUNTIME)); text = t; }
+            m["missing"] = json!(left); parts::schemas(&root); text = t; }
         Kind::AppImage => { say(0.1); if !squash(p, &root, &[]) || !root.join("AppRun").exists() { return gone("This program could not be unpacked.".into()); } say(0.9); m["kind"] = "appimage".into(); let e = std::fs::read_dir(&root).into_iter().flatten().flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|x| x == "desktop")); text = e.and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default(); let _ = std::fs::set_permissions(&root, std::os::unix::fs::PermissionsExt::from_mode(0o755)); }
         _ => return gone("This cannot be added".into()),
     }
@@ -120,32 +118,38 @@ fn link(name: &str, to: &Path) { let _ = std::fs::create_dir_all(apps()); let l 
 fn unlink(d: &Path) { for e in std::fs::read_dir(apps()).into_iter().flatten().flatten() { if std::fs::read_link(e.path()).is_ok_and(|t| t.starts_with(d)) { let _ = std::fs::remove_file(e.path()); } } }
 /// All libraries below a folder, by name.
 fn libs(d: &Path) -> std::collections::HashMap<String, PathBuf> { fn all(d: &Path, v: &mut std::collections::HashMap<String, PathBuf>, deep: u32) { if deep > 8 { return; } for e in std::fs::read_dir(d).into_iter().flatten().flatten() { let n = e.file_name().to_string_lossy().into_owned(); if e.file_type().is_ok_and(|t| t.is_dir()) { all(&e.path(), v, deep + 1) } else if n.contains(".so") { v.insert(n, e.path()); } } } let mut v = Default::default(); all(d, &mut v, 0); v }
-/// Is this package of Ubuntu part of the runtime?
-fn here(n: &str) -> bool { libs(&Path::new(RUNTIME).join("usr/lib")).keys().any(|l| parts::fits(n, l)) }
+/// The libraries of the system, as programs find them without being told where.
+fn ours() -> std::collections::HashSet<String> { let t = concat_lib(); ["/usr/lib", "/usr/lib64", "/usr/local/lib", t.as_str()].iter().flat_map(|d| std::fs::read_dir(d).into_iter().flatten().flatten()).map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.contains(".so")).collect() }
+fn concat_lib() -> String { format!("/usr/lib/{}-linux-gnu", std::env::consts::ARCH) }
+/// Is this package of Debian part of the system?
+fn here(n: &str) -> bool { ours().iter().any(|l| parts::fits(n, l)) }
 /// Libraries that are neither in the package nor in what we have.
 fn missing(root: &Path, exec: &str) -> Vec<String> {
     let w = words(exec); let Some(x) = w.iter().find(|w| !w.contains('=') && *w != "env") else { return vec![] }; let mut p = if x.starts_with('/') { root.join(&x[1..]) } else { root.join("usr/bin").join(x) }; for _ in 0..8 { match std::fs::read_link(&p) { Ok(t) if t.is_absolute() => p = root.join(t.strip_prefix("/").unwrap_or(&t)), Ok(t) => p = p.parent().unwrap_or(root).join(t), Err(_) => break } }
     // (what the package brings is looked into as well; a program made with Qt also loads what draws its windows)
-    let own = libs(root); let have = libs(&Path::new(RUNTIME).join("usr/lib")); let mut q = vec![p]; q.extend(own.iter().filter(|l| l.0.starts_with("libqxcb")).map(|l| l.1.clone())); let mut seen = std::collections::HashSet::new(); let mut v = vec![];
-    while let Some(p) = q.pop() { for n in elf::needs(&p) { if n.starts_with("ld-linux") || !seen.insert(n.clone()) { continue; } match own.get(&n) { Some(p) => q.push(p.clone()), None if have.contains_key(&n) => {} None => v.push(n) } } } v
+    let own = libs(root); let have = ours(); let mut q = vec![p]; q.extend(own.iter().filter(|l| l.0.starts_with("libqxcb")).map(|l| l.1.clone())); let mut seen = std::collections::HashSet::new(); let mut v = vec![];
+    while let Some(p) = q.pop() { for n in elf::needs(&p) { if n.starts_with("ld-linux") || !seen.insert(n.clone()) { continue; } match own.get(&n) { Some(p) => q.push(p.clone()), None if have.contains(&n) => {} None => v.push(n) } } } v
 }
 /// The words of an Exec line, without the places for files.
 fn words(s: &str) -> Vec<String> { let mut v = vec![]; let mut w = String::new(); let (mut q, mut any) = (false, false); let mut i = s.chars(); while let Some(c) = i.next() { match c { '"' => { q = !q; any = true; } '\\' => if let Some(c) = i.next() { w.push(c) }, ' ' if !q => { if any || !w.is_empty() { v.push(std::mem::take(&mut w)); any = false; } } c => w.push(c) } } if any || !w.is_empty() { v.push(w); } v.retain(|w| !(w.len() == 2 && w.starts_with('%'))); v }
 
-/// What programs share: letters, icons, the kinds of files.
-const SHARED: &[&str] = &["/usr/share/fonts", "/usr/share/icons", "/usr/share/themes", "/usr/share/zoneinfo", "/usr/share/mime", "/usr/share/X11/xkb"];
-/// A room in which a program built for the usual Linux finds what it knows:
-/// its libraries in /usr, with the files of the package above them.
-fn room(root: Option<&Path>) -> Command {
-    let mut c = Command::new("bwrap"); let r = Path::new(RUNTIME).join("usr"); let own = root.map(|d| d.join("usr")).filter(|d| d.is_dir()); if let Some(u) = &own { for d in SHARED { let _ = std::fs::create_dir_all(u.join(&d[5..])); } }
-    if let Some(u) = &own { c.arg("--overlay-src").arg(&r).arg("--overlay-src").arg(u).args(["--ro-overlay", "/usr"]); } else { c.arg("--ro-bind").arg(&r).arg("/usr"); }
-    c.args(["--symlink", "usr/bin", "/bin", "--symlink", "usr/sbin", "/sbin", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64", "--dev-bind", "/dev", "/dev", "--bind", "/proc", "/proc", "--bind", "/sys", "/sys", "--bind", "/run", "/run", "--ro-bind", "/", "/host"]);
-    // (what the package has of these lies above what we have)
-    for d in SHARED { if !Path::new(d).is_dir() { continue; } match own.as_ref().map(|u| u.join(&d[5..])).filter(|o| std::fs::read_dir(o).is_ok_and(|mut l| l.next().is_some())) { Some(o) => { c.args(["--overlay-src", d, "--overlay-src"]).arg(o).args(["--ro-overlay", d]); } None => { c.args(["--ro-bind", d, d]); } } }
-    for d in ["/home", "/srv", "/media", "/mnt", "/var", "/tmp", "/etc"] { if Path::new(d).is_dir() { c.args(["--bind", d, d]); } }
-    if let Some(o) = root.map(|d| d.join("opt")).filter(|d| d.is_dir()) { c.arg("--ro-bind").arg(o).arg("/opt"); } else if Path::new("/opt").is_dir() { c.args(["--bind", "/opt", "/opt"]); }
-    c.args(["--setenv", "PATH", "/usr/local/bin:/usr/bin:/usr/sbin:/usr/games", "--setenv", "GLIBC_RUNTIME", "1", "--unsetenv", "LD_LIBRARY_PATH"]); c
+/// A room that is the system itself, with the files of the package above them:
+/// a program finds its own in /usr and /opt, and nothing is written there.
+fn room(root: &Path) -> Command {
+    let mut c = Command::new("bwrap"); c.args(["--dev-bind", "/", "/"]);
+    for d in ["usr", "opt"] { let (own, sys) = (root.join(d), format!("/{d}")); if own.is_dir() && Path::new(&sys).is_dir() { c.args(["--overlay-src", &sys, "--overlay-src"]).arg(&own).args(["--ro-overlay", &sys]); } }
+    c.args(["--unsetenv", "LD_LIBRARY_PATH"]); c
 }
+/// An AppImage is unpacked once and started from there, which is quicker than
+/// opening it anew each time; what has not been used for a month goes.
+fn unpacked(p: &Path) -> Result<PathBuf, String> {
+    let d = home().join(".cache/astra/run"); let to = d.join(key(p)); let now = std::time::SystemTime::now();
+    for e in std::fs::read_dir(&d).into_iter().flatten().flatten() { let old = std::fs::metadata(e.path().join(".used")).or_else(|_| e.metadata()).and_then(|m| m.modified()).ok().and_then(|t| now.duration_since(t).ok()).is_some_and(|t| t.as_secs() > 30 * 86400); if old && e.path() != to { let _ = std::fs::remove_dir_all(e.path()); } }
+    if !to.join("AppRun").exists() { let new = d.join(format!(".{}.{}", key(p), std::process::id())); let _ = std::fs::remove_dir_all(&new); if !squash(p, &new, &[]) || std::fs::symlink_metadata(new.join("AppRun")).is_err() { let _ = std::fs::remove_dir_all(&new); return Err("This program could not be unpacked.".into()); } let _ = std::fs::set_permissions(&new, std::os::unix::fs::PermissionsExt::from_mode(0o755)); let _ = std::fs::remove_dir_all(&to); if std::fs::rename(&new, &to).is_err() { let _ = std::fs::remove_dir_all(&new); } }
+    let _ = std::fs::write(to.join(".used"), ""); Ok(to)
+}
+/// Starts what lies unpacked in a folder, as its own beginning would have done.
+fn apprun(root: &Path, file: Option<&Path>, args: &[String]) -> Command { let mut c = Command::new(root.join("AppRun")); c.args(args).env("APPDIR", root).env_remove("LD_LIBRARY_PATH"); if let Some(f) = file { c.env("APPIMAGE", f).env("ARGV0", f); } c }
 /// Wine, with its folder made ready and letters as large as the desktop's.
 fn wine() -> Result<(), String> {
     if !has("wine") { return Err("Install “Programs for Windows” from the Market first.".into()); } let p = std::env::var_os("WINEPREFIX").map_or_else(|| home().join(".wine"), PathBuf::from); let quiet = |a: &[&str]| { let _ = Command::new("wine").args(a).env("WINEDLLOVERRIDES", "mscoree,mshtml,winemenubuilder.exe=").env("WINEDEBUG", "-all").stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status(); }; if !p.join("system.reg").exists() { quiet(&["wineboot", "-i"]); }
@@ -154,8 +158,8 @@ fn wine() -> Result<(), String> {
 fn run(what: &str, args: &[String]) -> Result<i32, String> {
     let code = |mut c: Command| -> Result<i32, String> { Err(c.exec().to_string()) };
     if let Some(m) = meta(what) {
-        let d = data().join(what); let root = d.join("root"); if !Path::new(RUNTIME).exists() { return Err("Required components are missing. Install the program again.".into()); }
-        if m["kind"] == "appimage" { let mut c = room(None); c.arg("--setenv").arg("APPDIR").arg(&root).arg(root.join("AppRun")).args(args); return code(c); } let mut c = room(Some(&root)); c.args(words(m["exec"].as_str().unwrap_or(""))).args(args); return code(c);
+        let d = data().join(what); let root = d.join("root");
+        if m["kind"] == "appimage" { return code(apprun(&root, None, args)); } let mut c = room(&root); c.args(words(m["exec"].as_str().unwrap_or(""))).args(args); return code(c);
     }
     if what.contains(":\\") {
         wine()?; if let (true, Some(w)) = (what.to_lowercase().ends_with(".lnk"), unix(what).and_then(|p| way(&std::fs::read(p).ok()?))) { let mut c = Command::new("wine"); c.arg(&w.to).args(&w.args).args(args).env("WINEDEBUG", "-all"); if let Some(d) = unix(&w.dir).or_else(|| Some(unix(&w.to)?.parent()?.to_path_buf())) { c.current_dir(d); } return code(c); }
@@ -163,19 +167,17 @@ fn run(what: &str, args: &[String]) -> Result<i32, String> {
     }
     let p = Path::new(what); match kind(p) {
         Kind::Windows | Kind::Msi => { wine()?; let p = std::fs::canonicalize(p).map_err(|e| e.to_string())?; let mut c = Command::new("wine"); if kind(&p) == Kind::Msi { c.args(["msiexec", "/i"]); } c.arg(&p).args(args).current_dir(p.parent().unwrap_or(Path::new("/"))).env("WINEDEBUG", "-all"); let s = c.status().map_err(|e| e.to_string())?; settle(1800, &|| false); Ok(s.code().unwrap_or(1)) }
-        Kind::AppImage => { let mut c = Command::new("appimage-run"); c.arg(p).args(args); code(c) } _ => Err("This is not a program that can be opened here.".into()),
+        Kind::AppImage => { let p = std::fs::canonicalize(p).map_err(|e| e.to_string())?; code(apprun(&unpacked(&p)?, Some(&p), args)) } _ => Err("This is not a program that can be opened here.".into()),
     }
 }
-/// The engine of our Browser: the build of Mozilla itself if it was fetched
-/// (astrad/src/web.rs), which also plays protected music and films; else that
-/// of the system. Both have the same bookmarks, passwords and pages.
-const WEB: &str = "/var/lib/astra/web/firefox";
+/// The engine of our Browser: that of Firefox, as Debian keeps it up to date.
+const ENGINE: &str = "/usr/lib/firefox-esr/firefox-esr";
 fn web(args: &[String]) -> Result<i32, String> {
     // A name of its own (windows, and who is asked to open one more page) and a
     // folder of its own: a Firefox beside it is another program, also while both run.
-    let own = [("MOZ_ALLOW_DOWNGRADE", "1"), ("MOZ_APP_REMOTINGNAME", "planet"), ("MOZ_DESKTOP_FILE_NAME", "planet")]; let p = pages(&home()); let _ = std::fs::create_dir_all(&p); let mut all = vec!["--profile".to_string(), p.display().to_string()]; all.extend(args.iter().cloned());
-    let e = Path::new(WEB).join("firefox"); if !e.exists() || !Path::new(RUNTIME).exists() { if !has("firefox") { return Err(Command::new("/System/Core/astra-run").args(["/System/Applications/Browser.apkg", "--window"]).exec().to_string()); } return Err(Command::new("firefox").args(all).envs(own).exec().to_string()); }
-    let mut c = room(None); c.args(["--ro-bind", "/System", "/System"]); for (k, v) in own { c.args(["--setenv", k, v]); } c.arg(&e).args(all); Err(c.exec().to_string())
+    let own = [("MOZ_ALLOW_DOWNGRADE", "1"), ("MOZ_APP_REMOTINGNAME", "planet"), ("MOZ_DESKTOP_FILE_NAME", "planet")]; let p = pages(&home()); let _ = std::fs::create_dir_all(&p);
+    if !Path::new(ENGINE).exists() { return Err(Command::new("/System/Core/astra-run").args(["/System/Applications/Browser.apkg", "--window"]).exec().to_string()); }
+    Err(Command::new(ENGINE).arg("--profile").arg(&p).args(args).envs(own).exec().to_string())
 }
 /// Where bookmarks, passwords and pages lie: where they always were for those
 /// who have used it before 27.0.10, else in a place that no Firefox looks into.

@@ -27,14 +27,14 @@ pub fn work(what: &str, w: &Value, p: &Peer, say: &mut dyn FnMut(Value)) -> Out 
         "check" => { let u = s("user"); if p.uid != 0 && person(p)? != u { return Err("not yours".into()); } if people::check(&u, &s("word")) { crate::card::seen(); Ok(true.into()) } else { Err("wrong".into()) } }
         "power" => { let k = w.as_str().unwrap_or(""); log(&format!("power: {k}")); match k {
             "sleep" => { if sh("loginctl", &["suspend"]).is_err() { std::fs::write("/sys/power/state", "mem\n").map_err(|e| e.to_string())?; } Ok(Value::Null) }
-            "restart" => { sync(); sh("/sbin/reboot", &[]) } "off" => { sync(); sh("/sbin/poweroff", &[]) }
-            // (the kernel forgets that the last start stopped, and leaves nothing out)
-            "normal" => { std::fs::write("/proc/sys/kernel/careful", "0\n").map_err(|e| format!("careful: {e}"))?; sync(); sh("/sbin/reboot", &[]) }
-            "recovery" => { crate::rescue::ask()?; sync(); sh("/sbin/reboot", &[]) }
+            "restart" => { sync(); sh("/usr/sbin/reboot", &[]) } "off" => { sync(); sh("/usr/sbin/poweroff", &[]) }
+            // (it is forgotten that nobody was seen at the screen, and nothing is left out)
+            "normal" => { crate::card::want(true)?; sync(); sh("/usr/sbin/reboot", &[]) }
+            "recovery" => { crate::rescue::ask()?; sync(); sh("/usr/sbin/reboot", &[]) }
             "logout" => { end_board(Next { user: person(p)?, open: false }); Ok(Value::Null) } _ => Err("which?".into()) } }
         "zone" => { let z = w.as_str().unwrap_or(""); let f = format!("/usr/share/zoneinfo/{z}"); if z.contains("..") || !std::path::Path::new(&f).is_file() { return Err("There is no such time zone".into()); } let t = "/etc/localtime.new"; let _ = std::fs::remove_file(t); std::os::unix::fs::symlink(&f, t).map_err(|e| e.to_string())?; std::fs::rename(t, "/etc/localtime").map_err(|e| e.to_string())?; let _ = std::fs::write("/etc/timezone", format!("{z}\n")); let _ = sh("hwclock", &["-w"]); Ok(Value::Null) }
         "time" => { sure(p, w)?; sh("date", &["-s", &format!("@{}", w["at"].as_i64().ok_or("when?")?)])?; let _ = sh("hwclock", &["-w"]); Ok(Value::Null) }
-        "host" => { let n: String = w.as_str().unwrap_or("").to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect(); let n = n.trim_matches('-').to_string(); if n.is_empty() || n.len() > 40 { return Err("This name cannot be used".into()); } std::fs::write("/etc/hostname", format!("{n}\n")).map_err(|e| e.to_string())?; let c = std::ffi::CString::new(n.clone()).unwrap(); unsafe { libc::sethostname(c.as_ptr(), n.len() as _); } Ok(n.into()) }
+        "host" => { let n: String = w.as_str().unwrap_or("").to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect(); let n = n.trim_matches('-').to_string(); if n.is_empty() || n.len() > 40 { return Err("This name cannot be used".into()); } std::fs::write("/etc/hostname", format!("{n}\n")).map_err(|e| e.to_string())?; let c = std::ffi::CString::new(n.clone()).unwrap(); unsafe { libc::sethostname(c.as_ptr(), n.len() as _); } let h = std::fs::read_to_string("/etc/hosts").unwrap_or_default(); let mut l: Vec<String> = h.lines().filter(|l| !l.starts_with("127.0.1.1")).map(String::from).collect(); l.insert(l.len().min(1), format!("127.0.1.1\t{n}")); let _ = std::fs::write("/etc/hosts", l.join("\n") + "\n"); Ok(n.into()) }
         "saver" => { let v = match w { Value::Bool(true) => "power-saver", Value::Bool(false) => "balanced", x => x.as_str().unwrap_or("balanced") }; sh("dbus-send", &["--system", "--print-reply", "--dest=net.hadess.PowerProfiles", "/net/hadess/PowerProfiles", "org.freedesktop.DBus.Properties.Set", "string:net.hadess.PowerProfiles", "string:ActiveProfile", &format!("variant:string:{v}")])?; Ok(Value::Null) }
         // accounts
         "user.first" => { if !setup && p.uid != 0 { return Err("An account already exists".into()); } let r = people::make(w)?; crate::card::seen(); if let Some(z) = w["zone"].as_str() { let _ = work("zone", &z.into(), p, say); } if let Some(l) = w["lang"].as_str() { let _ = std::fs::write("/etc/locale.conf", format!("LANG={l}_{}.UTF-8\n", s("region"))); } let h = format!("{}-astra", s("user")); let _ = work("host", &h.into(), p, say); Ok(r) }
@@ -61,17 +61,17 @@ pub fn work(what: &str, w: &Value, p: &Peer, say: &mut dyn FnMut(Value)) -> Out 
         "developer" => { let u = sure(p, w)?; if w["on"] != true { crate::device::open(None)?; return Ok(Value::Null); } if crate::device::check()?.dev.is_empty() { return Err("Your astraID does not have developer access".into()); } log(&format!("developer options: {u}")); crate::device::open(Some(&u))?; Ok(Value::Null) }
         // what the Market has from the system itself: only what its list names, so
         // nobody has to be an administrator for it
-        "app.get" => fetch(&s("name"), &s("lang"), say),
-        "app.drop" => { let n = s("name"); known(&n)?; let _one = PACKS.lock().unwrap_or_else(|e| e.into_inner()); log(&format!("{what}: {n}")); if n == "astra-web" { return crate::web::drop(); } let r = run("tpkg", &["remove", "-y", &n], say)?; let _ = run("tpkg", &["autoremove", "-y"], &mut |_| {}); Ok(r) }
+        "app.get" => fetch(&s("name"), say),
+        "app.drop" => { let n = s("name"); known(&n)?; let _one = PACKS.lock().unwrap_or_else(|e| e.into_inner()); log(&format!("{what}: {n}")); let k = known(&n)?; if n == crate::drivers::NVIDIA { return crate::nvidia::drop(); } let l = names(&k); if l.is_empty() || k["fixed"] == true { return Err("This is part of astraOS".into()); } crate::apt::remove(&l.iter().map(|s| s.as_str()).collect::<Vec<_>>(), say)?; Ok(Value::Null) }
         // the parts of this computer and their drivers; which of them to fetch
         "drivers" => Ok(crate::drivers::look()), "drivers.state" => Ok(crate::drivers::state()), "drivers.want" => if crate::device::live() { Err("not now".into()) } else { crate::drivers::want(w) }, "drivers.seen" => crate::drivers::seen(),
         // programs of the system, for people who develop
-        "pkg" => { sure(p, w)?; let op = s("op"); let n = s("name"); if !people::load().developer { return Err("Turn on the developer options first".into()); } if !matches!(op.as_str(), "install" | "remove" | "update") || n.starts_with('-') || n.contains(char::is_whitespace) { return Err("what?".into()); } let mut a = vec![op.as_str(), "-y"]; if op != "update" { a.push(&n); } run("tpkg", &a, say) }
+        "pkg" => { sure(p, w)?; let op = s("op"); let n = s("name"); if !people::load().developer { return Err("Turn on the developer options first".into()); } if !matches!(op.as_str(), "install" | "remove" | "update") || n.starts_with('-') || n.contains(char::is_whitespace) { return Err("what?".into()); } let _one = PACKS.lock().unwrap_or_else(|e| e.into_inner()); log(&format!("pkg: {op} {n}")); match op.as_str() { "update" => crate::apt::update()?, "install" => crate::apt::install(&[&n], say)?, _ => crate::apt::remove(&[&n], say)? } Ok(Value::Null) }
         "update.look" => look(), "update.state" => { let mut v = crate::update::state(); v["ready"] = std::path::Path::new(FRESH).exists().into(); Ok(v) } "update.hold" => crate::update::hold(w["on"] == true), "update.all" => crate::update::versions(),
         // (an older one is a step back: not for everybody who has a window open)
-        "update.go" => { let one = w["version"].as_str(); if one.is_some() && !rescue { sure(p, w)?; } crate::update::go(w["again"] == true || one.is_some(), one, &look, &mut |file, say| { let mut a = vec!["apply", "-y", "--progress"]; if let Some(f) = file { a.push(f); } run("astra-update", &a, say) }, &mut |say| {
+        "update.go" => { let one = w["version"].as_str(); if one.is_some() && !rescue { sure(p, w)?; } crate::update::go(w["again"] == true || one.is_some(), one, &look, &mut |file, say| { let _one = PACKS.lock().unwrap_or_else(|e| e.into_inner()); let mut a = vec!["apply", "-y", "--progress"]; if let Some(f) = file { a.push(f); } run("astra-update", &a, say) }, &mut |say| {
             // (what comes in packages is not part of it; the new system starts without them too)
-            let _one = PACKS.lock().unwrap_or_else(|e| e.into_inner()); if let Err(e) = run("tpkg", &["update"], &mut |_| {}).and_then(|_| run("tpkg", &["upgrade", "-y"], say)) { log(&format!("packages: {e}")); } let _ = std::fs::write(FRESH, one.map(String::from).or_else(|| look().ok().and_then(|v| v["version"].as_str().map(String::from))).unwrap_or_default());
+            let _one = PACKS.lock().unwrap_or_else(|e| e.into_inner()); if let Err(e) = crate::apt::update().and_then(|_| crate::apt::get(&["dist-upgrade"], say)) { log(&format!("packages: {e}")); } let _ = std::fs::write(FRESH, one.map(String::from).or_else(|| look().ok().and_then(|v| v["version"].as_str().map(String::from))).unwrap_or_default());
         }, say) }
         x if x.starts_with("rescue.") => { if !rescue && p.uid != 0 { return Err("This is for the Recovery Tool".into()); } crate::rescue::work(what, w, say) }
         "update.back" => { if !rescue { sure(p, w)?; } run("astra-update", &["rollback", "-y", "--last"], say) }
@@ -91,26 +91,16 @@ fn sync() { unsafe { libc::sync(); } }
 fn edit(u: &str, f: impl Fn(&mut Person)) { let mut a = people::load(); for x in &mut a.all { if x.user == u { f(x); } } people::save(&a); }
 /// The desktop ends and comes back for `n`.
 fn end_board(n: Next) { *now().next.lock().unwrap() = Some(n); let p = now().board.load(SeqCst); if p > 0 { unsafe { libc::kill(p, libc::SIGTERM); } } }
-/// One of what the Market has from the system itself.
+/// Does the Market have it, from Debian or from who makes it?
+pub fn market(n: &str) -> bool { known(n).is_ok() }
 fn known(n: &str) -> Out { let l: Vec<Value> = serde_json::from_str(&text("/System/Library/Astra/linux/packs.json")).unwrap_or_default(); l.into_iter().find(|x| x["pack"] == n).ok_or("Not available in the Market".into()) }
-pub fn fetch(n: &str, lang: &str, say: &mut dyn FnMut(Value)) -> Out {
-    let k = known(n)?; let _one = PACKS.lock().unwrap_or_else(|e| e.into_inner()); log(&format!("app.get: {n}")); if n == "astra-web" { return crate::web::get(lang, say); }
-    say(json!({ "text": "", "part": 0.0 })); let _ = run("tpkg", &["update"], &mut |_| {}); if let Some(c) = k["setup"].as_array().filter(|c| !c.is_empty()) { let c: Vec<&str> = c.iter().filter_map(|x| x.as_str()).collect(); if n == crate::drivers::NVIDIA { return nvidia(&c, say); } return run(c[0], &c[1..], say); } run("tpkg", &["install", "-y", n], say)
+/// The packages of Debian that belong to it.
+fn names(k: &Value) -> Vec<String> { k["apt"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect() }
+pub fn fetch(n: &str, say: &mut dyn FnMut(Value)) -> Out {
+    let k = known(n)?; let _one = PACKS.lock().unwrap_or_else(|e| e.into_inner()); log(&format!("app.get: {n}")); say(json!({ "text": "", "part": 0.0 })); if n == crate::drivers::NVIDIA { return crate::nvidia::get(say); }
+    if k["both"] == true { crate::apt::both()?; } let l = names(&k); if !l.is_empty() { crate::apt::install(&l.iter().map(|s| s.as_str()).collect::<Vec<_>>(), say)?; } Ok(Value::Null)
 }
 /// Something that takes a while: what it says is passed on.
-/// The driver from NVIDIA: the card gets its power first, so that the driver
-/// finds it, then `invidio setup`, and then the power stays on at every start.
-/// A card that does not begin before the next start is no fault: what it needs
-/// is on the disk by then.
-fn nvidia(setup: &[&str], say: &mut dyn FnMut(Value)) -> Out {
-    let _ = run("invidio", &["power", "on"], &mut |_| {}); if let Err(e) = run(setup[0], &setup[1..], say) { log(&format!("nvidia: {e}")); if !driver() { return Err(e); } }
-    powered(); Ok(json!({ "restart": true }))
-}
-fn driver() -> bool { std::path::Path::new("/var/tpkg/installed/nvidia-driver").exists() }
-const POWERED: &str = "/var/lib/astra/nvidia";
-fn powered() { match run("invidio", &["power", "on", "--boot"], &mut |_| {}) { Ok(_) => { let _ = std::fs::write(POWERED, ""); } Err(e) => log(&format!("nvidia: the power of the card: {e}")) } }
-/// Who got the driver before astraOS 27.3 has a card that may still be off.
-pub fn cards() { if driver() && !std::path::Path::new(POWERED).exists() { powered(); } }
 pub fn run(p: &str, a: &[&str], say: &mut dyn FnMut(Value)) -> Out {
     use std::io::Read; let mut c = Command::new(p).args(a).env("LC_ALL", "C").env("TERM", "dumb").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("{p}: {e}"))?; let mut er = c.stderr.take().unwrap(); let t = std::thread::spawn(move || { let mut s = String::new(); let _ = er.read_to_string(&mut s); s }); let mut o = c.stdout.take().unwrap(); let mut last = String::new(); let mut line = vec![]; let mut b = [0u8; 4096];
     while let Ok(n) = o.read(&mut b) { if n == 0 { break; } for &x in &b[..n] { if x == b'\n' || x == b'\r' { let l = String::from_utf8_lossy(&line).trim().to_string(); line.clear(); if l.is_empty() { continue; } say(json!({ "text": l, "part": far(&l) })); last = l; } else { line.push(x); } } }

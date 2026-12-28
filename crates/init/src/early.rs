@@ -1,7 +1,7 @@
 //! What happens before the system is there, in the small one the boot loader has
 //! brought into memory (image/debian/initramfs): the live system of the stick is
 //! found and laid open, or an installed one becomes the next version.
-use ground::{c, mount, mounts, say, splash, text, tree, umount};
+use crate::{c, mount, mounts, say, splash, text, tree, umount};
 use std::fs;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::{FileExt, FileTypeExt};
@@ -11,7 +11,8 @@ use std::time::{Duration, Instant};
 type Res<T> = Result<T, String>;
 fn bad<T: std::fmt::Display>(what: &str) -> impl Fn(T) -> String + '_ { move |e| format!("{what}: {e}") }
 const RO: libc::c_ulong = libc::MS_RDONLY as _;
-pub const STICK: &str = "/run/astra/medium"; const ROOT: &str = "/run/astra/root";
+/// The stick, and the system as it lies on it: nothing of what happened since the start is in there.
+pub const STICK: &str = "/run/astra/medium"; pub const ROOT: &str = "/run/astra/root";
 /// The system as one file, on the stick and in an update.
 const FILE: &str = "astra/root.sqfs";
 
@@ -98,7 +99,7 @@ fn put(p: &Path, t: &str, mode: u32) -> Res<()> { use std::os::unix::fs::{OpenOp
 fn sync() { unsafe { libc::sync(); } }
 fn names(p: &Path) -> Vec<String> { let mut v: Vec<String> = fs::read_dir(p).into_iter().flatten().flatten().map(|f| f.file_name().to_string_lossy().into_owned()).collect(); v.sort(); v }
 /// One thing instead of another; nothing is copied, and it can be done again after a power cut.
-fn change(from: &Path, to: &Path, aside: &Path) -> Res<()> { if from.symlink_metadata().is_err() { return Ok(()); } if to.symlink_metadata().is_ok() && aside.symlink_metadata().is_err() { if let Some(d) = aside.parent() { let _ = fs::create_dir_all(d); } fs::rename(to, aside).map_err(bad("putting aside"))?; } if to.symlink_metadata().is_ok() { gone(to); } if let Some(d) = to.parent() { let _ = fs::create_dir_all(d); } fs::rename(from, to).map_err(bad("moving"))  }
+pub fn change(from: &Path, to: &Path, aside: &Path) -> Res<()> { if from.symlink_metadata().is_err() { return Ok(()); } if to.symlink_metadata().is_ok() && aside.symlink_metadata().is_err() { if let Some(d) = aside.parent() { let _ = fs::create_dir_all(d); } fs::rename(to, aside).map_err(bad("putting aside"))?; } if to.symlink_metadata().is_ok() { gone(to); } if let Some(d) = to.parent() { let _ = fs::create_dir_all(d); } fs::rename(from, to).map_err(bad("moving"))  }
 
 /// What is said meanwhile, in the language of the computer.
 fn word(r: &Path, n: usize) -> &'static str {
@@ -114,21 +115,39 @@ pub fn moves(root: &str) -> i32 {
     splash::tell(&format!("text {}", word(r, 0)));
     let r_ = (|| -> Res<()> {
         if !next.join("whole").exists() {
-            // a tree of its own first: until it is whole nothing of the old system is touched
-            gone(&new); gone(&old); let at = "/run/astra/next"; over(&next.join("root.sqfs"), at, "squashfs")?; let all = tree::size(Path::new(at)).max(1); let mut last = 0; let mut tell = |n: u64| { let p = 5 + (n * 80 / all).min(80); if p != last { last = p; splash::tell(&p.to_string()); } }; let no = |_: &Path| false;
-            tree::Copy::new(&mut tell, &no).all(Path::new(at), &new).map_err(bad("unpacking"))?; umount(at, true); splash::tell("86"); settle(r, &new)?; sync(); put(&next.join("whole"), "", 0o644)?; let _ = fs::remove_file(next.join("root.sqfs")); sync();
+            let at = "/run/astra/next"; over(&next.join("root.sqfs"), at, "squashfs")?; gone(&old); lay(Path::new(at), r, &mut |k| splash::tell(&(5 + (k * 81.0) as u32).to_string()))?; umount(at, true); sync(); put(&next.join("whole"), "", 0o644)?; let _ = fs::remove_file(next.join("root.sqfs")); sync();
         }
-        splash::tell("92"); for n in names(&new) { if NOT.contains(&n.as_str()) { if r.join(&n).symlink_metadata().is_err() { fs::rename(new.join(&n), r.join(&n)).map_err(bad("moving"))?; } continue; } change(&new.join(&n), &r.join(&n), &old.join(&n))?; }
-        change(&new.join("boot"), &r.join("boot"), &old.join("boot"))?;
-        for k in KEPT { let (a, b) = (old.join("var").join(k), r.join("var").join(k)); if a.symlink_metadata().is_ok() { gone(&b); if let Some(d) = b.parent() { let _ = fs::create_dir_all(d); } fs::rename(&a, &b).map_err(bad("keeping"))?; } } for n in names(&old) { if !NOT.contains(&n.as_str()) || r.join(&n).symlink_metadata().is_ok() { continue; } let _ = fs::rename(old.join(&n), r.join(&n)); }
-        // what lay at the top of the old system and has no place in the new one
-        for n in names(r) { if ["bin", "sbin", "lib", "lib64", "etc", "usr", "var", "System", "boot"].contains(&n.as_str()) || NOT.contains(&n.as_str()) || n.starts_with(".astra") || r.join(&n).is_symlink() { continue; } if ["apps", "libexec", "rescue"].contains(&n.as_str()) { let _ = fs::rename(r.join(&n), old.join(&n)); } }
+        splash::tell("92"); exchange(r)?;
         gone(&new); gone(&next); let _ = fs::write(r.join("var/lib/astra/moved"), text("/proc/uptime")); sync(); Ok(())
     })();
     match r_ { Ok(()) => { splash::tell("text"); splash::tell("at 30"); 0 }
         // (what is not whole yet is thrown away, and the computer starts what it had)
         Err(e) => { say(&format!("the update: {e}")); let _ = fs::write(r.join("var/log/astra-update-failed"), &e); if !next.join("whole").exists() { gone(&new); gone(&next); sync(); crate::boot::before(r); } unsafe { libc::sync(); libc::reboot(libc::RB_AUTOBOOT); } 1 } }
 }
+/// A tree of its own first: until it is whole nothing of the old system is touched.
+/// `from` is the new system, `r` where the old one is; it comes to lie in /.astra-new.
+pub fn lay(from: &Path, r: &Path, tell: &mut dyn FnMut(f64)) -> Res<()> {
+    let new = r.join(".astra-new"); gone(&new); let all = tree::size(from).max(1); let mut last = 0; let mut step = |n: u64| { let p = (n * 200 / all).min(200); if p != last { last = p; tell(p as f64 / 200.0); } }; tree::Copy::new(&mut step, &|_: &Path| false).all(from, &new).map_err(bad("The disk could not be written"))?; settle(r, &new)
+}
+/// The trees change places, by their names; nothing is copied, and after a power cut it goes on.
+pub fn exchange(r: &Path) -> Res<()> {
+    let (new, old) = (r.join(".astra-new"), r.join(".astra-old"));
+    for n in names(&new) { if NOT.contains(&n.as_str()) { if r.join(&n).symlink_metadata().is_err() { fs::rename(new.join(&n), r.join(&n)).map_err(bad("moving"))?; } continue; } change(&new.join(&n), &r.join(&n), &old.join(&n))?; }
+    change(&new.join("boot"), &r.join("boot"), &old.join("boot"))?;
+    for k in KEPT { let (a, b) = (old.join("var").join(k), r.join("var").join(k)); if a.symlink_metadata().is_ok() { gone(&b); if let Some(d) = b.parent() { let _ = fs::create_dir_all(d); } fs::rename(&a, &b).map_err(bad("keeping"))?; } } for n in names(&old) { if !NOT.contains(&n.as_str()) || r.join(&n).symlink_metadata().is_ok() { continue; } let _ = fs::rename(old.join(&n), r.join(&n)); }
+    // what lay at the top of the old system and has no place in the new one
+    for n in names(r) { if ["bin", "sbin", "lib", "lib64", "etc", "usr", "var", "System", "boot"].contains(&n.as_str()) || NOT.contains(&n.as_str()) || n.starts_with(".astra") || r.join(&n).is_symlink() { continue; } if ["apps", "libexec", "rescue"].contains(&n.as_str()) { let _ = fs::rename(r.join(&n), old.join(&n)); } } gone(&new);
+    if !old.join("info").exists() { let v = text(old.join("etc/os-release")); let v = v.lines().find_map(|l| l.strip_prefix("VERSION_ID=")).unwrap_or("").trim_matches('"').to_string(); put(&old.join("info"), &format!("version={v}\n"), 0o644)?; } sync(); Ok(())
+}
+/// What it was, in case somebody wants it back: all of the system that an update
+/// may change, in /.astra-old. The files of /usr are the same ones under a second
+/// name (packages put new files in place of old ones, they do not write into them).
+pub fn remember(r: &Path, version: &str) -> Res<()> {
+    let old = r.join(".astra-old"); let half = r.join(".astra-half"); gone(&half); fs::create_dir_all(&half).map_err(bad("remembering"))?; for n in ["usr", "System"] { twin(&r.join(n), &half.join(n)).map_err(bad("remembering"))?; }
+    let not = |p: &Path| { let p = p.to_string_lossy(); KEPT.iter().any(|k| p == *k) || ["cache", "tmp", "log", "lib/astra", "lib/systemd/coredump", "lib/tpkg"].contains(&&*p) }; let no = |_: &Path| false; for (n, f) in [("etc", &no as &dyn Fn(&Path) -> bool), ("boot", &|p: &Path| p == Path::new("efi")), ("var", &not)] { tree::Copy::new(&mut |_| {}, f).all(&r.join(n), &half.join(n)).map_err(bad("remembering"))?; } for (n, m) in [("cache", 0o755), ("log", 0o755), ("tmp", 0o1777)] { use std::os::unix::fs::PermissionsExt; let d = half.join("var").join(n); fs::create_dir_all(&d).and_then(|_| fs::set_permissions(&d, fs::Permissions::from_mode(m))).map_err(bad("remembering"))?; }
+    put(&half.join("info"), &format!("version={version}\n"), 0o644)?; sync(); gone(&old); fs::rename(&half, &old).map_err(bad("remembering"))
+}
+fn twin(a: &Path, b: &Path) -> std::io::Result<()> { use std::os::unix::fs::{MetadataExt, PermissionsExt}; let m = a.symlink_metadata()?; fs::create_dir(b)?; for f in fs::read_dir(a)?.flatten() { let t = f.file_type()?; if t.is_dir() { twin(&f.path(), &b.join(f.file_name()))?; } else { fs::hard_link(f.path(), b.join(f.file_name()))?; } } std::os::unix::fs::lchown(b, Some(m.uid()), Some(m.gid()))?; fs::set_permissions(b, fs::Permissions::from_mode(m.mode() & 0o7777)) }
 /// The new tree gets what is the person's: accounts, networks, settings.
 fn settle(r: &Path, new: &Path) -> Res<()> {
     let (a, b) = (r.join("etc"), new.join("etc")); let t = |d: &Path, n: &str| fs::read(d.join(n)).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
@@ -137,12 +156,12 @@ fn settle(r: &Path, new: &Path) -> Res<()> {
     // (what was written for the other system, and would only disturb here)
     for n in ["sudoers.d/wheel", "sudoers.d/freetnu"] { gone(&b.join(n)); } for (n, t) in networks(&t(&a, "wlan.conf"), &t(&a, "network.conf")) { put(&b.join("NetworkManager/system-connections").join(n), &t, 0o600)?; }
     // programs of the system that somebody had added: their names, so that they are fetched for the new one
-    let had = names(&r.join("var/tpkg/installed")); if !had.is_empty() { put(&new.join("var/lib/astra-had"), &(had.join("\n") + "\n"), 0o644)?; } Ok(())
+    let d = r.join("var/tpkg/installed"); let base = text(r.join("usr/share/freetnu/profiles/astra.profile")); let base: Vec<&str> = base.lines().filter_map(|l| l.strip_prefix("packages=")).flat_map(|l| l.split_whitespace()).collect(); let had: Vec<String> = names(&d).into_iter().filter(|n| !d.join(n).join("auto").exists() && !base.contains(&n.as_str())).collect(); if !had.is_empty() { put(&new.join("var/lib/astra-had"), &(had.join("\n") + "\n"), 0o644)?; } Ok(())
 }
 /// The way back: the old tree takes its places again.
 fn undo(r: &Path) -> Res<()> {
     let old = r.join(".astra-old"); let _ = fs::remove_file(old.join("back")); for k in KEPT { let (a, b) = (r.join("var").join(k), old.join("var").join(k)); if a.symlink_metadata().is_ok() && old.join("var").is_dir() { gone(&b); if let Some(d) = b.parent() { let _ = fs::create_dir_all(d); } let _ = fs::rename(&a, &b); } }
-    for n in names(&old) { change(&old.join(&n), &r.join(&n), &r.join(".astra-away").join(&n))?; } gone(&old); gone(&r.join(".astra-away")); crate::boot::before(r); Ok(())
+    for n in names(&old).iter().filter(|n| *n != "info") { change(&old.join(n), &r.join(n), &r.join(".astra-away").join(n))?; } gone(&old); gone(&r.join(".astra-away")); if r.join("sbin/bootd").exists() { crate::boot::before(r); Ok(()) } else { crate::boot::lay(r) }
 }
 pub fn here() -> bool { mounts().iter().any(|m| m.1 == "/" && m.2 == "overlay") }
 

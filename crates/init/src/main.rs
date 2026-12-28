@@ -5,9 +5,8 @@
 //! halt, shutdown, runlevel, service, systemctl) it asks number one for something.
 //! `astra-init splash | live | move | kernel`: parts of the start
 //! (early.rs, boot.rs).
-mod boot;
-mod early;
 mod one;
+use ground::{boot, early};
 
 fn main() {
     let v: Vec<String> = std::env::args().collect(); let me = v[0].rsplit('/').next().unwrap_or("").to_string(); let a: Vec<&str> = v[1..].iter().map(|s| s.as_str()).collect();
@@ -16,7 +15,7 @@ fn main() {
         "poweroff" | "halt" | "reboot" | "shutdown" | "telinit" | "init" | "runlevel" | "systemctl" | "service" | "invoke-rc.d" => one::ask(&me, &a),
         _ => match a[..] {
             ["splash", at] => { ground::splash::run(at); 0 } ["splash-last", at] => { one::last_picture(at); 0 } ["tell", ref w @ ..] => { ground::splash::tell(&w.join(" ")); 0 }
-            ["live", root] => early::live(root), ["move", root] => early::moves(root), ["kernel", ref w @ ..] => boot::kernel(w),
+            ["live", root] => early::live(root), ["move", root] => early::moves(root), ["kernel", ..] => boot::kernel(),
             [ref w @ ..] if !w.is_empty() => one::ask("systemctl", w), _ => { eprintln!("astra-init status | start | stop | restart NAME"); 2 }
         }
     }; std::process::exit(end);

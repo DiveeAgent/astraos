@@ -16,14 +16,14 @@ pub const WORD: u32 = 0x7b00;
 pub struct Chores { next: f64, /// when to ask for the drivers that are being fetched
     pub drivers: f64, told: String }
 
-/// Is there a graphics card that NVIDIA's own driver is for (since the GTX 16 and RTX 20)?
-fn card() -> bool { std::fs::read_dir("/sys/bus/pci/devices").into_iter().flatten().flatten().any(|e| { let g = |k: &str| std::fs::read_to_string(e.path().join(k)).unwrap_or_default(); g("class").starts_with("0x03") && g("vendor").trim() == "0x10de" && u32::from_str_radix(g("device").trim().trim_start_matches("0x"), 16).is_ok_and(|d| d >= 0x1e00) }) }
+/// Is there a graphics card that NVIDIA's own driver is for (since the GTX 750)?
+fn card() -> bool { std::fs::read_dir("/sys/bus/pci/devices").into_iter().flatten().flatten().any(|e| { let g = |k: &str| std::fs::read_to_string(e.path().join(k)).unwrap_or_default(); g("class").starts_with("0x03") && g("vendor").trim() == "0x10de" && u32::from_str_radix(g("device").trim().trim_start_matches("0x"), 16).is_ok_and(|d| d >= 0x1340) }) }
 impl Board {
     pub fn chores(&mut self) {
         if self.host.demo || self.setup.is_some() || !self.conf.done || std::path::Path::new("/run/astra-live").exists() { return; } if self.chores.next == 0.0 { self.chores.next = self.now + FIRST; self.chores.drivers = self.now + FIRST; } self.drivers_watch(); if self.now < self.chores.next { return; } self.chores.next = self.now + AGAIN;
         if self.conf.updates_wait > 0.0 && !self.updates_wait() { self.conf.updates_wait = 0.0; self.conf.save(); }
         if self.conf.updates_auto && !self.updates_wait() { let tx = self.host.tx.clone(); self.host.job(move || { let r = crate::host::root("update.look", Value::Null); let _ = tx.send((0, 10, r)); crate::wake(); }); }
-        if cfg!(target_arch = "x86_64") && !self.conf.told.iter().any(|x| x == "nvidia") && card() && !std::path::Path::new("/var/tpkg/installed/nvidia-driver").exists() { self.conf.told.push("nvidia".into()); self.conf.save(); self.offer("graphics-card.fill", &t("This computer has an NVIDIA graphics card"), &t("Install the NVIDIA driver for better gaming performance."), &t("Show"), DRIVER); }
+        if cfg!(target_arch = "x86_64") && !self.conf.told.iter().any(|x| x == "nvidia") && card() && !std::path::Path::new("/var/lib/astra/nvidia-driver").exists() { self.conf.told.push("nvidia".into()); self.conf.save(); self.offer("graphics-card.fill", &t("This computer has an NVIDIA graphics card"), &t("Install the NVIDIA driver for better gaming performance."), &t("Show"), DRIVER); }
     }
     /// Has somebody said that updates have to wait?
     fn updates_wait(&self) -> bool { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).is_ok_and(|n| n.as_secs_f64() < self.conf.updates_wait) }

@@ -43,7 +43,7 @@ fn loaders(at: &Path, there: &[(String, String)]) -> Vec<(&'static str, String, 
     for d in l { let n = d.file_name().unwrap_or_default().to_string_lossy().to_string(); if ["boot", "microsoft", "astraos", "tools"].iter().any(|x| n.eq_ignore_ascii_case(x)) { continue; }
         if let Some(p) = LOADERS.iter().find_map(|f| any(&d, f)) { v.push(("linux", rel(&p), named(&n, there))); } }
     // (whoever has no folder of their own has only the one file every firmware looks for)
-    if v.is_empty() { if let Some(p) = any(at, &format!("EFI/BOOT/{EFI}")) { if any(at, "boot/freetnu").is_some() && any(at, "boot/limine/start.png").is_some() { v.push(("astra", rel(&p), "astraOS".into())); } else if !there.is_empty() { v.push(("linux", rel(&p), named("boot", there))); } } }
+    if v.is_empty() { if let Some(p) = any(at, &format!("EFI/BOOT/{EFI}")) { if (any(at, "boot/astra").is_some() || any(at, "boot/freetnu").is_some()) && any(at, "boot/limine/start.png").is_some() { v.push(("astra", rel(&p), "astraOS".into())); } else if !there.is_empty() { v.push(("linux", rel(&p), named("boot", there))); } } }
     v
 }
 /// The other systems of this computer: {icon, part, path, name}. `not`: our own startup partition.

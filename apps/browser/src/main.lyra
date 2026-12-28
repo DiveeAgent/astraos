@@ -1,10 +1,9 @@
 app "Browser"
 
 /// The engine is that of Firefox, dressed by the files beside this one. This
-/// window is seen where the engine is missing, and when a site plays something
-/// protected: for that there is the build of Mozilla itself.
-state media = false; state busy = false; state wrong = ""; state part = none; state done = false
-on open(l) { media = l.some({ it == "media" }); let i = l.index("enter"); if i != none and l.count > i + 2 { ticket = l[i + 1]; word = l[i + 2]; look() } else { open("engine") } }
+/// window is seen only where the engine is missing.
+state busy = false; state wrong = ""; state part = none; state done = false
+on open(l) { let i = l.index("enter"); if i != none and l.count > i + 2 { ticket = l[i + 1]; word = l[i + 2]; look() } else { open("engine") } }
 on reopen { if ticket == "" { open("engine") } }
 
 // "Enter with astraID": a page asks who is on this computer (planet.cfg). What
@@ -40,14 +39,13 @@ window enter "astraID", width: 404, height: own() ? 366 : 446, fixed: true, fram
 func get() {
     busy = true; wrong = ""; part = none
     spawn { while busy { let n = try board.ask("now") ?? none; if n?.part != none { part = n.part }; sleep(0.4) } }
-    try { board.root("app.get", [name: media ? "astra-web" : "firefox", lang: app.lang]); done = true } catch e { wrong = t(e) }
-    busy = false; if done and not media { again() }
+    try { board.root("app.get", [name: "firefox", lang: app.lang]); done = true } catch e { wrong = t(e) }
+    busy = false; if done { again() }
 }
-/// The browser ends by itself, keeps its pages, and comes back with the other engine.
-func again() { if media { process.run(["pkill", "-TERM", "-f", "^(/usr/lib/firefox|/var/lib/astra/web/firefox)/firefox"]); sleep(2.5) }; board.launch("browser"); app.quit() }
+func again() { board.launch("browser"); app.quit() }
 window engine "Browser", width: 460, height: 384, fixed: true { column(gap: 14, align: .center) {
-    gap(); appIcon(size: 92); heading(done ? "Ready" : media ? "Protected music and films" : "Browser setup is incomplete").center()
-    small(done ? "The browser restarts and reopens your tabs." : media ? "Apple Music, Spotify, Netflix and others play only on the build of Firefox that Mozilla makes itself, with a part by Google (Widevine) whose terms apply. It is fetched once (up to 280 MB) and kept up to date; bookmarks and passwords stay." : "A one-time download is required.").center()
+    gap(); appIcon(size: 92); heading(done ? "Ready" : "Browser setup is incomplete").center()
+    if not done { small("A one-time download is required.").center() }
     if wrong != "" { text(wrong, 12.5).color(.red).center() }
-    if busy { row(gap: 11) { progress(part ?? 0).width(220); text(str(((part ?? 0) * 100).round()) + "%", 12).color(.text2).width(38) }.height(34) } else if done { button("Start the Browser Again", style: .main, symbol: "arrow-clockwise") { again() } } else { row(gap: 9) { if media { button("Not now") { app.quit() } }; button("Download", style: .main, symbol: "download-simple") { get() } } }
+    if busy { row(gap: 11) { progress(part ?? 0).width(220); text(str(((part ?? 0) * 100).round()) + "%", 12).color(.text2).width(38) }.height(34) } else if not done { button("Download", style: .main, symbol: "download-simple") { get() } }
     gap() }.fill().padding(28) }

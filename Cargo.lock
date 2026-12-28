@@ -139,6 +139,7 @@ dependencies = [
  "disks",
  "hardware",
  "home",
+ "init",
  "libc",
  "serde",
  "serde_json",

@@ -6,8 +6,6 @@ use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 
 const CHOOSE: &str = "/System/Applications/Choose.apkg";
-/// Programs that glibc-run starts (Steam) see the system in /host.
-fn here(p: &str) -> String { if std::path::Path::new(p).exists() { p.into() } else { format!("/host{p}") } }
 
 /// What is asked for: `do` is say, ask, entry, list, progress, files or note.
 pub fn zenity(a: &[String]) -> Value {
@@ -39,7 +37,7 @@ pub fn kdialog(a: &[String]) -> Value {
         } i += 1;
     } m.into()
 }
-fn open(q: &Value) -> Option<Child> { Command::new(here("/System/Core/astra-run")).arg(here(CHOOSE)).arg(q.to_string()).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok() }
+fn open(q: &Value) -> Option<Child> { Command::new("/System/Core/astra-run").arg(CHOOSE).arg(q.to_string()).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok() }
 fn answer(o: &str) -> Value { o.split_once("picked ").and_then(|(_, r)| serde_json::Deserializer::from_str(r).into_iter::<Value>().next()?.ok()).unwrap_or_default() }
 fn plain(s: &str) -> String { let mut o = String::new(); let mut on = true; for c in s.chars() { match c { '<' => on = false, '>' if !on => on = true, c if on => o.push(c), _ => {} } } o.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&amp;", "&") }
 

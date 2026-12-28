@@ -10,8 +10,7 @@ pub fn dir() -> &'static Path {
     static D: OnceLock<PathBuf> = OnceLock::new();
     D.get_or_init(|| {
         if let Some(d) = std::env::var_os("ASTRA_ASSETS") { return d.into(); }
-        // (/host: among the mounts of glibc-run, where Steam lives)
-        for d in ["/System/Library/Astra", "/host/System/Library/Astra", concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets")] { if Path::new(d).is_dir() { return d.into(); } }
+        for d in ["/System/Library/Astra", concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets")] { if Path::new(d).is_dir() { return d.into(); } }
         "assets".into()
     })
 }

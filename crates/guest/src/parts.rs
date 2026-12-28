@@ -1,6 +1,6 @@
 //! Libraries that a package asks for and that are not here. They come from the
-//! archive of Ubuntu 24.04, the one our runtime is made of: its lists say what
-//! each package needs, how large it is and which sum it has.
+//! archive of Debian 13, the one the system is made of: its lists say what each
+//! package needs, how large it is and which sum it has.
 use crate::{deb, DEB};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
@@ -8,10 +8,9 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-#[cfg(not(target_arch = "aarch64"))] const SITE: &str = "https://archive.ubuntu.com/ubuntu";
-#[cfg(target_arch = "aarch64")] const SITE: &str = "https://ports.ubuntu.com/ubuntu-ports";
+const SITE: &str = "https://deb.debian.org/debian";
 /// (what comes later is newer)
-const LISTS: &[&str] = &["noble/main", "noble/universe", "noble-updates/main", "noble-updates/universe"];
+const LISTS: &[&str] = &["trixie/main", "trixie/contrib", "trixie/non-free", "trixie-updates/main"];
 /// Nobody needs more than this for one program.
 const MOST: usize = 60;
 
@@ -63,10 +62,10 @@ pub fn fetch(first: &str, root: &Path, want: &dyn Fn() -> Vec<String>, say: &mut
     Ok(())
 }
 /// Programs of GNOME and Xfce ask for their settings by a list made of all of them.
-pub fn schemas(root: &Path, runtime: &Path) {
+pub fn schemas(root: &Path) {
     let d = root.join("usr/share/glib-2.0/schemas"); if !d.is_dir() { return; } let t = root.with_extension("schemas"); let _ = std::fs::remove_dir_all(&t); if std::fs::create_dir_all(&t).is_err() { return; }
-    for s in [runtime.join("usr/share/glib-2.0/schemas"), d.clone()] { for e in std::fs::read_dir(s).into_iter().flatten().flatten() { let n = e.file_name(); if n.to_string_lossy().ends_with(".xml") || n.to_string_lossy().ends_with(".override") { let _ = std::fs::copy(e.path(), t.join(n)); } } }
-    let _ = crate::room(None).arg("glib-compile-schemas").arg(format!("--targetdir={}", d.display())).arg(&t).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status(); let _ = std::fs::remove_dir_all(&t);
+    for s in [PathBuf::from("/usr/share/glib-2.0/schemas"), d.clone()] { for e in std::fs::read_dir(s).into_iter().flatten().flatten() { let n = e.file_name(); if n.to_string_lossy().ends_with(".xml") || n.to_string_lossy().ends_with(".override") { let _ = std::fs::copy(e.path(), t.join(n)); } } }
+    let _ = Command::new("glib-compile-schemas").arg(format!("--targetdir={}", d.display())).arg(&t).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status(); let _ = std::fs::remove_dir_all(&t);
 }
 
 #[cfg(test)]

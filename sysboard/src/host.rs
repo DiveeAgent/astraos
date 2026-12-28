@@ -13,7 +13,7 @@ pub struct Dev { pub name: String, pub mac: String, pub kind: String, pub paired
 #[derive(Clone, PartialEq, Debug, Default, serde::Serialize)]
 pub struct Sys {
     pub wifi: bool, pub wifi_there: bool, pub net: String, pub signal: u8, pub nets: Vec<Net>, pub joining: String, pub cable: bool, /// there is a network port (a cable may be missing); something is plugged in that has not given an address yet
-    pub port: bool, pub plug: bool, /// how much the kernel has left out because the last start stopped (its laststop.rs); from 3 on, the network cards too
+    pub port: bool, pub plug: bool, /// the drivers of the graphics cards were left out, for nobody has seen a picture with them (crates/init)
     pub careful: u8,
     pub bt: bool, pub bt_there: bool, pub devs: Vec<Dev>, pub volume: f32, pub mute: bool, pub mic: f32, pub outs: Vec<(String, String, bool)>, pub ins: Vec<(String, String, bool)>, pub light: f32, pub light_there: bool,
     pub battery: Option<f32>, pub charging: bool, pub left: String, pub saver: bool, pub name: String, pub user: String, pub full_name: String, pub version: String, pub cpu: String, pub gpu: String, pub ram: f32, pub disk: [f64; 2], pub awake: bool, /// what the maker calls the computer; whether there is a network at all
@@ -58,7 +58,7 @@ pub fn root_with(what: &str, with: Value, now: &mut dyn FnMut(Value)) -> Result<
 impl Host {
     pub fn new(demo: bool) -> Host {
         let (tx, back) = channel(); let (poke, poked) = channel();
-        let sys = if demo { demo_sys() } else { first() }; let shared = Arc::new(Mutex::new(sys.clone()));
+        if !demo { crate::bt::tell(tx.clone()); } let sys = if demo { demo_sys() } else { first() }; let shared = Arc::new(Mutex::new(sys.clone()));
         if !demo { let s = shared.clone(); std::thread::spawn(move || { let mut n = 0u32; loop { let mut v = s.lock().unwrap().clone(); look(&mut v, n % 4 == 0); { let mut g = s.lock().unwrap(); v.joining = g.joining.clone(); *g = v; } n += 1; let _ = poked.recv_timeout(Duration::from_millis(2500)); while poked.try_recv().is_ok() {} } }); }
         Host { sys, shared, back, tx, demo, poke, busy: false }
     }
@@ -75,7 +75,7 @@ impl Host {
     pub fn mute(&mut self) { let m = !self.sys.mute; self.change(|s| s.mute = m, move || { ok("wpctl", &["set-mute", "@DEFAULT_AUDIO_SINK@", if m { "1" } else { "0" }]); }); }
     pub fn light(&mut self, v: f32) { self.change(|s| s.light = v, move || { let _ = root("light", json!(v)); }); }
     pub fn wifi(&mut self, on: bool) { self.change(|s| { s.wifi = on; if !on { s.net.clear(); s.nets.clear(); } }, move || { ok("nmcli", &["radio", "wifi", if on { "on" } else { "off" }]); }); }
-    pub fn bluetooth(&mut self, on: bool) { self.change(|s| s.bt = on, move || { let _ = crate::bt::plain(if on { "power on" } else { "power off" }); }); }
+    pub fn bluetooth(&mut self, on: bool) { self.change(|s| s.bt = on, move || { crate::bt::power(on); }); }
     pub fn saver(&mut self, on: bool) { self.change(|s| s.saver = on, move || { let _ = root("saver", json!(on)); }); }
     pub fn join(&mut self, net: String, pass: Option<String>, to: (u64, u32)) {
         self.sys.joining = net.clone(); self.shared.lock().unwrap().joining = net.clone(); let (tx, sh, p, demo) = (self.tx.clone(), self.shared.clone(), self.poke.clone(), self.demo);
@@ -90,18 +90,20 @@ impl Host {
 
 fn read(p: &str) -> String { std::fs::read_to_string(p).unwrap_or_default().trim().to_string() }
 fn first() -> Sys {
-    let mut s = Sys { volume: 0.5, light: 0.8, ..Default::default() }; s.careful = read("/proc/sys/kernel/careful").parse().unwrap_or(0); s.name = read("/etc/hostname"); s.user = std::env::var("USER").unwrap_or_default();
+    let mut s = Sys { volume: 0.5, light: 0.8, ..Default::default() }; s.careful = careful(); s.name = read("/etc/hostname"); s.user = std::env::var("USER").unwrap_or_default();
     s.full_name = read("/etc/passwd").lines().find(|l| l.starts_with(&format!("{}:", s.user))).and_then(|l| l.split(':').nth(4)).map(|g| g.split(',').next().unwrap_or("").to_string()).filter(|n| !n.is_empty()).unwrap_or(s.user.clone());
     s.model = { let rd = |f: &str| read(&format!("/sys/class/dmi/id/{f}")).trim().to_string(); let (a, b) = (rd("sys_vendor"), rd("product_name")); let a = a.trim_end_matches('.').trim_end_matches(" Inc").trim_end_matches(" COMPUTER").trim_end_matches(',').to_string(); if b.is_empty() || b.contains("System Product Name") || b.contains("To Be Filled") { String::new() } else if b.to_lowercase().starts_with(&a.to_lowercase()) { b } else { format!("{a} {b}").trim().into() } };
     s.version = read("/etc/os-release").lines().find_map(|l| l.strip_prefix("VERSION_ID=")).unwrap_or("").trim_matches('"').to_string(); let c = read("/proc/cpuinfo"); s.cpu = c.lines().find(|l| l.starts_with("model name")).and_then(|l| l.split(':').nth(1)).unwrap_or("").trim().replace("(R)", "").replace("(TM)", "").split(" @").next().unwrap_or("").to_string();
     s.ram = read("/proc/meminfo").lines().next().and_then(|l| l.split_whitespace().nth(1)).and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0) / 1048576.0; look(&mut s, true); s
 }
+/// 1: this start goes without the drivers of the graphics cards, by itself.
+pub fn careful() -> u8 { (std::path::Path::new("/run/astra-graphics-basic").exists() && !read("/proc/cmdline").contains("astra.graphics=basic")) as u8 }
 const NET: &str = "/sys/class/net";
 fn names(d: &str) -> Vec<String> { std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect() }
 fn air(n: &str) -> bool { n.starts_with("wl") }
 /// The networks that come over a cable: is there a port, does one have an address, does one wait for it?
-/// FreeTNU names them by their drivers (em0, re0, bge0), and a phone that shares its connection is urndis0
-/// or ipheth0: so everything counts that is neither Wi-Fi nor made by a program.
+/// They have all kinds of names (enp3s0, eth0, and usb0 for a phone that shares its connection): so
+/// everything counts that is neither Wi-Fi nor made by a program.
 fn wires(net: &std::path::Path, addressed: impl Fn(&str) -> bool) -> (bool, bool, bool) {
     let mut r = (false, false, false); for n in names(&net.to_string_lossy()) {
         let d = net.join(&n); let is = |k: &str| read(&d.join(k).to_string_lossy()); if air(&n) || n.starts_with("lo") || n.contains(':') || is("type") != "1" || std::fs::canonicalize(&d).is_ok_and(|p| p.components().any(|c| c.as_os_str() == "virtual")) { continue; }
@@ -128,17 +130,17 @@ fn look(s: &mut Sys, slow: bool) {
     let v = run("wpctl", &["get-volume", "@DEFAULT_AUDIO_SINK@"]); if let Some(q) = v.split_whitespace().nth(1).and_then(|q| q.parse().ok()) { s.volume = q; s.mute = v.contains("MUTED"); }
     s.light_there = false; for e in std::fs::read_dir("/sys/class/backlight").into_iter().flatten().flatten() { let p = e.path().display().to_string(); if let (Some(a), Some(m)) = (num(format!("{p}/brightness")), num(format!("{p}/max_brightness"))) { s.light = (a / m.max(1.0)) as f32; s.light_there = true; } }
     s.wifi_there |= names(NET).iter().any(|n| air(n)); (s.port, s.cable, s.plug) = wires(NET.as_ref(), addressed);
+    if slow || crate::bt::news() { (s.bt_there, s.bt, s.devs) = crate::bt::look(); }
     s.online = s.cable || !s.net.is_empty(); if !slow { return; }
     if s.wifi_there { s.wifi = run("nmcli", &["-t", "radio", "wifi"]).trim() == "enabled"; let k = SEEK.load(std::sync::atomic::Ordering::Relaxed); if k == 2 && !s.wifi { ok("nmcli", &["radio", "wifi", "on"]); }
         { static LAST: Mutex<Option<std::time::Instant>> = Mutex::new(None); let mut l = LAST.lock().unwrap(); if s.wifi && s.joining.is_empty() && l.is_none_or(|l| l.elapsed().as_secs() >= if s.nets.is_empty() || k > 0 { 9 } else { 120 }) { ok("nmcli", &["dev", "wifi", "rescan"]); *l = Some(std::time::Instant::now()); } } let saved = run("nmcli", &["-t", "-f", "NAME", "con", "show"]); let l = run("nmcli", &["-t", "-f", "IN-USE,SIGNAL,SECURITY,SSID", "dev", "wifi", "list", "--rescan", "no"]);
         let mut v: Vec<Net> = vec![]; for l in l.lines() { let p: Vec<&str> = l.splitn(4, ':').collect(); if p.len() < 4 || p[3].is_empty() { continue; } let n = Net { name: p[3].replace("\\:", ":"), signal: p[1].parse().unwrap_or(0), locked: !p[2].is_empty() && p[2] != "--", saved: saved.lines().any(|s| s == p[3]), on: p[0] == "*" }; match v.iter_mut().find(|o| o.name == n.name) { Some(o) => { o.on |= n.on; o.signal = o.signal.max(n.signal); } None => v.push(n) } } v.sort_by_key(|n| (!n.on, !n.saved, 100 - n.signal.min(100))); s.net = v.iter().find(|n| n.on).map_or(String::new(), |n| n.name.clone()); s.signal = v.iter().find(|n| n.on).map_or(0, |n| n.signal); s.nets = v; }
-    (s.bt_there, s.bt, s.devs) = crate::bt::look();
     unsafe { let mut f: libc::statvfs = std::mem::zeroed(); if libc::statvfs(c"/".as_ptr(), &mut f) == 0 { let k = f.f_frsize as f64; s.disk = [(f.f_blocks as f64 - f.f_bavail as f64) * k, f.f_blocks as f64 * k]; } }
 }
 fn demo_sys() -> Sys {
     let n = |name: &str, signal, locked, on| Net { name: name.into(), signal, locked, saved: on, on };
-    // (ASTRA_DEMO_NET: a computer without Wi-Fi, "cable" when at least a port is there, "plug" with something in it, "careful" when the kernel left the cards out)
-    if let Ok(k) = std::env::var("ASTRA_DEMO_NET") { return Sys { port: k == "cable", plug: k == "plug", careful: if k == "careful" { 3 } else { 0 }, name: "astra".into(), user: "sole".into(), full_name: "Sole".into(), ram: 16.0, ..Default::default() }; }
+    // (ASTRA_DEMO_NET: a computer without Wi-Fi, "cable" when at least a port is there, "plug" with something in it)
+    if let Ok(k) = std::env::var("ASTRA_DEMO_NET") { return Sys { port: k == "cable", plug: k == "plug", name: "astra".into(), user: "sole".into(), full_name: "Sole".into(), ram: 16.0, ..Default::default() }; }
     Sys { wifi: true, wifi_there: true, net: "Aurora".into(), signal: 82, nets: vec![n("Aurora", 82, true, true), n("Astra Guests", 70, false, false), n("Central Café", 55, false, false), n("FASTWEB-7F21", 40, true, false), n("TIM-19283746", 28, true, false)], bt: true, bt_there: true,
         devs: vec![Dev { name: "Aurora Buds".into(), kind: "headphones".into(), paired: true, on: true, battery: Some(86), mac: "1".into() }, Dev { name: "Tastiera".into(), kind: "keyboard".into(), paired: true, mac: "2".into(), ..Default::default() }],
         volume: 0.62, light: 0.74, light_there: true, mic: 0.7, battery: Some(0.82), left: "5:10".into(), name: "astra".into(), model: "A laptop".into(), online: true, user: "sole".into(), full_name: std::env::var("ASTRA_DEMO_NAME").unwrap_or("Sole".into()), version: "27.0".into(), cpu: "11th Gen Intel Core i7-11370H".into(), gpu: "Intel Iris Xe".into(), ram: 16.0, disk: [126e9, 512e9], outs: vec![("1".into(), "Altoparlanti".into(), true), ("2".into(), "Aurora Buds".into(), false)], ..Default::default() }
@@ -146,7 +148,7 @@ fn demo_sys() -> Sys {
 impl Sys {
     /// Why no network is shown: still searching, no cable, or no card at all.
     pub fn no_net(&self) -> String {
-        crate::lang::t(if self.careful > 2 { "The computer stopped while it was starting, so this time astraOS started without its network cards." } else if self.plug { "The cable or the phone is connected. Waiting for its network to give this computer an address…" } else if self.wifi_there { "Searching for networks…" } else if self.port { "The network port of this computer has no connection. Check the cable." } else { "No Wi-Fi was found in this computer. Connect a cable or a USB network adapter." })
+        crate::lang::t(if self.plug { "The cable or the phone is connected. Waiting for its network to give this computer an address…" } else if self.wifi_there { "Searching for networks…" } else if self.port { "The network port of this computer has no connection. Check the cable." } else { "No Wi-Fi was found in this computer. Connect a cable or a USB network adapter." })
     }
 }
 /// Where the things in the Trash are.

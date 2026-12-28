@@ -41,8 +41,8 @@ impl Rescue {
 }
 fn some_versions() -> Vec<Value> { [("27.0.7", "2026-12-28"), ("27.0.6", "2026-12-27"), ("27.0.5", "2026-12-27"), ("27.0.4", "2026-12-27")].iter().enumerate().map(|(i, (v, d))| json!({ "version": v, "date": d, "size": 106_988_582u64, "here": i == 1 })).collect() }
 /// "2026-12-27" as people write it.
-/// The version before the last update, which may have been one of FreeTNU only (tnu-update).
-fn back(b: &str) -> String { if b.starts_with("FreeTNU ") { tf("Revert to {}", b) } else { tf("Revert to astraOS {}", b) } }
+/// The version before the last update.
+fn back(b: &str) -> String { tf("Revert to astraOS {}", b) }
 fn day(d: &str) -> String { let mut n = d.split('-').filter_map(|x| x.parse::<usize>().ok()); match (n.next(), n.next(), n.next()) { (Some(y), Some(m @ 1..=12), Some(d)) => format!("{d} {} {y}", tongue::month(m - 1)), _ => String::new() } }
 fn tell(d: &Value) -> String { let w = match d["way"].as_str().unwrap_or("") { "usb" => "USB", "card" => "Memory card", "nvme" => "SSD", _ => "Built in" }; format!("{} · {}", size(d["size"].as_f64().unwrap_or(0.0)), t(w)) }
 fn sign(d: &Value) -> &'static str { match d["way"].as_str().unwrap_or("") { "usb" => "usb.fill", "card" => "sim-card.fill", _ => "hard-drive.fill" } }

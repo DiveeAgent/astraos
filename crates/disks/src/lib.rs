@@ -142,6 +142,4 @@ mod tests {
         // a damaged one is left alone
         f.write_all_at(&[1], ss * 2 + 60).unwrap(); assert!(add(&f, ss, 230 * MIB, MIB, DATA, "x").is_err() && rooms(&f, ss).is_empty()); std::fs::remove_file(p).unwrap(); } }
     #[test] fn too_small() { let (p, f) = disk(2 * MIB); assert!(write(&f, 2 * MIB, 512, &[(0, DATA, "x")]).is_err()); std::fs::remove_file(p).unwrap(); }
-    // (ISO=path cargo test -p disks: a real image of ours)
-    #[test] fn stick() { let Some(p) = std::env::var_os("ISO") else { return }; let f = File::open(p).unwrap(); let v = iso::folder(&f, "ASTRAOS", "packs").unwrap(); assert!(iso::folder(&f, "OTHER", "packs").is_none()); for e in &v { println!("{} {} {}", e.name, e.at, e.size); if e.name.ends_with(".tpkg") { assert_eq!(&at(&f, e.at, 2)[..2], b"\x1f\x8b"); } } assert!(v.iter().any(|e| e.name == "list")); }
 }

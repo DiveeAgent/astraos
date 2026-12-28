@@ -55,7 +55,7 @@ func have_() {
     for a in try board.ask("apps") ?? [] { h[a.id] = [id: a.id, name: a.name, kind: a.ours ? "ours" : a.path.has("flatpak") ? "flat" : a.path.has("/astra/guests/") ? "guest" : "pack", version: a.version, path: a.path, icon: a.icon, system: a.system, hidden: a.hidden] }
     have = h
 }
-func of(a) { return a.kind == "pack" ? (a.desktop == "" ? ((a.file != none ? files.exists(a.file) : process.has(a.prog ?? a.pack)) ? [id: a.id] : none) : have[a.desktop]) : have[a.id] }
+func of(a) { return a.kind == "pack" ? (a.desktop == "" ? (files.exists(a.has) ? [id: a.id] : none) : have[a.desktop]) : have[a.id] }
 
 // ---- Flathub, and the few things that we have ourselves instead
 func flat(id) { let p = packs.find({ it.instead == id }); return p != none ? p.merge([kind: "pack"]) : [kind: "flat", id: id] }

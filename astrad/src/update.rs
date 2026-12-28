@@ -38,7 +38,9 @@ fn copy(mirror: &str, name: &str, all: u64) -> Option<String> {
     let u = format!("{}/{name}", mirror.trim_end_matches('/')); if !mirror.starts_with("http") { return None; } let o = Command::new("curl").args(["-fsSL", "--connect-timeout", "6", "--max-time", "12", "-r", "0-0", "-D", "-", "-o", "/dev/null", &u]).stdin(Stdio::null()).output().ok()?; let h = String::from_utf8_lossy(&o.stdout).to_lowercase();
     (o.status.success() && h.lines().filter_map(|l| l.strip_prefix("content-range:")?.rsplit('/').next()?.trim().parse::<u64>().ok()).next_back() == Some(all)).then_some(u)
 }
-fn sum(p: &Path) -> std::io::Result<String> { use sha2::Digest; use std::io::Read; let mut f = std::fs::File::open(p)?; let mut h = sha2::Sha256::new(); let mut b = vec![0u8; 1 << 20]; loop { let n = f.read(&mut b)?; if n == 0 { break; } h.update(&b[..n]); } Ok(h.finalize().iter().map(|x| format!("{x:02x}")).collect()) }
+/// The room on the disk at this place, in bytes.
+pub fn free(at: &str) -> u64 { let c = std::ffi::CString::new(at).unwrap_or_default(); let mut s: libc::statvfs = unsafe { std::mem::zeroed() }; if unsafe { libc::statvfs(c.as_ptr(), &mut s) } != 0 { return u64::MAX; } s.f_bavail as u64 * s.f_frsize as u64 }
+pub fn sum(p: &Path) -> std::io::Result<String> { use sha2::Digest; use std::io::Read; let mut f = std::fs::File::open(p)?; let mut h = sha2::Sha256::new(); let mut b = vec![0u8; 1 << 20]; loop { let n = f.read(&mut b)?; if n == 0 { break; } h.update(&b[..n]); } Ok(h.finalize().iter().map(|x| format!("{x:02x}")).collect()) }
 /// Slower than this for a while (bytes in a second), and the copy is left for the server.
 const LAZY: &str = "60000";
 /// The first of `urls` into `to`, from where it was. The others are for when it fails: it is taken off the list then,

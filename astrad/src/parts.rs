@@ -1,58 +1,42 @@
 //! What this computer shows of its own parts, in lines short enough for a photo:
 //! for a computer whose keyboard, mouse or network does nothing, so that nobody
 //! can look for the reason in it. No address of a network card is among them.
+use ground::parts;
 use serde_json::{json, Value};
 
 fn read(p: &str) -> String { std::fs::read_to_string(p).unwrap_or_default().trim().to_string() }
-fn names(d: &str) -> Vec<String> { let mut v: Vec<String> = std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect(); v.sort(); v }
-/// Without colours, and without what follows "address".
-fn plain(l: &str) -> String {
-    let mut o = String::new(); let mut c = l.chars(); while let Some(x) = c.next() { if x == '\x1b' { for y in c.by_ref() { if y.is_ascii_alphabetic() { break; } } } else if !x.is_control() { o.push(x); } }
-    if let Some(i) = o.find(", address ") { o.truncate(i); } o
-}
-/// The lines of the kernel's log that say something about USB, the network and the bus.
+/// Is this the address of a network card (52:54:00:12:34:56)?
+fn address(w: &str) -> bool { let w = w.trim_matches(|c: char| !c.is_ascii_hexdigit()); w.len() == 17 && w.split([':', '-']).count() == 6 && w.split([':', '-']).all(|x| x.len() == 2 && x.bytes().all(|c| c.is_ascii_hexdigit())) }
+/// Without what does not belong on a photo.
+fn plain(l: &str) -> String { l.chars().filter(|c| !c.is_control()).collect::<String>().split_whitespace().map(|w| if address(w) { "…" } else { w }).collect::<Vec<_>>().join(" ") }
+/// The lines of the kernel's log that say what went wrong with a part, and those about USB and the network.
 fn kernel(log: &str) -> Vec<String> {
-    let l = log.lines().map(plain).filter(|l| !l.contains(": ether ")).map(|l| l.split_once("] ").map_or(l.clone(), |x| x.1.trim().to_string())).filter(|l| ["xhci", "usb", "vt-d:", "pci: ", "urndis", "cdce", "uncm"].iter().any(|k| l.starts_with(k)) || l.starts_with("irq: ") && (l.contains(" uses ") || l.contains("do not arrive")) || ["Ethernet", "Network controller", " at pci", ": link ", "unknown ASIC", "is new, taken for"].iter().any(|k| l.contains(k)));
-    // (what is said again and again, but for the slot and the time, is said once: how often is what matters)
-    let mut v: Vec<(String, String, u32)> = vec![]; for l in l { let k = same(&l); match v.iter_mut().find(|x| x.0 == k) { Some(x) => x.2 += 1, None => v.push((k, l, 1)) } }
-    v.into_iter().map(|(_, l, n)| if n > 1 { format!("{l} ({n} times)") } else { l }).collect()
+    let bad = ["failed", "error", "timeout", "timed out", "not accepting", "disabled", "unable", "cannot", "missing", "reset ", "Direct firmware load"]; let about = ["usb ", "xhci_hcd", "hid-generic", "iwlwifi", "ath1", "ath9", "rtw", "rtl", "mt76", "mt79", "brcm", "b43", "wl ", "r8169", "e1000", "igc", "tg3", "bnx", "alx", "atlantic", "i915", "xe ", "amdgpu", "radeon", "nouveau", "nvidia", "NVRM", "i2c_hid", "pcieport", "nvme", "snd_"];
+    // (what is said again and again is said once: how often is what matters)
+    let mut v: Vec<(String, String, u32)> = vec![]; for l in log.lines().map(|l| plain(l.split_once("] ").map_or(l, |x| x.1))).filter(|l| about.iter().any(|k| l.starts_with(k)) && bad.iter().any(|k| l.contains(k))) { let k = same(&l); match v.iter_mut().find(|x| x.0 == k) { Some(x) => x.2 += 1, None => v.push((k, l, 1)) } }
+    let n = v.len(); v.into_iter().skip(n.saturating_sub(24)).map(|(_, l, n)| if n > 1 { format!("{l} ({n} times)") } else { l }).collect()
 }
 /// A line without what differs each time the same thing happens.
-fn same(l: &str) -> String {
-    let l = l.split_once(" (slot ").map_or(l, |x| x.0);
-    l.split_once(" disconnected after ").map_or(l.to_string(), |x| format!("{} disconnected", x.0))
-}
+fn same(l: &str) -> String { l.split_whitespace().filter(|w| !w.bytes().any(|c| c.is_ascii_digit())).collect::<Vec<_>>().join(" ") + l.split_whitespace().nth(1).unwrap_or("") }
 /// "3 h 12 min": since the start.
 fn since(up: &str) -> String { let m = up.split(['.', ' ']).next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0) / 60; if m < 60 { format!("{m} min") } else { format!("{} h {} min", m / 60, m % 60) } }
-/// The number people know: programs are told 100.5.21, so that none takes it for an old Linux.
-fn release(r: &str) -> &str { let r = r.split('-').next().unwrap_or(r); if r.starts_with("100.") { &r[2..] } else { r } }
-/// What the kernel has left out because its driver failed ("em0 failed, going on without it: ...").
-fn failed(s: &str) -> Vec<String> { s.lines().map(plain).filter(|l| !l.trim().is_empty()).collect() }
-/// Is there something to type or point with? (A PS/2 port is there even when nothing is in it: only a mouse on it answers.)
-fn hands(usb: &str, log: &str, power: &[String]) -> bool { usb.contains("keyboard or pointer") || log.contains("PS/2 mouse on") || log.contains("touchpad:") || power.iter().any(|t| t == "Battery") }
 pub fn look() -> Value {
-    let usb = read("/proc/driver/usb"); let log = std::process::Command::new("dmesg").output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default(); let power: Vec<String> = names("/sys/class/power_supply").iter().map(|n| read(&format!("/sys/class/power_supply/{n}/type"))).collect();
-    let id = |k: &str| read(&format!("/sys/class/dmi/id/{k}")); let mut v = vec![format!("astraOS {}, FreeTNU {}", read("/etc/os-release").lines().find_map(|l| l.strip_prefix("VERSION_ID=")).unwrap_or("").trim_matches('"'), release(&read("/proc/sys/kernel/osrelease"))), ["board_vendor", "board_name", "bios_version", "bios_date"].iter().map(|k| id(k)).filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" "), read("/proc/cpuinfo").lines().find_map(|l| l.strip_prefix("model name")).map_or(String::new(), |l| l.trim_start_matches([' ', '\t', ':']).to_string())];
-    v.extend(failed(&read("/proc/driver/failed"))); v.extend(usb.lines().map(|l| l.trim_end().to_string()).filter(|l| !l.ends_with("  empty")));
-    let net: Vec<String> = names("/sys/class/net").into_iter().filter(|n| n != "lo" && n != "lo0").map(|n| format!("{n} {}", read(&format!("/sys/class/net/{n}/operstate")))).collect(); v.push(format!("network: {}", if net.is_empty() { "no card is used".into() } else { net.join(", ") }));
-    v.extend(read("/proc/driver/net").lines().map(plain)); v.push(format!("running for {}", since(&read("/proc/uptime"))));
-    let k = kernel(&log); v.extend(k); v.retain(|l| !l.trim().is_empty()); v.dedup();
-    json!({ "hands": hands(&usb, &log, &power), "lines": v })
+    let log = std::process::Command::new("dmesg").output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default(); let id = |k: &str| read(&format!("/sys/class/dmi/id/{k}")); let ids = parts::names();
+    let mut v = vec![format!("astraOS {}, Linux {}", read("/etc/os-release").lines().find_map(|l| l.strip_prefix("VERSION_ID=")).unwrap_or("").trim_matches('"'), read("/proc/sys/kernel/osrelease")), ["board_vendor", "board_name", "bios_version", "bios_date"].iter().map(|k| id(k)).filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" "), read("/proc/cpuinfo").lines().find_map(|l| l.strip_prefix("model name")).map_or(String::new(), |l| l.trim_start_matches([' ', '\t', ':']).to_string())];
+    // graphics, networks, sound, and what USB hangs on
+    v.extend(parts::bus().iter().filter(|d| matches!(d.class >> 8, 2 | 3) || matches!(d.class, 0x401 | 0x403 | 0x480 | 0xc03)).map(|d| format!("{} {} {}: {}", d.at.trim_start_matches("0000:"), d.number(), parts::called(&ids, d.maker, d.id).unwrap_or_default(), if d.by.is_empty() { "no driver" } else { &d.by })));
+    v.extend(parts::usb().iter().filter(|u| !u.0.starts_with("usb")).map(|u| plain(&format!("usb {} {} {}: {}", u.0, u.1, u.2, if u.3.is_empty() { "no driver".into() } else { u.3.join(", ") }))));
+    let net: Vec<String> = parts::nets().iter().map(|n| format!("{} {}", if n.air { "Wi-Fi" } else { "Ethernet" }, read(&format!("/sys/class/net/{}/operstate", n.name)))).collect(); v.push(format!("network: {}", if net.is_empty() { "no card is used".into() } else { net.join(", ") })); v.push(format!("running for {}", since(&read("/proc/uptime"))));
+    v.extend(kernel(&log)); v.retain(|l| !l.trim().is_empty()); v.dedup(); let battery = std::fs::read_dir("/sys/class/power_supply").into_iter().flatten().flatten().any(|e| read(&e.path().join("type").display().to_string()) == "Battery");
+    // (a computer with a battery has a keyboard of its own, on whatever it is)
+    json!({ "hands": battery || parts::hands(&read("/proc/bus/input/devices")), "lines": v })
 }
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test] fn the_log() {
-        let l = "\x1b[32m[    1.46][0m vt-d: 1 units\n[    1.5] em0: ether 52:54:00:12:34:56\n[    1.6] re0 at pci3 dev 0 function 0: RTL8168H/8111H (0x5400), msi, address 52:54:00:12:34:56\n[    1.7] Run /sbin/init\n[    1.8] usb: 0 HID keyboard(s)\n";
-        let k = kernel(&l.replace("[0m", "\x1b[0m")); assert_eq!(k, ["vt-d: 1 units", "re0 at pci3 dev 0 function 0: RTL8168H/8111H (0x5400), msi", "usb: 0 HID keyboard(s)"]);
-    }
-    #[test] fn again_and_again() {
-        let l = "[ 9.1] usb 1-5: new high-speed USB device 05ac:12a8: for the drivers of networks and modems, if one knows it (slot 7)\n[ 9.9] usb: device 05ac:12a8 on port 5 disconnected after 0.8 s\n[ 10.1] usb 1-5: new high-speed USB device 05ac:12a8: for the drivers of networks and modems, if one knows it (slot 8)\n[ 10.9] usb: device 05ac:12a8 on port 5 disconnected after 0.9 s\n[ 11] irq: bge0 07:00.0: its interrupts do not arrive (0 so far) although it has work, it is asked at every tick";
-        let k = kernel(l); assert_eq!(k.len(), 3); assert!(k[0].ends_with("(slot 7) (2 times)") && k[1].ends_with("0.8 s (2 times)"), "{k:?}");
+        let l = "[    1.46] usb 1-5: device descriptor read/64, error -71\n[    1.5] usb 1-5: device descriptor read/64, error -71\n[    1.6] r8169 0000:03:00.0 eth0: RTL8168h, 52:54:00:12:34:56, XID 541\n[    1.7] iwlwifi 0000:02:00.0: Direct firmware load for iwlwifi-ty-a0.ucode failed with error -2\n[ 2.0] EXT4-fs error (device sda1)\n";
+        let k = kernel(l); assert_eq!(k.len(), 2, "{k:?}"); assert!(k[0] == "usb 1-5: device descriptor read/64, error -71 (2 times)" && k[1].starts_with("iwlwifi")); assert_eq!(plain("eth0: 52:54:00:12:34:56, up"), "eth0: … up");
         assert_eq!(since("11530.22 1.0"), "3 h 12 min"); assert_eq!(since("59.9"), "0 min");
-    }
-    #[test] fn the_number() { assert_eq!(release("100.5.21-freetnu"), "0.5.21"); assert_eq!(release("6.1"), "6.1"); }
-    #[test] fn somebody_can_type() {
-        assert!(!hands("vt-d: none\ncontroller 80:14.0", "input: AT Translated Set 2 keyboard on i8042", &["Mains".into()])); assert!(hands("  slot 1  046d:c31c  port 5, low speed, keyboard or pointer", "", &[])); assert!(hands("", "", &["Battery".into()])); assert!(hands("", "input: PS/2 mouse on i8042 aux port", &[]));
     }
 }

@@ -2,7 +2,7 @@
 //! system are copied there from /boot whenever Debian's packages have made new
 //! ones, and the boot loader is told how to start them. The kernel that worked
 //! last stays beside the new one.
-use ground::{mount, say, text, umount};
+use crate::{mount, say, text, umount};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -26,16 +26,19 @@ fn newest(names: &[String]) -> Option<String> { names.iter().filter_map(|n| n.st
 pub fn config(look: &str, root: &str, more: &str, old: bool) -> String {
     let t = look.replace("@ROOT@", root).replace("@MORE@", more.trim()); if !old { return t; } let Some(i) = t.find("\n/") else { return t }; let e = &t[i..]; let e = e.replacen("\n/astraOS", "\n/astraOS (previous kernel)", 1).replace("/boot/astra/", "/boot/astra/old/"); format!("{}\n{e}", t.trim_end())
 }
-fn lay() -> Res<()> {
-    let root = Path::new("/"); let Some(_esp) = open(root)? else { return Ok(()) }; let id = parts(&text("/etc/fstab")).0.and_then(|d| d.strip_prefix("PARTUUID=").map(String::from)).ok_or("the system's partition has no number")?;
-    let names: Vec<String> = fs::read_dir("/boot").map_err(bad("/boot"))?.flatten().map(|f| f.file_name().to_string_lossy().into_owned()).collect(); let v = newest(&names).ok_or("there is no kernel in /boot")?; let d = Path::new(AT).join("boot/astra"); let now = text("/proc/sys/kernel/osrelease"); let there = text(d.join("version"));
+/// The newest kernel of the system at `root` on the partition it starts from.
+pub fn lay(root: &Path) -> Res<()> { let Some(_esp) = open(root)? else { return Ok(()) }; onto(Path::new(AT), root) }
+/// The same, on a startup partition that is mounted at `at`.
+pub fn onto(at: &Path, root: &Path) -> Res<()> {
+    let id = parts(&text(root.join("etc/fstab"))).0.and_then(|d| d.strip_prefix("PARTUUID=").map(String::from)).ok_or("the system's partition has no number")?;
+    let names: Vec<String> = fs::read_dir(root.join("boot")).map_err(bad("/boot"))?.flatten().map(|f| f.file_name().to_string_lossy().into_owned()).collect(); let v = newest(&names).ok_or("there is no kernel in /boot")?; let d = at.join("boot/astra"); let now = text("/proc/sys/kernel/osrelease"); let there = text(d.join("version"));
     // (only one that has started stays as the one of before)
     if there == now && there != v { let _ = fs::remove_dir_all(d.join("old")); fs::create_dir_all(d.join("old")).map_err(bad("the startup partition"))?; for f in ["vmlinuz", "initrd.img", "version"] { fs::rename(d.join(f), d.join("old").join(f)).map_err(bad("the startup partition"))?; } }
-    for (a, b) in [(format!("/boot/vmlinuz-{v}"), "vmlinuz"), (format!("/boot/initrd.img-{v}"), "initrd.img")] { let b_ = fs::read(&a).map_err(bad(&a))?; let to = d.join(b); if to.metadata().is_ok_and(|m| m.len() == b_.len() as u64) && fs::read(&to).is_ok_and(|x| x == b_) { continue; } if let Err(e) = put(&to, &b_) { let _ = fs::remove_dir_all(d.join("old")); if put(&to, &b_).is_err() { return Err(e); } } } put(&d.join("version"), format!("{v}\n").as_bytes())?;
-    let old = ["vmlinuz", "initrd.img"].iter().all(|f| d.join("old").join(f).exists()); let c = config(&fs::read_to_string(root.join(LOOK)).map_err(bad(LOOK))?, &id, &text("/etc/astra/boot-options"), old); for p in ["boot/limine/limine.conf", "EFI/BOOT/limine.conf"] { put(&Path::new(AT).join(p), c.as_bytes())?; } say(&format!("the computer starts with Linux {v}")); Ok(())
+    for (a, b) in [(format!("boot/vmlinuz-{v}"), "vmlinuz"), (format!("boot/initrd.img-{v}"), "initrd.img")] { let b_ = fs::read(root.join(&a)).map_err(bad(&a))?; let to = d.join(b); if to.metadata().is_ok_and(|m| m.len() == b_.len() as u64) && fs::read(&to).is_ok_and(|x| x == b_) { continue; } if let Err(e) = put(&to, &b_) { let _ = fs::remove_dir_all(d.join("old")); if put(&to, &b_).is_err() { return Err(e); } } } put(&d.join("version"), format!("{v}\n").as_bytes())?;
+    let old = ["vmlinuz", "initrd.img"].iter().all(|f| d.join("old").join(f).exists()); let c = config(&fs::read_to_string(root.join(LOOK)).map_err(bad(LOOK))?, &id, &text(root.join("etc/astra/boot-options")), old); for p in ["boot/limine/limine.conf", "EFI/BOOT/limine.conf"] { put(&at.join(p), c.as_bytes())?; } say(&format!("the computer starts with Linux {v}")); Ok(())
 }
 /// `astra-init kernel`: called by the packages of Debian after each new kernel or first system.
-pub fn kernel(_: &[&str]) -> i32 { if !Path::new("/proc/self").exists() || crate::early::here() { return 0; } let _one = lock(); match lay() { Ok(()) => { let _ = fs::remove_file("/var/lib/astra/moved"); 0 } Err(e) => { eprintln!("astra-init: {e}"); say(&e); 1 } } }
+pub fn kernel() -> i32 { if !Path::new("/proc/self").exists() || crate::early::here() { return 0; } let _one = lock(); match lay(Path::new("/")) { Ok(()) => { let _ = fs::remove_file("/var/lib/astra/moved"); 0 } Err(e) => { eprintln!("astra-init: {e}"); say(&e); 1 } } }
 fn lock() -> Option<fs::File> { use std::os::fd::AsRawFd; let _ = fs::create_dir_all("/run/astra"); let f = fs::File::create("/run/astra/kernel.lock").ok()?; unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX); } Some(f) }
 /// The boot loader starts again what it started before the update.
 pub fn before(root: &Path) { match open(root) { Ok(Some(_esp)) => { let a = Path::new(AT); if let Ok(b) = fs::read(a.join("boot/limine/before.conf")) { for p in ["boot/limine/limine.conf", "EFI/BOOT/limine.conf"] { if let Err(e) = put(&a.join(p), &b) { say(&e); } } } else { say("there is nothing of before to start"); } } Ok(None) => say("no startup partition"), Err(e) => say(&e) } }
