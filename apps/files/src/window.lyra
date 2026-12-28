@@ -3,7 +3,7 @@ let favs = ["": "house", Desktop: "desktop", Documents: "file-text", Downloads: 
 component side(p) {
     sidebar(width: 204) {
         section("Favorites")
-        sideItem("PetalDrop", symbol: "flower-lotus") { board.launch("petal") }.onDrop { f in board.launch("petal", f.lines()) }
+        sideItem("PetalDrop", symbol: "flower-lotus") { board.launch("petal") }.onDrop { f in board.launch("petal", f.lines().filter({ it.starts("/") })) }
         sideItem("Applications", symbol: "squares-four", selected: p.path == "apps:") { go(p, "apps:") }
         for n in favorites {
             let d = files.path("~") + (n.empty ? "" : "/" + n)
@@ -17,7 +17,7 @@ component side(p) {
                 if d.at != none and d.usb { iconButton("eject", tip: "Eject") { eject(d) }.size(28) }
             }.id(d.dev).fillWidth()
         }
-        sideItem("Trash", symbol: "trash", selected: p.path == trash) { files.make(trash); go(p, trash) }.onDrop { f in for x in f.lines() { files.trash(x) }; read(p) }
+        sideItem("Trash", symbol: "trash", selected: p.path == trash) { files.make(trash); go(p, trash) }.onDrop { f in for x in f.lines().filter({ it.starts("/") }) { files.trash(x) }; read(p) }
     }
 }
 /// A folder that is not shown, to put something into it.

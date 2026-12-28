@@ -77,7 +77,9 @@ impl Node {
         if clip { c.rec.restore(); }
         if let Some((w, f)) = &self.m.line { let f = c.t.fill(f); c.rec.ring4(b, rad, *w, f); }
         if matches!(self.m.glass, Some(Glass::Panel | Glass::Menu | Glass::Thin)) { let h = c.t.hair(); c.rec.ring4(b.inset(-1.0), rad.map(|q| q + 1.0), 1.0, h.fade(0.6)); c.rec.ring4(b, rad, 1.0, c.t.rim()); }
-        if c.focus == self.id && c.ring && !matches!(self.kind, Kind::Field { .. } | Kind::Editor { .. } | Kind::Term { .. }) { c.rec.ring4(b.inset(-3.0), rad.map(|q| q + 3.0), 2.5, c.t.calm().fade(0.7)); }
+        if c.focus == self.id && c.ring && !matches!(self.kind, Kind::Field { .. } | Kind::Editor { .. } | Kind::Term { .. }) { let f = c.t.calm().fade(0.7);
+            // (a line that fills its list has no room around it)
+            if self.m.press.is_some_and(|p| p > 0.985) { c.rec.ring4(b.inset(1.0), rad.map(|q| (q - 1.0).max(8.0)), 2.0, f); } else { c.rec.ring4(b.inset(-3.0), rad.map(|q| q + 3.0), 2.5, f); } }
     }
 
     fn inside(&mut self, b: Rect, c: &mut Cx) {

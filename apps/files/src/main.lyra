@@ -87,7 +87,8 @@ func renamed(p) {
 func hold(paths, cut) { if paths.empty { return }; held = [paths: paths, cut: cut]; clip.set(paths.join("\n")) }
 func paste(p, list = none, cut = none) {
     if list == none { let s = try clip.get(); if s != none and s != held.paths.join("\n") { let f = s.lines(); held = [paths: f.some({ not it.starts("/") or not files.exists(it) }) ? [] : f, cut: false] } }
-    let l = list ?? held.paths; let c = cut ?? held.cut; if l.empty { return }
+    // (a first line "copy:" says that it stays where it is, too)
+    let l = list ?? held.paths; let c = (cut ?? held.cut) and l.first != "copy:"; l = l.filter({ it.starts("/") }); if l.empty { return }
     act { let new = []; for f in l { let to = p.path + "/" + f.name(); if c { if f.folder() != p.path { new.add(files.move(f, files.free(to))) } } else { new.add(files.copy(f, to)) } }; read(p); p.sel = new }
     if c and list == none { held.paths = [] }
 }

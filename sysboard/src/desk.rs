@@ -121,7 +121,7 @@ impl Board {
     pub fn desk_up(&mut self) { if let Some((p, _, more)) = self.desk.press.take() { if !more { self.desk.sel = [p].into(); } } self.desk.band = None; self.dirty = true; }
     /// Something was let go over the desktop: a thing of ours finds another place, one from elsewhere comes to lie here.
     pub fn desk_drop(&mut self, x: f32, y: f32, what: &str) {
-        let from = self.desk.drag.take(); let into = self.desk.over.take().and_then(|i| self.desk.list.get(i)).map(|t| PathBuf::from(&t.path)); if !self.conf.desk_icons { return; } let (a, cols, rows) = self.desk_grid(); let cell = |x: f32, y: f32| [((a.right() - x) / CW).floor().clamp(0.0, (cols - 1) as f32) as i32, ((y - a.y) / CH).floor().clamp(0.0, (rows - 1) as f32) as i32]; let copy = self.mods[0];
+        let from = self.desk.drag.take(); let into = self.desk.over.take().and_then(|i| self.desk.list.get(i)).map(|t| PathBuf::from(&t.path)); if !self.conf.desk_icons { return; } let (a, cols, rows) = self.desk_grid(); let cell = |x: f32, y: f32| [((a.right() - x) / CW).floor().clamp(0.0, (cols - 1) as f32) as i32, ((y - a.y) / CH).floor().clamp(0.0, (rows - 1) as f32) as i32]; let copy = self.mods[0] || self.foreign;
         let l: Vec<PathBuf> = what.lines().filter(|l| l.starts_with('/')).map(PathBuf::from).collect(); if l.is_empty() { return; } self.desk_focus(true); self.dirty = true;
         if let (Some(f), None) = (from, &into) {
             if self.conf.desk_piles || self.conf.desk_sort != "none" { return; } let (q, w) = (cell(f[0], f[1]), cell(x, y)); let by = [w[0] - q[0], w[1] - q[1]]; let mine: Vec<String> = l.iter().filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).collect();
