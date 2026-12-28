@@ -1,6 +1,6 @@
 [Service]
 Description=Sleeping, and who is there
 After=dbus
-Exec=/usr/lib/elogind/elogind
+Exec=/usr/libexec/elogind
 Ready=/run/systemd/seats
 Restart=always

@@ -26,7 +26,7 @@ in_ update-mime-database /usr/share/mime 2>/dev/null || true; in_ fc-cache -s >/
 in_ flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || echo "flathub: not now"
 if [ "$try" = test ]; then
 	in_ usermod -p '' root; t=ttyS0; [ -e "$r/usr/lib/grub/x" ] || case $(in_ dpkg --print-architecture) in arm64) t=ttyAMA0;; esac
-	printf '[Service]\nDescription=Test console\nExec=/bin/sh -c "exec setsid -c /bin/login -f root </dev/%s >/dev/%s 2>&1"\nRestart=always\n' $t $t > "$r/System/Library/Astra/services/test.service"
+	printf '[Service]\nDescription=Test console\nExec=/bin/sh -c "cd /root; export HOME=/root USER=root TERM=dumb; exec setsid -w -c /bin/bash -l </dev/%s >/dev/%s 2>&1"\nRestart=always\n' $t $t > "$r/System/Library/Astra/services/test.service"
 fi
 # (name, version, size, where it is from, its source, licences: tools/licences.py)
 in_ dpkg-query -W -f '${Package}\t${Version}\t${Installed-Size}\t${Homepage}\t${source:Package}\t${source:Version}\n' | in_ python3 -c '
