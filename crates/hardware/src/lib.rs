@@ -32,8 +32,13 @@ pub fn model(root: &Path) -> String { let rd = |f: &str| std::fs::read_to_string
 pub fn virtual_(model: &str) -> bool { let m = model.to_lowercase(); ["qemu", "kvm", "vmware", "virtualbox", "innotek", "virtual machine", "bochs", "parallels", "xen", "bhyve"].iter().any(|v| m.contains(v)) }
 
 /// Small numbers are tried until the sum begins with so many zeros.
-pub fn work(nonce: &str, key: &str, bits: u32) -> u64 { (0u64..).find(|n| proves(nonce, key, *n, bits)).unwrap() }
-pub fn proves(nonce: &str, key: &str, n: u64, bits: u32) -> bool { use sha2::Digest; let h = sha2::Sha256::digest(format!("{nonce}:{key}:{n}")); u64::from_be_bytes(h[..8].try_into().unwrap()).leading_zeros() >= bits.min(60) }
+/// (What stands before the number is summed once and not for each: millions are tried.)
+pub fn work(nonce: &str, key: &str, bits: u32) -> u64 {
+    use sha2::Digest; use std::io::Write; let first = sha2::Sha256::new_with_prefix(format!("{nonce}:{key}:"));
+    (0u64..).find(|n| { let mut b = [0u8; 20]; let mut left = &mut b[..]; let _ = write!(left, "{n}"); let k = 20 - left.len(); zeros(&first.clone().chain_update(&b[..k]).finalize(), bits) }).unwrap()
+}
+pub fn proves(nonce: &str, key: &str, n: u64, bits: u32) -> bool { use sha2::Digest; zeros(&sha2::Sha256::digest(format!("{nonce}:{key}:{n}")), bits) }
+fn zeros(h: &[u8], bits: u32) -> bool { u64::from_be_bytes(h[..8].try_into().unwrap()).leading_zeros() >= bits.min(60) }
 
 /// What the server has said, kept for the time without a network.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -70,5 +75,8 @@ impl Home {
 #[cfg(test)]
 mod tests { use super::*;
     #[test] fn numbers_that_say_nothing() { for n in ["", "To be filled by O.E.M.", "Default string", "0000000000", "System Serial Number", "00000000-0000-0000-0000-000000000000", "ffffffff-ffff-ffff-ffff-ffffffffffff", "03000200-0400-0500-0006-000700080009", "123456789", "None", "N/A"] { assert!(empty(n), "{n}"); } for n in ["NBQ0123456789AB", "4c4c4544-0051-3510-8052-b4c04f4d3432", "PF1ABCDE", "MP2-778"] { assert!(!empty(n), "{n}"); } }
+    #[test] fn the_first_number_that_proves_it() { let key = "5a".repeat(32); for nonce in ["", "x", &"0123456789abcdef".repeat(2), &"7".repeat(64)] { for bits in [0, 1, 9, 13] { assert_eq!(work(nonce, &key, bits), (0u64..).find(|n| proves(nonce, &key, *n, bits)).unwrap()); } } }
+    /// How long it takes: cargo test -p hardware --release -- --ignored --nocapture
+    #[test] #[ignore] fn how_fast() { let (nonce, key) = ("0123456789abcdef".repeat(2), "5a".repeat(32)); let t = std::time::Instant::now(); let n = work(&nonce, &key, 21); let a = t.elapsed(); let t = std::time::Instant::now(); let m = (0u64..).find(|n| proves(&nonce, &key, *n, 21)).unwrap(); println!("{n} numbers: {a:?}, summed whole each time: {:?}", t.elapsed()); assert_eq!(n, m); }
     #[test] fn a_little_work() { let n = work("a", "b", 12); assert!(proves("a", "b", n, 12) && !proves("a", "c", n, 12)); assert_ne!(sum("mac", "x"), sum("uuid", "x")); assert_eq!(sum("board", " AB1 "), sum("board", "ab1")); assert!(virtual_("QEMU Standard PC") && !virtual_("ASUSTeK Vivobook")); }
 }

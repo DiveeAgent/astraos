@@ -30,7 +30,9 @@ pub fn open(who: Option<&str>) -> Result<(), String> {
 /// Once a day; soon again while there is no answer. (While the computer is set
 /// up, the first start asks by itself.)
 pub fn watch() {
-    if live() { return; } std::thread::spawn(|| { let mut wait = 60; loop {
+    if live() { return; } std::thread::spawn(|| {
+        // (the little work that is asked for keeps a processor busy for seconds, a minute after the start: it stands back for what people do)
+        unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, 10); } let mut wait = 60; loop {
         std::thread::sleep(Duration::from_secs(wait)); wait = 60; if now().setup.load(SeqCst) || people::load().all.is_empty() { continue; } let s = Home::system().state(); let t = time(); let due = match s.state.as_str() { "active" => 86400, "refused" => 6 * 3600, _ => 0 }; if t >= s.checked && t - s.checked < due { continue; } if check().is_err() { wait = 900; }
     } });
 }
