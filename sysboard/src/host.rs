@@ -13,7 +13,8 @@ pub struct Dev { pub name: String, pub mac: String, pub kind: String, pub paired
 #[derive(Clone, PartialEq, Debug, Default, serde::Serialize)]
 pub struct Sys {
     pub wifi: bool, pub wifi_there: bool, pub net: String, pub signal: u8, pub nets: Vec<Net>, pub joining: String, pub cable: bool, /// there is a network port (a cable may be missing); something is plugged in that has not given an address yet
-    pub port: bool, pub plug: bool,
+    pub port: bool, pub plug: bool, /// how much the kernel has left out because the last start stopped (its laststop.rs); from 3 on, the network cards too
+    pub careful: u8,
     pub bt: bool, pub bt_there: bool, pub devs: Vec<Dev>, pub volume: f32, pub mute: bool, pub mic: f32, pub outs: Vec<(String, String, bool)>, pub ins: Vec<(String, String, bool)>, pub light: f32, pub light_there: bool,
     pub battery: Option<f32>, pub charging: bool, pub left: String, pub saver: bool, pub name: String, pub user: String, pub full_name: String, pub version: String, pub cpu: String, pub gpu: String, pub ram: f32, pub disk: [f64; 2], pub awake: bool, /// what the maker calls the computer; whether there is a network at all
     pub model: String, pub online: bool,
@@ -89,7 +90,7 @@ impl Host {
 
 fn read(p: &str) -> String { std::fs::read_to_string(p).unwrap_or_default().trim().to_string() }
 fn first() -> Sys {
-    let mut s = Sys { volume: 0.5, light: 0.8, ..Default::default() }; s.name = read("/etc/hostname"); s.user = std::env::var("USER").unwrap_or_default();
+    let mut s = Sys { volume: 0.5, light: 0.8, ..Default::default() }; s.careful = read("/proc/sys/kernel/careful").parse().unwrap_or(0); s.name = read("/etc/hostname"); s.user = std::env::var("USER").unwrap_or_default();
     s.full_name = read("/etc/passwd").lines().find(|l| l.starts_with(&format!("{}:", s.user))).and_then(|l| l.split(':').nth(4)).map(|g| g.split(',').next().unwrap_or("").to_string()).filter(|n| !n.is_empty()).unwrap_or(s.user.clone());
     s.model = { let rd = |f: &str| read(&format!("/sys/class/dmi/id/{f}")).trim().to_string(); let (a, b) = (rd("sys_vendor"), rd("product_name")); let a = a.trim_end_matches('.').trim_end_matches(" Inc").trim_end_matches(" COMPUTER").trim_end_matches(',').to_string(); if b.is_empty() || b.contains("System Product Name") || b.contains("To Be Filled") { String::new() } else if b.to_lowercase().starts_with(&a.to_lowercase()) { b } else { format!("{a} {b}").trim().into() } };
     s.version = read("/etc/os-release").lines().find_map(|l| l.strip_prefix("VERSION_ID=")).unwrap_or("").trim_matches('"').to_string(); let c = read("/proc/cpuinfo"); s.cpu = c.lines().find(|l| l.starts_with("model name")).and_then(|l| l.split(':').nth(1)).unwrap_or("").trim().replace("(R)", "").replace("(TM)", "").split(" @").next().unwrap_or("").to_string();
@@ -145,7 +146,7 @@ fn demo_sys() -> Sys {
 impl Sys {
     /// Why no network is shown: still searching, no cable, or no card at all.
     pub fn no_net(&self) -> String {
-        crate::lang::t(if self.plug { "The cable or the phone is connected. Waiting for its network to give this computer an address…" } else if self.wifi_there { "Searching for networks…" } else if self.port { "The network port of this computer has no connection. Check the cable." } else { "No Wi-Fi was found in this computer. Connect a cable or a USB network adapter." })
+        crate::lang::t(if self.careful > 2 { "The computer stopped while it was starting, so this time astraOS started without its network cards." } else if self.plug { "The cable or the phone is connected. Waiting for its network to give this computer an address…" } else if self.wifi_there { "Searching for networks…" } else if self.port { "The network port of this computer has no connection. Check the cable." } else { "No Wi-Fi was found in this computer. Connect a cable or a USB network adapter." })
     }
 }
 /// Where the things in the Trash are.

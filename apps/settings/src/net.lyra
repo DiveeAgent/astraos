@@ -3,9 +3,11 @@ state joining = none
 component strength(n) { symbol(n > 66 ? "wifi-high.bold" : n > 33 ? "wifi-medium.bold" : "wifi-low.bold", 18).color(.text2) }
 func forget(n) { if confirm(t("Forget “{}”?", n), "You will need to enter its password again.", yes: "Forget") { board.ask("forget", n) } }
 func join(n) { if n.saved or not n.locked { spawn { try { board.ask("join", [name: n.name]) } catch e { joining = [name: n.name, pass: "", wrong: true] } } } else { joining = [name: n.name, pass: ""] } }
+/// The kernel left something out because the last start stopped: the way back to an ordinary one.
+component careful() { if (sys.careful ?? 0) > 0 { group { setting("Careful start", symbol: "warning.fill", color: hue.orange, sub: "The last start stopped, so astraOS started without some parts of this computer.") { button("Restart Normally…") { if confirm("Restart the computer?", "Open apps will be closed.", yes: "Restart") { try { board.root("power", "normal") } catch e { alert("Something went wrong", e) } } } } } } }
 component wifi() { leaf("Wi-Fi", none) {
     if sys.cable { group { setting("Cable", symbol: "plugs-connected.fill", color: hue.green, sub: "Connected") { circleOn() } } }
-    if sys.wifi_there == false { group { nothing("wifi-slash", "No Wi-Fi was found", "This computer has no Wi-Fi card, or it is not supported yet.").height(200) } } else {
+    if sys.wifi_there == false { group { nothing("wifi-slash", "No Wi-Fi was found", (sys.careful ?? 0) > 2 ? "The computer stopped while it was starting, so this time astraOS started without its network cards." : "This computer has no Wi-Fi card, or it is not supported yet.").height(200) }; careful() } else {
         group { setting("Wi-Fi", symbol: "wifi-high.bold", color: hue.blue, sub: sys.wifi ? "" : "Turn it on to see the networks near you") { toggle(sys.wifi) { v in sys.wifi = v; board.ask("wifi", v) } }
             if sys.wifi and (sys.net ?? "") != "" { setting(sys.net, sub: "Connected", symbol: "check.bold", color: hue.green) { strength(sys.signal ?? 0); button("Forget…") { forget(sys.net) } }.context { command("Forget…", symbol: "trash", red: true) { forget(sys.net) } } } }
         if sys.wifi { group("Networks near you") { let l = (sys.nets ?? []).filter { not it.on }; if l.empty { row { gap(); ring(none, 22); gap() }.padding(20) }

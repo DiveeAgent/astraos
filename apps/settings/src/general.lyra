@@ -72,6 +72,7 @@ component about() { leaf("About this computer", "general") {
         setting("Disk", symbol: "hard-drives.fill", color: hue.grey) { small(sys.disk == none ? "" : sys.disk[1].bytes()) }
         setting("Hardware report", symbol: "clipboard-text.fill", color: hue.blue, sub: "What astraOS finds in this computer, on one page") { button("Show") { board.ask("parts") } }
     }
+    careful()
     group { setting("Licences", sub: "Open-source software and images included in astraOS", symbol: "scroll.fill", color: hue.grey, onTap: { if licences == "" { licences = try files.read("/usr/share/doc/astraos/LICENCES.txt") ?? "" }; open("licences") }) { symbol("caret-right", 14).color(.text3) } }
 } }
 func rename() { try { board.root("host", newName); sleep(1); ask() } catch e { alert("Something went wrong", e) }; newName = none }

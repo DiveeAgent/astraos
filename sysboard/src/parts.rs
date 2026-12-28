@@ -26,7 +26,7 @@ impl Board {
     /// misses the device is told once, when the desktop has been there for a moment.
     fn parts_left_out(&mut self) {
         self.parts.told = true; if self.host.demo { return; } let s = std::fs::read_to_string("/proc/driver/failed").unwrap_or_default();
-        if careful(&s) { self.notify_own("warning.fill", &t("astraOS started carefully"), &t("The last start stopped, so this one goes without graphics acceleration and sound, and perhaps more. Open Settings › General › About this computer to see the hardware report.")); return; }
+        if careful(&s) { self.notify_own("warning.fill", &t("astraOS started carefully"), &t("The last start stopped, so this one goes without graphics acceleration and sound, and perhaps more. You can restart normally in Settings › General › About this computer.")); return; }
         if !left_out(&s) { return; }
         self.notify_own("warning.fill", &t("Some hardware is not in use"), &t("A driver stopped working, so astraOS started without it. Open Settings › General › About this computer to see the hardware report."));
     }

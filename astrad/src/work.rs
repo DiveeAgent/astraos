@@ -28,6 +28,8 @@ pub fn work(what: &str, w: &Value, p: &Peer, say: &mut dyn FnMut(Value)) -> Out 
         "power" => { let k = w.as_str().unwrap_or(""); log(&format!("power: {k}")); match k {
             "sleep" => { if sh("loginctl", &["suspend"]).is_err() { std::fs::write("/sys/power/state", "mem\n").map_err(|e| e.to_string())?; } Ok(Value::Null) }
             "restart" => { sync(); sh("/sbin/reboot", &[]) } "off" => { sync(); sh("/sbin/poweroff", &[]) }
+            // (the kernel forgets that the last start stopped, and leaves nothing out)
+            "normal" => { std::fs::write("/proc/sys/kernel/careful", "0\n").map_err(|e| format!("careful: {e}"))?; sync(); sh("/sbin/reboot", &[]) }
             "recovery" => { crate::rescue::ask()?; sync(); sh("/sbin/reboot", &[]) }
             "logout" => { end_board(Next { user: person(p)?, open: false }); Ok(Value::Null) } _ => Err("which?".into()) } }
         "zone" => { let z = w.as_str().unwrap_or(""); let f = format!("/usr/share/zoneinfo/{z}"); if z.contains("..") || !std::path::Path::new(&f).is_file() { return Err("There is no such time zone".into()); } let t = "/etc/localtime.new"; let _ = std::fs::remove_file(t); std::os::unix::fs::symlink(&f, t).map_err(|e| e.to_string())?; std::fs::rename(t, "/etc/localtime").map_err(|e| e.to_string())?; let _ = std::fs::write("/etc/timezone", format!("{z}\n")); let _ = sh("hwclock", &["-w"]); Ok(Value::Null) }

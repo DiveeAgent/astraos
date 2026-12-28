@@ -34,7 +34,7 @@ def sources():
         for s in lyra(a): put(s, os.path.basename(a))
         if os.path.exists(a + "/app.json"): o.setdefault(json.load(open(a + "/app.json")).get("about", ""), os.path.basename(a))
     for p in sorted(glob.glob(ROOT + "/sysboard/src/**/*.rs", recursive=True) + glob.glob(ROOT + "/crates/*/src/**/*.rs", recursive=True) + glob.glob(ROOT + "/astrad/src/*.rs")):
-        x = open(p).read().split("#[cfg(test)]")[0]; w = os.path.relpath(p, ROOT)
+        x = re.split(r"#\[cfg\(test\)\]\s*mod ", open(p).read())[0]; w = os.path.relpath(p, ROOT)  # (a single thing for tests may stand above more words)
         for s in re.findall(r'\btf?\(\s*"((?:[^"\\]|\\.)*)"', x):
             s = plain(s).strip()  # what is looked up by hand is a word, however small
             if letters(s) and s not in SAME: o.setdefault(s, w)
