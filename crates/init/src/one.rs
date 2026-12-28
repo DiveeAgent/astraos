@@ -66,12 +66,22 @@ const CARDS: &str = "i915 xe amdgpu radeon nouveau nvidia nvidia_drm nvidia_mode
 fn preparing() {
     places(); splash::tell("32"); let h = text("/etc/hostname"); if !h.is_empty() { write("/proc/sys/kernel/hostname", &h); } let live = Path::new("/run/astra-live").exists();
     if !live { if let Some(o) = text("/etc/fstab").lines().map(|l| l.split_whitespace().map(String::from).collect::<Vec<_>>()).find(|f| f.len() > 3 && f[1] == "/") { run(&["mount", "-o", &format!("remount,rw,{}", o[3]), "/"], 30); } else { run(&["mount", "-o", "remount,rw", "/"], 30); } run(&["mount", "-a", "-t", "nosmbfs,nocifs,nonfs,nonfs4"], 60); }
+    if !h.is_empty() && !live { let o = std::fs::read_to_string("/etc/hosts").unwrap_or_default(); if let Some(n) = hosts(&o, &h) { let _ = std::fs::write("/etc/hosts", n); } }
     let _ = std::fs::create_dir_all("/var/log/astra"); number(); if text("/etc/adjtime").lines().nth(2) == Some("LOCAL") { run(&["hwclock", "--systz"], 5); } if let Ok(b) = std::fs::read("/var/lib/astra/seed") { let _ = std::fs::write("/dev/urandom", b); } seed(); splash::tell("36");
     // the numbers of the log are the kernel's again: what is written there from here on is ours to read
     if !live && ground::told("astra.graphics").as_deref() != Some("basic") { let k = text("/proc/sys/kernel/osrelease"); if !graphics(Path::new("/var/lib/gfx"), &k) { say("graphics: nobody has seen a picture with the driver of the card; this start goes without it"); cards_off(); } } else if ground::told("astra.graphics").as_deref() == Some("basic") { cards_off(); }
     let _ = std::fs::create_dir_all("/run/udev"); run(&["/usr/lib/systemd/systemd-udevd", "--daemon"], 20); run(&["udevadm", "trigger", "--type=subsystems", "--action=add"], 20); run(&["udevadm", "trigger", "--type=devices", "--action=add"], 20); splash::tell("42");
     for d in ["/usr/lib/modules-load.d", "/etc/modules-load.d"] { for f in std::fs::read_dir(d).into_iter().flatten().flatten() { modules(&text(f.path())); } } modules(&text("/etc/modules"));
     std::thread::spawn(|| { run(&["sysctl", "--system", "-q"], 20); swap(); }); up("lo"); run(&["systemd-tmpfiles", "--create", "--remove", "--boot", "--exclude-prefix=/dev"], 40); splash::tell("48");
+}
+/// This computer knows its own name; what else is written there stays.
+fn hosts(t: &str, name: &str) -> Option<String> {
+    let of = |l: &str| l.split('#').next().unwrap_or("").split_whitespace().map(String::from).collect::<Vec<_>>(); if t.lines().any(|l| of(l).iter().skip(1).any(|n| n == name)) { return None; }
+    let mut o: Vec<String> = t.lines().filter(|l| of(l).first().is_none_or(|a| a != "127.0.1.1")).map(|l| if of(l) == ["127.0.0.1", "localhost", "freetnu"] { "127.0.0.1\tlocalhost".into() } else { l.to_string() }).collect(); let at = o.iter().position(|l| of(l).first().is_some_and(|a| a == "127.0.0.1")).map_or(0, |i| i + 1); o.insert(at, format!("127.0.1.1\t{name}")); Some(o.join("\n") + "\n")
+}
+#[cfg(test)] #[test] fn the_own_name() {
+    assert_eq!(hosts("127.0.0.1\tlocalhost freetnu\n::1\tlocalhost\n", "ada-astra").unwrap(), "127.0.0.1\tlocalhost\n127.0.1.1\tada-astra\n::1\tlocalhost\n");
+    assert_eq!(hosts("# mine\n127.0.0.1 localhost\n127.0.1.1 astra\n192.168.1.4 nas\n", "desk").unwrap(), "# mine\n127.0.0.1 localhost\n127.0.1.1\tdesk\n192.168.1.4 nas\n"); assert_eq!(hosts("127.0.1.1 desk\n", "desk"), None);
 }
 fn cards_off() { let _ = std::fs::create_dir_all("/run/modprobe.d"); let _ = std::fs::write("/run/modprobe.d/astra-graphics.conf", CARDS.split(' ').map(|m| format!("blacklist {m}\ninstall {m} /bin/false\n")).collect::<String>()); let _ = std::fs::write("/run/astra-graphics-basic", ""); }
 fn modules(t: &str) { for l in t.lines().map(|l| l.trim()).filter(|l| !l.is_empty() && !l.starts_with(['#', ';'])) { let mut a = vec!["modprobe", "-b"]; a.extend(l.split_whitespace()); run(&a, 20); } }
