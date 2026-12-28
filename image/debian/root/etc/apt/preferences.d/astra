@@ -1,5 +1,5 @@
 Explanation: the newest kernel, graphics and firmware that Debian 13 has
-Package: src:linux src:linux-signed-amd64 src:linux-signed-arm64 src:linux-base src:firmware-nonfree src:firmware-free src:firmware-sof src:mesa src:libdrm src:nvidia-graphics-drivers src:nvidia-settings src:nvidia-modprobe src:nvidia-persistenced src:nvidia-xconfig src:intel-microcode src:amd64-microcode src:wireless-regdb
+Package: src:linux src:linux-signed-amd64 src:linux-signed-arm64 src:linux-base src:firmware-nonfree src:firmware-free src:firmware-sof src:mesa:any src:libdrm src:nvidia-graphics-drivers src:nvidia-settings src:nvidia-modprobe src:nvidia-persistenced src:nvidia-xconfig src:intel-microcode src:amd64-microcode src:wireless-regdb
 Pin: release n=trixie-backports
 Pin-Priority: 600
 
