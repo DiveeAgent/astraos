@@ -261,7 +261,8 @@ def beside(to):
 def iso(more):
     # the newer Limine of FreeTNU's Makefile: it finds the drive it was started from on more
     # computers (Fast Boot, Ventoy without UEFI, drives that take no large reads)
-    lim = FREETNU + "/third_party/limine/new"; r = os.path.join(OUT, "iso"); shutil.rmtree(r, ignore_errors=True)
+    # (on ARM the older one: the new one does not start our kernel there)
+    lim = FREETNU + "/third_party/limine" + ("/new" if PC else ""); r = os.path.join(OUT, "iso"); shutil.rmtree(r, ignore_errors=True)
     for d in ["boot/limine", "EFI/BOOT"]: os.makedirs(os.path.join(r, d))
     a = art()
     shutil.copyfile(KERNEL, r + "/boot/freetnu")
