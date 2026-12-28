@@ -1,0 +1,7 @@
+The first setup no longer stops at "Connect to the internet". It only counted network cards by Intel as a connection, so with a cable in a computer with another card, with a USB adapter or with a phone that shares its internet there was no way on, although the network worked. Every cable, adapter and phone counts now.
+If a cable or phone is connected and gives no address, the page says so. If no network works at all, you can continue after half a minute with "Do it later": the computer is then activated by itself as soon as it is online.
+Wi-Fi works with Intel Wireless-AC 8265, 8260 and 7265 cards that said "stopped: error 22" in the hardware report. We only had their firmware to check this with, not the cards, so please tell us how yours does.
+"Corrupt gzip data" at the start, although the stick was written correctly: most likely the firmware of some computers reads it wrongly. astraOS now checks what it was given, reads damaged parts from the stick again with its own driver and goes on. If the stick itself is damaged, the page says that.
+If the start does not get further for 25 seconds, the last messages of the system appear at the bottom of the screen, so that you can take a photo of them. Press Esc during the start to see them at once.
+Photos no longer shows grey squares in large folders.
+New system core, FreeTNU 0.6.1.
