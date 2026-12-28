@@ -59,7 +59,7 @@ impl Host {
     pub fn new(demo: bool) -> Host {
         let (tx, back) = channel(); let (poke, poked) = channel();
         if !demo { crate::bt::tell(tx.clone()); } let sys = if demo { demo_sys() } else { first() }; let shared = Arc::new(Mutex::new(sys.clone()));
-        if !demo { let s = shared.clone(); std::thread::spawn(move || { let mut n = 0u32; loop { let mut v = s.lock().unwrap().clone(); look(&mut v, n % 4 == 0); { let mut g = s.lock().unwrap(); v.joining = g.joining.clone(); *g = v; } n += 1; let _ = poked.recv_timeout(Duration::from_millis(2500)); while poked.try_recv().is_ok() {} } }); }
+        if !demo { let s = shared.clone(); std::thread::spawn(move || { let mut n = 0u32; loop { let mut v = s.lock().unwrap().clone(); look(&mut v, n % 4 == 0); if n == 0 { v.gpu = cards(); } { let mut g = s.lock().unwrap(); v.joining = g.joining.clone(); *g = v; } n += 1; let _ = poked.recv_timeout(Duration::from_millis(2500)); while poked.try_recv().is_ok() {} } }); }
         Host { sys, shared, back, tx, demo, poke, busy: false }
     }
     /// Look now, not only in a while.
@@ -93,9 +93,21 @@ fn first() -> Sys {
     let mut s = Sys { volume: 0.5, light: 0.8, ..Default::default() }; s.careful = careful(); s.name = read("/etc/hostname"); s.user = std::env::var("USER").unwrap_or_default();
     s.full_name = read("/etc/passwd").lines().find(|l| l.starts_with(&format!("{}:", s.user))).and_then(|l| l.split(':').nth(4)).map(|g| g.split(',').next().unwrap_or("").to_string()).filter(|n| !n.is_empty()).unwrap_or(s.user.clone());
     s.model = { let rd = |f: &str| read(&format!("/sys/class/dmi/id/{f}")).trim().to_string(); let (a, b) = (rd("sys_vendor"), rd("product_name")); let a = a.trim_end_matches('.').trim_end_matches(" Inc").trim_end_matches(" COMPUTER").trim_end_matches(',').to_string(); if b.is_empty() || b.contains("System Product Name") || b.contains("To Be Filled") { String::new() } else if b.to_lowercase().starts_with(&a.to_lowercase()) { b } else { format!("{a} {b}").trim().into() } };
-    s.version = read("/etc/os-release").lines().find_map(|l| l.strip_prefix("VERSION_ID=")).unwrap_or("").trim_matches('"').to_string(); let c = read("/proc/cpuinfo"); s.cpu = c.lines().find(|l| l.starts_with("model name")).and_then(|l| l.split(':').nth(1)).unwrap_or("").trim().replace("(R)", "").replace("(TM)", "").split(" @").next().unwrap_or("").to_string();
+    s.version = read("/etc/os-release").lines().find_map(|l| l.strip_prefix("VERSION_ID=")).unwrap_or("").trim_matches('"').to_string(); let c = read("/proc/cpuinfo"); s.cpu = c.lines().find(|l| l.starts_with("model name")).and_then(|l| l.split(':').nth(1)).unwrap_or("").trim().replace("(R)", "").replace("(TM)", "").split(" @").next().unwrap_or("").to_string(); if s.cpu.is_empty() { s.cpu = arm(&c); }
     s.ram = read("/proc/meminfo").lines().next().and_then(|l| l.split_whitespace().nth(1)).and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0) / 1048576.0; look(&mut s, true); s
 }
+/// Processors for ARM do not say their name, only who made them.
+fn arm(cpuinfo: &str) -> String { let by = cpuinfo.lines().find_map(|l| l.strip_prefix("CPU implementer")).and_then(|l| u32::from_str_radix(l.trim_start_matches([' ', '\t', ':']).trim_start_matches("0x"), 16).ok()); match by { Some(0x61) => "Apple ARM64".into(), Some(0x51) => "Qualcomm ARM64".into(), Some(0x4e) => "NVIDIA ARM64".into(), Some(0xc0) => "Ampere ARM64".into(), Some(_) => "ARM64".into(), None => String::new() } }
+/// The graphics cards as people know them: "NVIDIA GeForce GTX 860M, Intel HD Graphics 4600".
+fn cards() -> String {
+    let mut l: Vec<(String, String, String)> = std::fs::read_dir("/sys/bus/pci/devices").into_iter().flatten().flatten().filter_map(|e| { let g = |k: &str| read(&e.path().join(k).to_string_lossy()).trim_start_matches("0x").to_string(); g("class").starts_with("03").then(|| (g("boot_vga"), g("vendor"), g("device"))) }).collect(); if l.is_empty() { return String::new(); }
+    l.sort(); l.reverse(); let ids = std::fs::read("/usr/share/misc/pci.ids").map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default(); l.iter().map(|(_, m, d)| card(&ids, m, d)).filter(|n| !n.is_empty()).collect::<Vec<_>>().join(", ")
+}
+fn card(ids: &str, maker: &str, id: &str) -> String {
+    let mut it = ids.lines().skip_while(|l| !l.strip_prefix(maker).is_some_and(|r| r.starts_with(' '))); let who = it.next().map(|l| l[maker.len()..].trim()).unwrap_or(""); let n = it.take_while(|l| l.starts_with('\t') || l.starts_with('#') || l.is_empty()).find_map(|l| l.strip_prefix('\t')?.strip_prefix(id)).map(str::trim).unwrap_or("");
+    let n = n.split_once('[').and_then(|(_, r)| r.rsplit_once(']')).map_or(n, |x| x.0); let who = match maker { "10de" => "NVIDIA", "1002" => "AMD", "8086" => "Intel", _ if n.is_empty() => who, _ => "" }; if n.to_lowercase().starts_with(&who.to_lowercase()) { n.into() } else { format!("{who} {n}").trim().into() }
+}
+#[test] fn cards_by_their_names() { let ids = "8086  Intel Corporation\n\t0416  4th Gen Core Processor Integrated Graphics Controller\n10de  NVIDIA Corporation\n\t1392  GM107M [GeForce GTX 860M]\n\t\t1025 0987  x\n1af4  Red Hat, Inc.\n\t1050  Virtio 1.0 GPU\n"; assert_eq!(card(ids, "10de", "1392"), "NVIDIA GeForce GTX 860M"); assert_eq!(card(ids, "8086", "0416"), "Intel 4th Gen Core Processor Integrated Graphics Controller"); assert_eq!(card(ids, "1af4", "1050"), "Virtio 1.0 GPU"); assert_eq!(card(ids, "10de", "ffff"), "NVIDIA"); assert_eq!(arm("processor\t: 0\nCPU implementer\t: 0x61\n"), "Apple ARM64"); }
 /// 1: this start goes without the drivers of the graphics cards, by itself.
 pub fn careful() -> u8 { (std::path::Path::new("/run/astra-graphics-basic").exists() && !read("/proc/cmdline").contains("astra.graphics=basic")) as u8 }
 const NET: &str = "/sys/class/net";
