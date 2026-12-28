@@ -9,6 +9,7 @@ mod disk;
 mod drivers;
 mod finger;
 mod install;
+mod login;
 mod nvidia;
 mod parts;
 mod people;
@@ -37,6 +38,7 @@ fn hub(root: &std::path::Path) -> std::io::Result<()> {
     std::fs::write(r.join("config"), "[core]\nrepo_version=1\nmode=bare-user-only\nmin-free-space-size=500MB\n")
 }
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("hold") { login::hold(); }
     if unsafe { libc::geteuid() } != 0 { eprintln!("astrad: only for the system itself"); std::process::exit(1); }
     // `astrad do WHAT JSON`: one thing, by hand
     let v: Vec<String> = std::env::args().collect();

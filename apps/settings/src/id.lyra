@@ -83,8 +83,8 @@ component cardSheet() {
             else { field($f.mail, hint: "Mail address").focus(); field($f.word, hint: "Password", secret: true, onEnter: go) }
         } else if f.kind == "new" { field($f.name, hint: "Name"); field($f.mail, hint: "Mail address").focus(); field($f.word, hint: "Password", secret: true); field($f.again, hint: "Confirm password", secret: true, onEnter: go) }
         else if f.kind == "back" { text("The recovery words you saved when you created your astraID.", 13).color(.text2).center(); field($f.mail, hint: "Mail address").focus(); field($f.words, hint: "XXXX XXXX XXXX XXXX …"); field($f.word, hint: "New password", secret: true); field($f.again, hint: "Confirm password", secret: true, onEnter: go) }
-        else { text("These words are the only way to recover your account if you forget your password. astra does not keep a copy of them.", 13).color(.text2).center(); text(f.words, 17).code().weight(600).center().padding(14).background(.field).round(8).fillWidth(); row { gap(); button("Copy", symbol: "copy") { clip.set(f.words) }; gap() } }
-        if (f.wrong ?? "") != "" { text(f.wrong, 12.5).color(.red).center() }
+        else { text("These words are the only way to recover your account if you forget your password. astra does not keep a copy of them.", 13).color(.text2).center(); text(f.words, 17).mono().weight(600).center().padding(14).background(.field).round(8).fillWidth(); row { gap(); button("Copy", symbol: "copy") { clip.set(f.words) }; gap() } }
+        if (f.wrong ?? "") != "" { text(t(f.wrong), 12.5).color(.red).center() }
         row(gap: 8) { if f.kind != "words" { button("Cancel", action: end).fillWidth() }; button(f.kind == "words" ? "I Have Saved These Words" : f.kind == "in" ? "Sign In" : f.kind == "new" ? "Create" : "Save", style: .main, action: go, disabled: f.busy == true).fillWidth() }
     }
 }
