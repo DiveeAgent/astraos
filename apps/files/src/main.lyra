@@ -91,6 +91,8 @@ func paste(p, list = none, cut = none) {
     act { let new = []; for f in l { let to = p.path + "/" + f.name(); if c { if f.folder() != p.path { new.add(files.move(f, files.free(to))) } } else { new.add(files.copy(f, to)) } }; read(p); p.sel = new }
     if c and list == none { held.paths = [] }
 }
+/// Something is let go on top of `f`: into it, if it is a folder; else into the folder that is shown.
+func letGo(p, f, d) { if f.dir { paste(at(f.path), d.lines(), true); read(p) } else if p.path != "apps:" { paste(p, d.lines(), true) } }
 func duplicate(p) { act { let new = []; for f in p.sel { new.add(files.copy(f, f)) }; read(p); p.sel = new } }
 func pack(p) {
     let l = p.sel.map { it.name() }; let n = l.count == 1 ? l[0].stem() : t("Archive")

@@ -10,7 +10,8 @@ pub const PNG: &str = "image/png"; pub const LIST: &str = "text/uri-list"; const
 pub fn files(s: &str) -> Vec<String> { if !s.starts_with('/') { return vec![]; } let l: Vec<String> = s.lines().map(String::from).collect(); if l.len() > 500 || !l.iter().all(|f| f.starts_with('/') && Path::new(f).exists()) { return vec![]; } l }
 fn picture(l: &[String]) -> Option<&'static str> { let [f] = l else { return None }; let e = f.rsplit('.').next().unwrap_or("").to_lowercase(); if !Path::new(f).is_file() { return None; } Some(match e.as_str() { "png" => PNG, "jpg" | "jpeg" => "image/jpeg", "webp" => "image/webp", "gif" => "image/gif", "bmp" => "image/bmp", "heic" | "heif" => "image/heif", _ => return None }) }
 /// The kinds in which they can be had. `boxed`: by a program that sees little of the
-/// disk; one picture goes to it as such, since the file would be shut to it.
+/// disk; one picture that is pasted goes to it as such, since the file would be shut to it.
+/// (What is dragged goes as files always: browsers take nothing else, and it is lent to them.)
 pub fn kinds(s: &str, boxed: bool) -> Vec<String> {
     let l = files(s); if s.is_empty() { return vec![]; } if l.is_empty() { return TEXT.iter().map(|t| t.to_string()).collect(); } let p = picture(&l); let mut v: Vec<&str> = vec![];
     if let Some(m) = p { v.push(PNG); if m != PNG { v.push(m); } } if p.is_none() || !boxed { v.extend([LIST, GNOME]); } if p.is_none() { v.extend(TEXT); } v.into_iter().map(Into::into).collect()

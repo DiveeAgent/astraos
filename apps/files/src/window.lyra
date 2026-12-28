@@ -75,7 +75,7 @@ component icons(p, l) {
                 }.padding(2, 4).fillWidth().round(8).background(on ? .press : .clear).id(f.path).opacity(held.cut and f.path in held.paths ? 0.45 : 1).press(0.95)
                  .drag(on ? p.sel.join("\n") : f.path)
                  .onTap { select(p, f) }.onDouble { p.sel = [f.path]; openAll(p) }.context { menuOf(p, f) }
-                 .onDrop { d in if f.dir { paste(at(f.path), d.lines(), true); read(p) } }
+                 .onDrop { d in letGo(p, f, d) }
             }
         }.padding(14)
     }
@@ -102,7 +102,7 @@ component rows(p, l) {
                         text(f.dir ? "—" : f.size.bytes(), 12.5).color(c).lines(1).width(96).padding(8, 0)
                         text(kindName(f), 12.5).color(c).lines(1).width(96).padding(8, 0)
                     }.height(29).round(7).background(on ? .press : .clear).hover().id(f.path).drag(on ? p.sel.join("\n") : f.path)
-                     .onTap { select(p, f) }.onDouble { p.sel = [f.path]; openAll(p) }.context { menuOf(p, f) }.onDrop { d in if f.dir { paste(at(f.path), d.lines(), true); read(p) } }
+                     .onTap { select(p, f) }.onDouble { p.sel = [f.path]; openAll(p) }.context { menuOf(p, f) }.onDrop { d in letGo(p, f, d) }
                 }
             }.padding(14, 6)
         }
