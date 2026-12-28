@@ -139,7 +139,7 @@ fn resolve(names: &[String], av: &BTreeMap<String, Pkg>, inst: &BTreeMap<String,
 fn elsewhere(p: &Pkg) -> Option<&'static str> {
     Some(match p.name.as_str() {
         "steam" | "printing" => "it is in the Market", "protontnu" => "it is part of astraOS", "nvidia-driver" | "invidio" => "drivers are in Settings › General › Drivers",
-        "glibc-runtime" | "glibc-runtime-32" | "appimage" => "astraOS runs such programs without it: open the file", "code" => "it is in the Market, or: sudo apt install", "calamares" | "darling" | "tuxjail" | "kcm-freetnu-update" | "maketnu" => "it is only for FreeTNU",
+        "glibc-runtime" | "glibc-runtime-32" | "appimage" => "astraOS runs such programs without it: open the file", "code" => "it is in the Market, or: sudo apt install", "cowsay" | "hello" => "this one is made for FreeTNU, but Debian has it: sudo apt install", "fortune" => "this one is made for FreeTNU, but Debian has it: sudo apt install fortune-mod", "localdns" | "fortune-data" | "calamares" | "darling" | "tuxjail" | "kcm-freetnu-update" | "maketnu" => "it is only for FreeTNU",
         n if n.starts_with("desktop-") => "it is only for FreeTNU", _ if p.section == "kernel" => "astraOS has the firmware and the drivers of Linux already", _ => return None,
     })
 }
