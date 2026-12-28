@@ -5,7 +5,8 @@ use serde_json::{json, Value};
 use std::path::Path;
 
 /// What the system remembers of the driver, each with the name of the kernel: `trying` until somebody
-/// has worked at the screen, then `good`; with `bad` or `loading` the next start goes without it.
+/// has worked at the screen, then `good`; `again` when nobody did: one start without it, then one more
+/// try; with `bad` or `loading` the next start goes without it.
 pub const STATE: &str = "/var/lib/gfx";
 const CHOICES: &str = "/etc/gfx.conf";
 fn text(p: &Path) -> String { std::fs::read_to_string(p).unwrap_or_default().trim().to_string() }
@@ -27,7 +28,7 @@ pub fn look() -> Value { let g = text("/proc/driver/gpu".as_ref()); match on_req
 /// Any other driver that was left off, because nobody was seen at the screen after its first start.
 const GIVEN_UP: &str = "driver";
 fn works(gpu: &str) -> bool { gpu.lines().find_map(|l| l.strip_prefix("drivers:")).unwrap_or("").split_whitespace().any(|d| d != "simpledrm" && d != "none") }
-fn given_up(d: &Path, k: &str) -> bool { !k.is_empty() && ["bad", "trying", "loading"].iter().any(|f| text(&d.join(f)) == k) }
+fn given_up(d: &Path, k: &str) -> bool { !k.is_empty() && ["bad", "trying", "again", "loading"].iter().any(|f| text(&d.join(f)) == k) }
 /// Somebody has done something that nobody does without seeing the screen: an account was made, a password was right.
 pub fn seen() { let _ = said(STATE.as_ref(), true); }
 /// The choices with this one in them.
@@ -36,7 +37,7 @@ fn with(choices: &str, n: &str, on: bool) -> String { let mut s: String = choice
 pub fn want(on: bool) -> Result<Value, String> {
     let c = text(CHOICES.as_ref()); let one = on_request(&text("/proc/driver/gpu".as_ref()), &c); if one.is_none() && look().is_null() { return Err("This graphics card has no such driver".into()); }
     if let Some((n, ..)) = &one { let new = format!("{CHOICES}.new"); std::fs::write(&new, with(&c, n, on)).and_then(|_| std::fs::rename(&new, CHOICES)).map_err(|e| e.to_string())?; }
-    if on { for f in ["bad", "trying", "loading"] { let _ = std::fs::remove_file(Path::new(STATE).join(f)); } } sync(); log(&format!("graphics: {} {}", one.map_or(GIVEN_UP.into(), |o| o.0), if on { "is tried at the next start" } else { "stays off" })); Ok(look())
+    if on { for f in ["bad", "trying", "again", "loading"] { let _ = std::fs::remove_file(Path::new(STATE).join(f)); } } sync(); log(&format!("graphics: {} {}", one.map_or(GIVEN_UP.into(), |o| o.0), if on { "is tried at the next start" } else { "stays off" })); Ok(look())
 }
 
 #[cfg(test)]
