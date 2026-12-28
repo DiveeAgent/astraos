@@ -15,7 +15,7 @@ fn main() {
         "poweroff" | "halt" | "reboot" | "shutdown" | "telinit" | "init" | "runlevel" | "systemctl" | "service" | "invoke-rc.d" => one::ask(&me, &a),
         _ => match a[..] {
             ["splash", at] => { ground::splash::run(at); 0 } ["splash-last", at] => { one::last_picture(at); 0 } ["tell", ref w @ ..] => { ground::splash::tell(&w.join(" ")); 0 }
-            ["live", root] => early::live(root), ["move", root] => early::moves(root), ["kernel", ..] => boot::kernel(),
+            ["live", root] => early::live(root), ["move", root] => early::moves(root), ["kernel", ..] => boot::kernel(), ["want", ref w @ ..] => one::want(w),
             [ref w @ ..] if !w.is_empty() => one::ask("systemctl", w), _ => { eprintln!("astra-init status | start | stop | restart NAME"); 2 }
         }
     }; std::process::exit(end);

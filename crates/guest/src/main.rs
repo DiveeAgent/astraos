@@ -7,6 +7,7 @@
 //!   run ID|FILE [ARG…] starts it
 //!   drop ID            takes it away
 //!   web [ARG…]         starts the engine of our Browser
+//!   steam [ARG…]       starts Steam, with ProtonTNU for games made for Windows
 //!   list               all that were added
 //! Called `zenity` or `kdialog` it asks what scripts ask with those (ask.rs).
 mod ask;
@@ -179,6 +180,15 @@ fn web(args: &[String]) -> Result<i32, String> {
     if !Path::new(ENGINE).exists() { return Err(Command::new("/System/Core/astra-run").args(["/System/Applications/Browser.apkg", "--window"]).exec().to_string()); }
     Err(Command::new(ENGINE).arg("--profile").arg(&p).args(args).envs(own).exec().to_string())
 }
+/// Steam, as Debian brings it: it keeps what somebody had before (its folder ~/.steam
+/// says where that is). Games for Windows run with ProtonTNU until their owner chooses
+/// otherwise; that is written down before Steam reads it, and never while it runs.
+fn steam(args: &[String]) -> Result<i32, String> {
+    let h = home(); let own = h.join(".steam/steam"); let had = h.join(".local/share/Steam"); if !own.exists() && had.join("steam.sh").exists() { let _ = std::fs::create_dir_all(h.join(".steam")); let _ = std::fs::remove_file(&own); let _ = std::os::unix::fs::symlink(&had, &own); }
+    let at = std::fs::canonicalize(&own).unwrap_or_else(|_| h.join(".steam/debian-installation")); let runs = std::fs::read_to_string(h.join(".steam/steam.pid")).ok().and_then(|p| std::fs::read_to_string(format!("/proc/{}/comm", p.trim())).ok()).is_some_and(|c| c.to_lowercase().contains("steam"));
+    if !runs && Path::new("/usr/share/steam/compatibilitytools.d/protontnu").is_dir() { let _ = Command::new("python3").args(["/System/Library/Astra/linux/proton-default", "protontnu", "1"]).arg(h.join(".local/share/astra/proton")).arg(at.join("config/config.vdf")).stdin(std::process::Stdio::null()).status(); }
+    Err(Command::new("/usr/games/steam").args(args).exec().to_string())
+}
 /// Where bookmarks, passwords and pages lie: where they always were for those
 /// who have used it before 27.0.10, else in a place that no Firefox looks into.
 fn pages(home: &Path) -> PathBuf {
@@ -240,7 +250,7 @@ fn main() {
     // (it is also what `zenity` and `kdialog` are here)
     if let Some(n) = std::env::args().next().as_deref().and_then(|a| a.rsplit('/').next()).filter(|n| matches!(*n, "zenity" | "kdialog")) { std::process::exit(ask::run(n, &std::env::args().skip(1).collect::<Vec<_>>())); }
     let a: Vec<String> = std::env::args().skip(1).collect(); if let [k, n, r @ ..] = &a[..] { if k == "as" { std::process::exit(ask::run(n, r)); } } let s = |i: usize| a.get(i).map_or("", |s| s.as_str()); let r = match s(0) {
-        "look" => { println!("{}", look(Path::new(s(1)))); Ok(0) } "add" => add(Path::new(s(1))).map(|m| { println!("{m}"); 0 }), "run" if a.len() > 1 => run(s(1), &a[2..]), "web" => web(&a[1..]), "drop" => drop_(s(1)).map(|_| 0), "sweep" => { sweep(); Ok(0) }
+        "look" => { println!("{}", look(Path::new(s(1)))); Ok(0) } "add" => add(Path::new(s(1))).map(|m| { println!("{m}"); 0 }), "run" if a.len() > 1 => run(s(1), &a[2..]), "web" => web(&a[1..]), "steam" => steam(&a[1..]), "drop" => drop_(s(1)).map(|_| 0), "sweep" => { sweep(); Ok(0) }
         "list" => { let l: Vec<Value> = std::fs::read_dir(data()).into_iter().flatten().flatten().filter_map(|e| meta(&e.file_name().to_string_lossy())).collect(); println!("{}", Value::from(l)); Ok(0) } _ => Err("astra-guest look|add|run|drop|list".into()),
     }; std::process::exit(match r { Ok(c) => c, Err(e) => { eprintln!("{e}"); 1 } })
 }

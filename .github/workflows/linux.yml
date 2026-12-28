@@ -49,6 +49,12 @@ jobs:
         with: { name: "miria-${{ matrix.arch }}", path: build/miria }
       - uses: actions/download-artifact@v4
         with: { name: "qt-${{ matrix.arch }}", path: build }
+      - id: proton
+        if: ${{ matrix.arch == 'x86_64' }}
+        uses: actions/cache@v4
+        with: { path: "build/protontnu/*.deb", key: "protontnu-${{ hashFiles('tools/protontnu.py') }}" }
+      - if: ${{ matrix.arch == 'x86_64' && steps.proton.outputs.cache-hit != 'true' }}
+        run: LEVEL=3 python3 tools/protontnu.py && rm build/protontnu/*.tpkg
       - uses: mlugg/setup-zig@v2
         with: { version: 0.17.1 }
       - name: What it needs

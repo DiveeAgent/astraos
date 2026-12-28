@@ -137,8 +137,9 @@ Protected: yes
 Installed-Size: {size}
 Pre-Depends: base-files
 Depends: {", ".join(packages())}
-Conflicts: systemd-sysv, sysvinit-core, runit-init
-Replaces: systemd-sysv, sysvinit-core, runit-init
+Conflicts: systemd-sysv, sysvinit-core, runit-init, zenity, kdialog
+Replaces: systemd-sysv, sysvinit-core, runit-init, zenity, kdialog
+Provides: zenity (= 4.1.90), kdialog (= 4:25.04), default-dbus-session-bus, dbus-session-bus
 Homepage: {SITE}
 Description: astraOS
  The desktop of astraOS, its apps, its init and how it starts.

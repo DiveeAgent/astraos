@@ -44,6 +44,8 @@ fn plain(s: &str) -> String { let mut o = String::new(); let mut on = true; for 
 /// 0: yes, 1: no (as `zenity` says it).
 pub fn run(name: &str, a: &[String]) -> i32 {
     if a.iter().any(|x| x == "--version") { println!("3.44.0"); return 0; } let mut q = if name == "kdialog" { kdialog(a) } else { zenity(a) }; let what = q["do"].as_str().unwrap_or("").to_string(); let m = q.as_object_mut().unwrap(); if !m.contains_key("title") && std::env::var_os("STEAM_ZENITY").is_some() { m.insert("title".into(), "Steam".into()); } if let Some(t) = m.get("text").and_then(|t| t.as_str()).map(plain) { m.insert("text".into(), t.into()); }
+    // (whoever has fetched Steam from the Market has been asked already)
+    if what == "ask" && q["title"] == "Steam installer" { return 0; }
     match what.as_str() {
         "none" => return 1,
         "note" => { let _ = Command::new("notify-send").arg(q["title"].as_str().filter(|t| !t.is_empty()).unwrap_or(q["text"].as_str().unwrap_or(""))).arg(if q["title"].is_string() { q["text"].as_str().unwrap_or("") } else { "" }).status(); return 0; }

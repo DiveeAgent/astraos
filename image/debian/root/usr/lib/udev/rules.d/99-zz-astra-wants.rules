@@ -1,0 +1,3 @@
+# Rules of other packages ask systemd for a service when a device comes (a printer,
+# a dongle). Here our init starts it.
+ACTION!="remove", ENV{SYSTEMD_WANTS}=="?*", RUN+="/System/Core/astra-init want $env{SYSTEMD_WANTS}"

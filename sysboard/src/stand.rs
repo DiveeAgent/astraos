@@ -27,7 +27,7 @@ fn view(icon: &str, s: &Step, close: u32) -> View {
     c = c.add(space(20.0)).add(progress(s.part)).add(space(9.0)).add(row().h(17.0).add(text(s.more.clone(), 12.0).digits().col(Tone::Text2).lines(1)).add(gap()).add(text(s.part.map_or(String::new(), |p| format!("{} %", (p * 100.0) as u32)), 12.0).digits().col(Tone::Text2)));
     c.add(gap()).add(row().add(gap()).add(button(&t("Cancel"), Look::Soft, close)))
 }
-fn log() -> String { use std::io::{Read, Seek, SeekFrom}; let mut o = vec![]; if let Ok(mut f) = std::fs::File::open(crate::conf::home().join(".local/share/Steam/logs/bootstrap_log.txt")) { let n = f.metadata().map_or(0, |m| m.len()); let _ = f.seek(SeekFrom::Start(n.saturating_sub(16384))); let _ = f.take(16384).read_to_end(&mut o); } String::from_utf8_lossy(&o).into_owned() }
+fn log() -> String { use std::io::{Read, Seek, SeekFrom}; let mut o = vec![]; if let Ok(mut f) = std::fs::File::open(crate::conf::home().join(".steam/steam/logs/bootstrap_log.txt")) { let n = f.metadata().map_or(0, |m| m.len()); let _ = f.seek(SeekFrom::Start(n.saturating_sub(16384))); let _ = f.take(16384).read_to_end(&mut o); } String::from_utf8_lossy(&o).into_owned() }
 
 impl Board {
     pub fn stand_in(&mut self, x: u32) {

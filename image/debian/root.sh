@@ -1,11 +1,11 @@
 #!/bin/sh
 # Lays Debian out with our own package in it, and packs it as one file. Runs in
 # a debian:trixie of its own as root (tools/image.sh):
-#     root.sh astraos_V_ARCH.deb OUT [test]
+#     root.sh astraos_V_ARCH.deb OUT [test] [MORE.deb…]
 # OUT gets root.sqfs, vmlinuz, initrd.img and packages.list. With "test" there
 # is a console on the serial line, for root without a password (tools/tryiso.py).
 set -e
-here=$(cd "$(dirname "$0")" && pwd); deb=$(realpath "$1"); out=$(realpath "$2"); r=/var/tmp/astra-root; export DEBIAN_FRONTEND=noninteractive LC_ALL=C
+here=$(cd "$(dirname "$0")" && pwd); deb=$(realpath "$1"); out=$(realpath "$2"); r=/var/tmp/astra-root; try=$3; more=$(shift 2; shift; echo "$*"); export DEBIAN_FRONTEND=noninteractive LC_ALL=C
 apt-get update -q >/dev/null; apt-get install -yq --no-install-recommends mmdebstrap squashfs-tools zstd ca-certificates >/dev/null
 mmdebstrap --quiet --variant=minbase --include=ca-certificates trixie "$r" "deb http://deb.debian.org/debian trixie main"
 # (what decides where packages come from, what of them is laid out and that nothing is started)
@@ -13,8 +13,8 @@ rm -f "$r/etc/apt/sources.list"; for f in etc/apt/sources.list.d/debian.sources 
 in_() { chroot "$r" "$@"; }
 mount -t proc proc "$r/proc"; mount --rbind /sys "$r/sys"; mount --make-rslave "$r/sys"; mount --rbind /dev "$r/dev"; mount --make-rslave "$r/dev"; mount -t tmpfs tmpfs "$r/run"
 cp /etc/resolv.conf "$r/etc/resolv.conf"; echo astra > "$r/etc/hostname"; printf '127.0.0.1\tlocalhost\n127.0.1.1\tastra\n::1\tlocalhost ip6-localhost ip6-loopback\n' > "$r/etc/hosts"
-in_ apt-get update -q; mkdir -p "$r/var/tmp/ours"; cp "$deb" "$r/var/tmp/ours/astraos.deb"; chmod -R a+rX "$r/var/tmp/ours"
-in_ apt-get install -yq --no-install-recommends -o Dpkg::Options::=--force-confnew -o Dpkg::Use-Pty=0 -o APT::Sandbox::User=root /var/tmp/ours/astraos.deb > "$out/apt.log" 2>&1 || { tail -60 "$out/apt.log"; exit 1; }
+in_ apt-get update -q; mkdir -p "$r/var/tmp/ours"; cp "$deb" "$r/var/tmp/ours/astraos.deb"; for f in $more; do cp "/w/$f" "$r/var/tmp/ours/"; done; chmod -R a+rX "$r/var/tmp/ours"
+in_ apt-get install -yq --no-install-recommends -o Dpkg::Options::=--force-confnew -o Dpkg::Use-Pty=0 -o APT::Sandbox::User=root $(cd "$r" && ls var/tmp/ours/*.deb | sed "s|^|/|") > "$out/apt.log" 2>&1 || { tail -60 "$out/apt.log"; exit 1; }
 in_ apt-get -yq -o Dpkg::Use-Pty=0 upgrade >> "$out/apt.log"; rm -r "$r/var/tmp/ours"
 # the languages of the system; others are made when somebody chooses them (astrad)
 for l in en_US en_GB it_IT es_ES fr_FR de_DE pt_PT pt_BR; do echo "$l.UTF-8 UTF-8"; done > "$r/etc/locale.gen"; in_ locale-gen > /dev/null
@@ -24,7 +24,7 @@ printf '# written when astraOS is installed\n' > "$r/etc/fstab"; ln -sf /run/Net
 in_ update-mime-database /usr/share/mime 2>/dev/null || true; in_ fc-cache -s >/dev/null 2>&1 || true
 # the shops of programs are known from the start
 in_ flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || echo "flathub: not now"
-if [ "$3" = test ]; then
+if [ "$try" = test ]; then
 	in_ usermod -p '' root; t=ttyS0; [ -e "$r/usr/lib/grub/x" ] || case $(in_ dpkg --print-architecture) in arm64) t=ttyAMA0;; esac
 	printf '[Service]\nDescription=Test console\nExec=/bin/sh -c "exec setsid -c /bin/login -f root </dev/%s >/dev/%s 2>&1"\nRestart=always\n' $t $t > "$r/System/Library/Astra/services/test.service"
 fi

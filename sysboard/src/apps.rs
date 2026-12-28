@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct App { pub id: String, pub name: String, pub icon: String, pub path: PathBuf, pub cat: String, pub words: String, /// not one of ours: a command to run
     pub exec: String, pub hidden: bool, pub system: bool, pub developer: bool, pub opens: Vec<String>, pub term: bool, pub wm: String, /// the person put it into Applications
-    pub linked: bool, pub version: String }
+    pub linked: bool, pub version: String, /// it asks for the stronger graphics card
+    pub strong: bool }
 #[derive(Default)]
 pub struct Apps { pub all: Vec<App>, /// running, but not installed
     pub guests: Vec<App>, /// tools of Linux, only shown to developers
@@ -62,7 +63,7 @@ fn desktop(p: &Path, lang: &str) -> Option<App> {
     // (its entry is here, but not the program: a package that lies about after it was removed)
     if g("TryExec").is_some_and(|x| !x.is_empty() && if x.starts_with('/') { !Path::new(&x).exists() } else { !std::env::var("PATH").unwrap_or_default().split(':').any(|d| Path::new(d).join(&x).exists()) }) { return None; }
     let icon = icon_file(&g("Icon").unwrap_or_default()); let icon = if icon == "app" { icon } else { format!("plate:{icon}") }; let c = g("Categories").unwrap_or_default(); let cat = [("Game", "games"), ("Graphics", "create"), ("AudioVideo", "media"), ("Office", "work"), ("Network", "internet"), ("Development", "develop"), ("Education", "learn")].iter().find(|x| c.contains(x.0)).map_or("tools", |x| x.1);
-    Some(App { id: p.file_stem()?.to_string_lossy().into(), name: g(&format!("Name[{lang}]")).or(g("Name"))?, icon, path: p.into(), cat: cat.into(), words: g("Keywords").unwrap_or_default(), exec: g("Exec")?, opens: kinds(&g("MimeType").unwrap_or_default()), developer: !p.to_string_lossy().contains("flatpak"), term: g("Terminal").as_deref() == Some("true"), wm: g("StartupWMClass").unwrap_or_default(), ..Default::default() })
+    Some(App { id: p.file_stem()?.to_string_lossy().into(), name: g(&format!("Name[{lang}]")).or(g("Name"))?, icon, path: p.into(), cat: cat.into(), words: g("Keywords").unwrap_or_default(), exec: g("Exec")?, opens: kinds(&g("MimeType").unwrap_or_default()), developer: !p.to_string_lossy().contains("flatpak"), term: g("Terminal").as_deref() == Some("true"), wm: g("StartupWMClass").unwrap_or_default(), strong: g("PrefersNonDefaultGPU").as_deref() == Some("true"), ..Default::default() })
 }
 /// What a program of Linux opens: the kinds as it names them, and the endings of
 /// files that go with those, as our own apps say it. "http": it shows the web.

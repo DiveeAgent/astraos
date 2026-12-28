@@ -1,0 +1,7 @@
+[Service]
+Description=Printers in the network and on USB, set up by themselves
+If=/usr/sbin/cups-browsed
+After=cups avahi-daemon
+Late=5
+Exec=/usr/sbin/cups-browsed -c /System/Library/Astra/linux/cups-browsed.conf
+Restart=always

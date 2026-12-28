@@ -1,0 +1,7 @@
+[Service]
+Description=Names and services in the network
+If=/usr/sbin/avahi-daemon
+After=dbus
+Late=2
+Exec=/usr/sbin/avahi-daemon -s
+Restart=always

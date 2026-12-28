@@ -169,10 +169,14 @@ fn answer(l: &str, root: bool) -> String {
     match w {
         "poweroff" | "reboot" | "halt" => { let h = match w { "poweroff" => End::Off, "reboot" => End::Again, _ => End::Halt }; std::thread::spawn(move || end(h)); "ok\n".into() }
         "start" => { if state(n).is_some_and(|s| s.is == Is::Runs || s.is == Is::Waits && s.wanted) { return "ok\n".into(); } let Some(mut u) = unit::find(n).or_else(|| unit::all().into_iter().find(|u| u.name == n)) else { return format!("no there is no service {n}\n") }; u.late = 0; start(u, false); settled(n) }
+        // (a device came for which somebody wants a service: a printer, a dongle)
+        "want" => { for n in n.split_whitespace().map(|n| n.trim_end_matches(".service")).filter(|n| !n.contains('/') && !unit::left(n)) { if state(n).is_some_and(|s| matches!(s.is, Is::Runs | Is::Waits) && s.wanted) { continue; } if let Some(mut u) = unit::find(n) { u.late = 0; u.again = unit::Again::Never; start(u, false); } } "ok\n".into() }
         "stop" => { stop(n); "ok\n".into() } "restart" => { let Some(mut u) = unit::find(n).or_else(|| unit::all().into_iter().find(|u| u.name == n)) else { return format!("no there is no service {n}\n") }; stop(n); u.late = 0; start(u, false); settled(n) }
         "changed" => { changed(); "ok\n".into() } _ => "no what?\n".into(),
     }
 }
+/// What the rules of devices ask for: at once, or as soon as there is somebody to ask.
+pub fn want(w: &[&str]) -> i32 { let l = w.join(" "); if tell(&format!("want {l}")).is_err() { if let Ok(mut f) = std::fs::File::options().create(true).append(true).open("/run/astra-wants") { let _ = writeln!(f, "{l}"); } } 0 }
 fn settled(n: &str) -> String { let t = Instant::now(); while t.elapsed().as_secs() < 95 { match state(n).map(|s| s.is) { Some(Is::Waits) => sleep(20), Some(Is::Failed) => return format!("no {n} did not start: /var/log/astra/{n}.log\n"), Some(Is::Off) => return format!("no {n} has nothing to do here\n"), _ => return "ok\n".into() } } format!("no {n} takes very long\n") }
 fn tell(l: &str) -> Result<String, String> { let mut s = UnixStream::connect(DOOR).map_err(|e| e.to_string())?; writeln!(s, "{l}").map_err(|e| e.to_string())?; let mut t = String::new(); s.read_to_string(&mut t).map_err(|e| e.to_string())?; match t.strip_prefix("no ") { Some(e) => Err(e.trim().into()), None => Ok(t) } }
 
@@ -206,7 +210,7 @@ pub fn ask(me: &str, a: &[&str]) -> i32 {
 pub fn run_as_one() {
     let all = unsafe { let mut s: libc::sigset_t = std::mem::zeroed(); libc::sigfillset(&mut s); for n in [libc::SIGSEGV, libc::SIGBUS, libc::SIGILL, libc::SIGFPE, libc::SIGABRT] { libc::sigdelset(&mut s, n); } libc::sigprocmask(libc::SIG_SETMASK, &s, std::ptr::null_mut()); libc::reboot(libc::RB_DISABLE_CAD); s };
     std::env::set_var("PATH", PATH); std::panic::set_hook(Box::new(|i| say(&format!("a fault in the first program: {i}"))));
-    std::thread::spawn(|| { let _ = std::panic::catch_unwind(preparing); std::thread::spawn(door); std::thread::spawn(listen); services(); });
+    std::thread::spawn(|| { let _ = std::panic::catch_unwind(preparing); std::thread::spawn(door); std::thread::spawn(listen); services(); let l = text("/run/astra-wants").lines().map(|l| format!("want {l}")).collect::<Vec<_>>(); for l in l { answer(&l, true); } });
     loop { let mut i: libc::siginfo_t = unsafe { std::mem::zeroed() }; let t = libc::timespec { tv_sec: 5, tv_nsec: 0 }; let n = unsafe { libc::sigtimedwait(&all, &mut i, &t) }; match n { libc::SIGINT | libc::SIGTERM => { std::thread::spawn(|| end(End::Again)); } libc::SIGUSR2 | libc::SIGPWR => { std::thread::spawn(|| end(End::Off)); } libc::SIGUSR1 => { std::thread::spawn(|| end(End::Halt)); } _ => {} } reap(); }
 }
 pub fn first() -> ! { loop { let _ = std::panic::catch_unwind(run_as_one); sleep(1000); } }
