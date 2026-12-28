@@ -137,8 +137,8 @@ fn look(s: &mut Sys, slow: bool) {
 }
 fn demo_sys() -> Sys {
     let n = |name: &str, signal, locked, on| Net { name: name.into(), signal, locked, saved: on, on };
-    // (ASTRA_DEMO_NET: a computer without Wi-Fi, "cable" when at least a port is there, "plug" with something in it)
-    if let Ok(k) = std::env::var("ASTRA_DEMO_NET") { return Sys { port: k == "cable", plug: k == "plug", name: "astra".into(), user: "sole".into(), full_name: "Sole".into(), ram: 16.0, ..Default::default() }; }
+    // (ASTRA_DEMO_NET: a computer without Wi-Fi, "cable" when at least a port is there, "plug" with something in it, "careful" when the kernel left the cards out)
+    if let Ok(k) = std::env::var("ASTRA_DEMO_NET") { return Sys { port: k == "cable", plug: k == "plug", careful: if k == "careful" { 3 } else { 0 }, name: "astra".into(), user: "sole".into(), full_name: "Sole".into(), ram: 16.0, ..Default::default() }; }
     Sys { wifi: true, wifi_there: true, net: "Aurora".into(), signal: 82, nets: vec![n("Aurora", 82, true, true), n("Astra Guests", 70, false, false), n("Central Café", 55, false, false), n("FASTWEB-7F21", 40, true, false), n("TIM-19283746", 28, true, false)], bt: true, bt_there: true,
         devs: vec![Dev { name: "Aurora Buds".into(), kind: "headphones".into(), paired: true, on: true, battery: Some(86), mac: "1".into() }, Dev { name: "Tastiera".into(), kind: "keyboard".into(), paired: true, mac: "2".into(), ..Default::default() }],
         volume: 0.62, light: 0.74, light_there: true, mic: 0.7, battery: Some(0.82), left: "5:10".into(), name: "astra".into(), model: "A laptop".into(), online: true, user: "sole".into(), full_name: std::env::var("ASTRA_DEMO_NAME").unwrap_or("Sole".into()), version: "27.0".into(), cpu: "11th Gen Intel Core i7-11370H".into(), gpu: "Intel Iris Xe".into(), ram: 16.0, disk: [126e9, 512e9], outs: vec![("1".into(), "Altoparlanti".into(), true), ("2".into(), "Aurora Buds".into(), false)], ..Default::default() }
