@@ -82,6 +82,10 @@ jobs:
         run: |
           i=$(ls out/astraOS-*.iso); ln -sf /usr/share/OVMF/OVMF_CODE_4M.fd /tmp/x || true; r=0
           timeout 700 python3 tools/tryiso.py "$i" pictures/uefi || r=1; timeout 700 python3 tools/tryiso.py "$i" pictures/bios --bios || r=1; timeout 900 python3 tools/tryiso.py "$i" pictures/beside --beside || r=1; exit $r
+      # what the Market has from Debian
+      - name: Can programs be installed on it?
+        if: ${{ !cancelled() }}
+        run: sudo tools/trypacks.sh out/astraOS-*.iso $([ "$ASTRA_ARCH" = x86_64 ] && echo steam wine) printing
       # the version that is out, which runs on FreeTNU, becomes this one
       - name: Does the one of before become this one?
         if: ${{ !cancelled() && matrix.arch == 'x86_64' }}
