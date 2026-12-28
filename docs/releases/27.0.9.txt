@@ -4,3 +4,13 @@ If a computer stopped twice shortly after it was started, the next starts left o
 A graphics driver that was left off after a trial can be switched on again.
 The desktop does less work when programs draw: scrolling a page in the browser costs a fifth of the drawing it did.
 Messages of the server are shown in your language.
+Some computers, with chipsets by AMD among them it seems, stood still at the start picture: a large read of the USB stick never ended. The cause we found is corrected, and a read that does not end all the same is given up and asked for in smaller pieces. We have none of these computers, so please tell us how yours starts.
+"Corrupt gzip data" at the start: what comes damaged from the USB stick is read again several times until it is right, so a USB port that loses something now and then no longer ends the start. If it cannot be helped, the page says where and what.
+A newer boot loader for computers with UEFI. On some computers the old one said that it had no configuration file.
+The desktop shows its pictures evenly: movements, scrolling and videos no longer skip frames when a program is busy, and a program in full screen goes straight to the display. Games and videos in full screen no longer keep a title bar.
+Flatpak programs can open and save the files you pick, AppImages start directly, and Mission Center opens (it crashed and started again without end).
+A graphics driver that left the screen black at every second start is tried once more and then stays off, until you switch it on again in Settings.
+More Wi-Fi and network cards, new firmware and Mesa 26.3 for graphics cards; Wi-Fi of universities and companies (eduroam); LTE modems with the command "wwan". Which cards still have no driver is in the documentation of FreeTNU.
+Laptops: touchpads answer sooner, the battery no longer stops the pointer for a moment, and processors that stayed at their lowest speed are set as needed.
+27.0.8 had noted a wrong version of its system core, so "tnu-update" never found a newer one. This update puts that right.
+New system core, FreeTNU 0.7.0.

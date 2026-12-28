@@ -166,11 +166,14 @@ def dress(test):
         if os.path.exists(path(f)): os.remove(path(f))
     ground()
 
+BASE = "usr/share/freetnu/base-release"
 def freetnu():
-    """The version of FreeTNU that this is made from: 0.6.1"""
-    v = os.environ.get("FREETNU_VERSION") or subprocess.run(["git", "-C", FREETNU, "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*"], capture_output=True, text=True).stdout or open(HERE + "/freetnu.txt").read()
+    """The version of FreeTNU that this is made from: 0.7.0"""
+    # (without a repository of its own git answers for the one around it: 27.0.8 went out with "FreeTNU 27.0.8" in it)
+    own = os.path.exists(FREETNU + "/.git")
+    v = os.environ.get("FREETNU_VERSION") or (own and subprocess.run(["git", "-C", FREETNU, "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*"], capture_output=True, text=True).stdout) or open(HERE + "/freetnu.txt").read()
     v = re.search(r"\d+\.\d+\.\d+", v)
-    return v[0] if v else sys.exit("which version of FreeTNU is this? FREETNU_VERSION=0.6.1")
+    return v[0] if v else sys.exit("which version of FreeTNU is this? FREETNU_VERSION=0.7.0")
 
 def ground():
     """What of FreeTNU is here as it is, and what is not: tnu-update brings only
@@ -196,7 +199,7 @@ def ground():
             under = path("var/tpkg/base/" + rel); mine = under if os.path.lexists(under) else path(rel)
             out.append(("= " if same(p, mine) else "- ") + rel)
     write("usr/share/freetnu/derived", "tool astra-update\n" + "".join(l + "\n" for l in sorted(out, key=lambda l: l[2:])))
-    write("usr/share/freetnu/base-release", "".join(l + "\n" for l in open(bare + "/etc/os-release").read().splitlines() if not l.startswith(("VARIANT", "BUILD_ID"))))
+    write(BASE, "".join(l + "\n" for l in open(bare + "/etc/os-release").read().splitlines() if not l.startswith(("VARIANT", "BUILD_ID"))))
     shutil.rmtree(bare); print(f"FreeTNU {v}: {sum(l[0] == '=' for l in out)} files as they are, {sum(l[0] == '-' for l in out)} of our own or left out")
 
 def stage(test):
@@ -282,6 +285,7 @@ def bundle():
     import gzip, tarfile, io, mkota
     notes = f"{ROOT}/docs/releases/{VERSION}.txt"; notes = open(notes).read().strip().replace("\n", "\\n") if os.path.exists(notes) else f"astraOS {VERSION}"
     mkota.STAGE = STAGE; now = int(time.time()); out = os.path.join(OUT, f"astraOS-{VERSION}{SUFFIX}.tnuup")
+    below = open(os.path.join(STAGE, BASE)).read()
     with gzip.open(out, "wb", compresslevel=9) as z, tarfile.open(fileobj=z, mode="w|", format=tarfile.GNU_FORMAT) as t:
         def put(name, data, mode=0o644):
             i = tarfile.TarInfo(name); i.size = len(data); i.mode = mode; i.mtime = now; t.addfile(i, io.BytesIO(data))
@@ -294,8 +298,15 @@ if grep -q -e '{SOURCE.split("github.com/")[-1]}' -e '://bank[.]' /etc/tnu-updat
 {GROUND}END
     rm -f /etc/tnu-update/keys/astraos.pub /var/tnu-update/incoming/*
 fi
+# which FreeTNU this is. (27.0.8 said 27.0.8, and would keep it for ever as the newer one)
+if [ ! -e /{BASE} ] || grep -q '^VERSION_ID=2[0-9]' /{BASE}; then
+    cat > /{BASE} <<'END'
+{below}END
+fi
 """.encode(), 0o755)
-        mkota.add_system(t, now, mkota.owned())
+        # beside the files and not among them: the astra-update of 27.0.8 compares the one that is there
+        put("UPDATE/base-release", below.encode())
+        mkota.add_system(t, now, mkota.owned() | {BASE})
         put("boot/freetnu", open(KERNEL, "rb").read())
     print(f"{out} ({os.path.getsize(out) >> 20} MiB)")
 
