@@ -35,8 +35,16 @@ impl Apps {
     pub fn forget(&mut self) { self.stamp.clear(); }
     /// The program a window belongs to, from the name it gives itself.
     pub fn by_wm(&self, n: &str) -> String {
-        let l = n.to_lowercase(); if l.is_empty() { return l; } if l.contains("firefox") || l == "org.mozilla.browser" { return "browser".into(); } if self.get(n).is_some() { return n.into(); } let last = |s: &str| s.rsplit('.').next().unwrap_or(s).to_lowercase();
-        self.all.iter().find(|a| !a.exec.is_empty() && (a.id.to_lowercase() == l || a.wm.to_lowercase() == l)).or_else(|| self.all.iter().find(|a| !a.exec.is_empty() && last(&a.id) == last(&l))).map_or(n.into(), |a| a.id.clone())
+        let l = n.to_lowercase(); if l.is_empty() { return l; } if matches!(l.as_str(), "planet" | "org.mozilla.browser") { return "browser".into(); } if self.get(n).is_some() { return n.into(); } let last = |s: &str| s.rsplit('.').next().unwrap_or(s).to_lowercase();
+        self.all.iter().find(|a| !a.exec.is_empty() && (a.id.to_lowercase() == l || a.wm.to_lowercase() == l)).or_else(|| self.all.iter().find(|a| !a.exec.is_empty() && last(&a.id) == last(&l)))
+            // (Firefox beside our browser has a name of its own; without one, this is the engine of ours, started by its command)
+            .map_or(if l == "firefox" { "browser".into() } else { n.into() }, |a| a.id.clone())
+    }
+    /// The app for a kind of file or address: the chosen one if it is still here,
+    /// else ours, else another one that can.
+    pub fn opens(&self, kind: &str, chosen: Option<&str>) -> Option<&str> {
+        if let Some(a) = chosen.and_then(|c| self.all.iter().find(|a| a.id == c)) { return Some(&a.id); } let can = |a: &&App| a.opens.iter().any(|o| o == kind || kind == "http" && o == "url");
+        self.all.iter().filter(can).min_by_key(|a| !a.system).map(|a| a.id.as_str())
     }
     pub fn icon(&self, id: &str) -> String { self.get(id).map_or("app".into(), |a| a.icon.clone()) }
     pub fn name(&self, id: &str) -> String { self.get(id).map_or_else(|| crate::lang::cap(id), |a| a.name.clone()) }
@@ -52,7 +60,25 @@ fn desktop(p: &Path, lang: &str) -> Option<App> {
     let t = std::fs::read_to_string(p).ok()?; let sec = t.split("\n[").next()?; let g = |k: &str| sec.lines().find_map(|l| l.strip_prefix(k)?.strip_prefix('=')).map(|s| s.trim().to_string());
     if g("NoDisplay").as_deref() == Some("true") || g("Hidden").as_deref() == Some("true") || g("Type").as_deref() != Some("Application") { return None; }
     let icon = icon_file(&g("Icon").unwrap_or_default()); let icon = if icon == "app" { icon } else { format!("plate:{icon}") }; let c = g("Categories").unwrap_or_default(); let cat = [("Game", "games"), ("Graphics", "create"), ("AudioVideo", "media"), ("Office", "work"), ("Network", "internet"), ("Development", "develop"), ("Education", "learn")].iter().find(|x| c.contains(x.0)).map_or("tools", |x| x.1);
-    Some(App { id: p.file_stem()?.to_string_lossy().into(), name: g(&format!("Name[{lang}]")).or(g("Name"))?, icon, path: p.into(), cat: cat.into(), words: g("Keywords").unwrap_or_default(), exec: g("Exec")?, opens: g("MimeType").unwrap_or_default().split(';').map(Into::into).collect(), developer: !p.to_string_lossy().contains("flatpak"), term: g("Terminal").as_deref() == Some("true"), wm: g("StartupWMClass").unwrap_or_default(), ..Default::default() })
+    Some(App { id: p.file_stem()?.to_string_lossy().into(), name: g(&format!("Name[{lang}]")).or(g("Name"))?, icon, path: p.into(), cat: cat.into(), words: g("Keywords").unwrap_or_default(), exec: g("Exec")?, opens: kinds(&g("MimeType").unwrap_or_default()), developer: !p.to_string_lossy().contains("flatpak"), term: g("Terminal").as_deref() == Some("true"), wm: g("StartupWMClass").unwrap_or_default(), ..Default::default() })
+}
+/// What a program of Linux opens: the kinds as it names them, and the endings of
+/// files that go with those, as our own apps say it. "http": it shows the web.
+fn kinds(mime: &str) -> Vec<String> {
+    let mut v: Vec<String> = mime.split(';').filter(|m| !m.is_empty()).map(Into::into).collect();
+    let more: Vec<&str> = v.iter().flat_map(|m| match m.as_str() {
+        "x-scheme-handler/http" | "x-scheme-handler/https" => &["http"][..], "x-scheme-handler/mailto" => &["mailto"], "text/html" => &["html", "htm"], "application/xhtml+xml" => &["xhtml"],
+        "image/png" => &["png"], "image/jpeg" => &["jpg", "jpeg"], "image/webp" => &["webp"], "image/gif" => &["gif"], "image/bmp" => &["bmp"], "image/svg+xml" => &["svg"], "image/heif" | "image/heic" => &["heic"], "image/tiff" => &["tiff", "tif"], "application/pdf" => &["pdf"],
+        "audio/mpeg" | "audio/mp3" => &["mp3"], "audio/flac" | "audio/x-flac" => &["flac"], "audio/ogg" | "audio/x-vorbis+ogg" => &["ogg"], "audio/mp4" | "audio/x-m4a" => &["m4a"], "audio/wav" | "audio/x-wav" | "audio/vnd.wave" => &["wav"],
+        "video/mp4" => &["mp4"], "video/x-matroska" => &["mkv"], "video/webm" => &["webm"], "video/quicktime" => &["mov"], "video/x-msvideo" | "video/avi" => &["avi"], "text/plain" => &["txt"], "text/markdown" => &["md"], "text/csv" => &["csv"], "text/calendar" => &["ics"],
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" => &["docx"], "application/msword" => &["doc"], "application/vnd.oasis.opendocument.text" => &["odt"], "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" => &["xlsx"], "application/vnd.oasis.opendocument.spreadsheet" => &["ods"], "application/vnd.openxmlformats-officedocument.presentationml.presentation" => &["pptx"], "application/vnd.oasis.opendocument.presentation" => &["odp"], _ => &[] }.iter().copied()).collect();
+    for m in more { if !v.iter().any(|x| x == m) { v.push(m.into()); } } v
+}
+#[test] fn two_browsers() {
+    let f = App { id: "org.mozilla.firefox".into(), exec: "flatpak run org.mozilla.firefox".into(), opens: kinds("text/html;x-scheme-handler/http;x-scheme-handler/https;"), ..Default::default() }; let p = App { id: "browser".into(), system: true, opens: vec!["html".into(), "url".into()], ..Default::default() };
+    assert!(f.opens.iter().filter(|o| *o == "http").count() == 1 && f.opens.contains(&"htm".into())); let mut a = Apps::default(); a.all = vec![p.clone()];
+    assert_eq!(a.by_wm("planet"), "browser"); assert_eq!(a.by_wm("firefox"), "browser"); a.all.push(f); for n in ["firefox", "org.mozilla.firefox"] { assert_eq!(a.by_wm(n), "org.mozilla.firefox"); } assert_eq!(a.by_wm("planet"), "browser");
+    assert_eq!(a.opens("html", None), Some("browser")); assert_eq!(a.opens("html", Some("org.mozilla.firefox")), Some("org.mozilla.firefox")); assert_eq!(a.opens("http", Some("gone")), Some("browser")); assert_eq!(a.opens("zip", None), None);
 }
 fn icon_file(n: &str) -> String {
     if n.starts_with('/') { return n.into(); } let h = crate::conf::home().join(".local/share/flatpak/exports/share/icons"); let roots = [h, crate::conf::home().join(".local/share/icons"), "/var/lib/flatpak/exports/share/icons".into(), "/usr/share/icons".into()];

@@ -110,14 +110,14 @@ impl Board {
     }
     pub fn desk_drag(&mut self, x: f32, y: f32) {
         self.dirty = true; if let Some((p, from, _)) = &self.desk.press {
-            if (x - from[0]).hypot(y - from[1]) < 5.0 { return; } let l = self.desk.chosen(); if l.is_empty() { return; } let r = self.desk.list.iter().find(|t| t.path == *p).map_or(rect(x, y, 1.0, 1.0), |t| rect(t.at.x[0] + (CW - ICON) / 2.0, t.at.x[1] + 8.0, ICON, ICON)); let mut m = Motion::new(r.arr()).with(Spring::new(0.3, 0.7)).eps(0.05); m.go([x - 28.0, y - 28.0, 56.0, 56.0]); self.desk.drag = Some(*from); self.desk.press = None; self.item = Some((l.join("\n"), m, None)); self.grab = Grab::Item; return;
+            if (x - from[0]).hypot(y - from[1]) < 5.0 { return; } let l = self.desk.chosen(); if l.is_empty() { return; } let r = self.desk.list.iter().find(|t| t.path == *p).map_or(rect(x, y, 1.0, 1.0), |t| rect(t.at.x[0] + (CW - ICON) / 2.0, t.at.x[1] + 8.0, ICON, ICON)); let mut m = Motion::new(r.arr()).with(Spring::new(0.3, 0.7)).eps(0.05); m.go([x - 28.0, y - 28.0, 56.0, 56.0]); self.desk.drag = Some(*from); self.desk.press = None; self.item = Some((l.join("\n"), m, None)); self.carried = false; self.grab = Grab::Item; return;
         }
         if let Some((a, b, base)) = &mut self.desk.band { *b = [x, y]; let r = rect(a[0].min(x), a[1].min(y), (x - a[0]).abs(), (y - a[1]).abs()); let mut s = base.clone(); for t in self.desk.list.iter().filter(|t| !t.gone && t.deep.is_none()) { let q = rect(t.at.to[0] + 20.0, t.at.to[1] + 8.0, CW - 40.0, CH - 24.0); if q.x < r.right() && q.right() > r.x && q.y < r.bottom() && q.bottom() > r.y { s.insert(t.path.clone()); } } self.desk.sel = s; }
     }
     /// What was carried is somewhere now.
     pub fn desk_dropped(&mut self) { if self.desk.drag.take().is_some() { self.desk.soon(self.now); } self.desk.over = None; self.dirty = true; }
     /// The files that were copied, if it was files.
-    fn clip_files(&self) -> Vec<String> { let l: Vec<String> = self.clip.lines().map(String::from).collect(); if l.is_empty() || l.len() > 500 || !l.iter().all(|f| f.starts_with('/') && Path::new(f).exists()) { return vec![]; } l }
+    fn clip_files(&self) -> Vec<String> { crate::goods::files(&self.clip) }
     pub fn desk_up(&mut self) { if let Some((p, _, more)) = self.desk.press.take() { if !more { self.desk.sel = [p].into(); } } self.desk.band = None; self.dirty = true; }
     /// Something was let go over the desktop: a thing of ours finds another place, one from elsewhere comes to lie here.
     pub fn desk_drop(&mut self, x: f32, y: f32, what: &str) {

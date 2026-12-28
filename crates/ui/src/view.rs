@@ -49,7 +49,8 @@ pub struct Mods {
     pub hover: Option<Col>, pub press: Option<f32>, pub light: bool,
     pub tap: Act, pub twice: Act, pub alt: Act, pub over: Act, pub tip: String, pub menu: Vec<Item>, pub ctx: Vec<Item>, pub drag: Option<String>, pub drop: Act, pub moved: Act, pub pull: Act, pub wheel: Act, /// it has come into sight
     #[serde(default)] pub show: Act, pub keys: Vec<(String, Act)>,
-    pub enter: Option<Trans>, pub exit: Option<Trans>, pub wait: f32, pub spring: Option<String>, pub still: bool, /// it and what is in it is no bubble: it does not give way, swing or fly
+    pub enter: Option<Trans>, pub exit: Option<Trans>, pub wait: f32, pub spring: Option<String>, pub still: bool, /// a list that is one stop for Tab, and the line in it that is chosen
+    #[serde(default)] pub one: bool, /// it and what is in it is no bubble: it does not give way, swing or fly
     #[serde(default)] pub rigid: bool, /// part of the title of a window: it can be pressed, but whoever pulls at it moves the window, and it does not give way
     #[serde(default)] pub bar: bool,
     pub off: bool, pub focus: bool, /// place inside a pile, 0 to 1
@@ -153,6 +154,8 @@ impl View {
     pub fn wait(mut self, s: f32) -> View { self.m.wait = s; self }
     pub fn spring(mut self, s: &str) -> View { self.m.spring = Some(s.into()); self }
     pub fn still(mut self) -> View { self.m.still = true; self }
+    /// A list of which one line is chosen, and that line: Tab goes there, and next out of the list.
+    pub fn one(mut self) -> View { self.m.one = true; self }
     pub fn rigid(mut self) -> View { self.m.rigid = true; self }
     pub fn titlebar(mut self) -> View { self.m.bar = true; self }
     pub fn off(mut self, o: bool) -> View { self.m.off = o; self }

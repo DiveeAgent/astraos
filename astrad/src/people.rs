@@ -50,7 +50,7 @@ pub fn make(w: &Value) -> Result<Value, String> {
     // (who came in with their astraID while the computer was set up is in on the desktop too; only they may read this: crates/link)
     if w["id"].is_object() { use std::os::unix::fs::OpenOptionsExt; let _ = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(format!("{}/.config/astra/id.json", p.home)).and_then(|mut f| f.write_all(w["id"].to_string().as_bytes())); }
     own(&p.home, p.uid, p.gid); unsafe { let h = std::ffi::CString::new(p.home.clone()).unwrap(); libc::chmod(h.as_ptr(), 0o700); }
-    let mut all = load(); all.all.retain(|x| x.user != user); all.all.push(Person { user: user.clone(), name, face: g("face"), auto: w["auto"] == true, ..Default::default() }); all.last = user; save(&all); face(&p, &g("face")); Ok(Value::Null)
+    let mut all = load(); all.all.retain(|x| x.user != user); /* (whoever sets the computer up may use sudo, with their password and nothing else) */ let first = all.all.is_empty(); all.all.push(Person { user: user.clone(), name, face: g("face"), auto: w["auto"] == true, ..Default::default() }); all.last = user.clone(); save(&all); face(&p, &g("face")); if first { if let Err(e) = crate::device::admin(&user, true) { crate::log(&format!("sudo: {user}: {e}")); } } Ok(Value::Null)
 }
 /// The picture of a person: one of ours by its name, or a file of theirs. A
 /// copy lies where everybody can read it, for the screens before the desktop.

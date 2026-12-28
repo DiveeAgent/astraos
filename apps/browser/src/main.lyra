@@ -44,7 +44,7 @@ func get() {
     busy = false; if done and not media { again() }
 }
 /// The browser ends by itself, keeps its pages, and comes back with the other engine.
-func again() { if media { process.run(["pkill", "-TERM", "-x", "firefox"]); process.run(["pkill", "-TERM", "-x", "firefox-bin"]); sleep(2.5) }; board.launch("browser"); app.quit() }
+func again() { if media { process.run(["pkill", "-TERM", "-f", "^(/usr/lib/firefox|/var/lib/astra/web/firefox)/firefox"]); sleep(2.5) }; board.launch("browser"); app.quit() }
 window engine "Browser", width: 460, height: 384, fixed: true { column(gap: 14, align: .center) {
     gap(); appIcon(size: 92); heading(done ? "Ready" : media ? "Protected music and films" : "Browser setup is incomplete").center()
     small(done ? "The browser restarts and reopens your tabs." : media ? "Apple Music, Spotify, Netflix and others play only on the build of Firefox that Mozilla makes itself, with a part by Google (Widevine) whose terms apply. It is fetched once (up to 280 MB) and kept up to date; bookmarks and passwords stay." : "A one-time download is required.").center()

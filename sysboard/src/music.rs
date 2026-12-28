@@ -34,11 +34,13 @@ fn serve(b: &Bus, rx: &std::sync::mpsc::Receiver<bus::Msg>) {
         for o in again { let n: Vec<String> = ALL.lock().unwrap().iter().filter(|p| p.owner == o).map(|p| p.name.clone()).collect(); for n in n { take(b, &n, &o); } }
     }
 }
+/// Our browser and Firefox say the same name here: the program behind it tells which it is.
+fn planet(b: &Bus, owner: &str) -> bool { let d = "org.freedesktop.DBus"; b.call(d, "/org/freedesktop/DBus", d, "GetConnectionUnixProcessID", vec![owner.into()]).ok().and_then(|r| r.first()?.num()).is_some_and(|p| std::fs::read(format!("/proc/{}/cmdline", p as u32)).is_ok_and(|c| ["/usr/lib/firefox/", "/var/lib/astra/web/"].iter().any(|h| c.starts_with(h.as_bytes())))) }
 fn ours(n: &str) -> bool { n.starts_with(PRE) && !n.ends_with(".playerctld") }
 /// Ask one of them what it plays.
 fn take(b: &Bus, name: &str, owner: &str) {
     let Some(p) = b.all(owner, AT, FACE) else { return }; let old = ALL.lock().unwrap().iter().find(|p| p.name == name).cloned();
-    let app = old.as_ref().map(|o| o.app.clone()).filter(|a| !a.is_empty()).unwrap_or_else(|| { let r = b.all(owner, AT, ROOT); let g = |k: &str| r.as_ref().and_then(|r| r.at(k)).map_or(String::new(), |v| v.str().to_string()); let d = g("DesktopEntry"); if d.is_empty() { name[PRE.len()..].split('.').next().unwrap_or("").to_string() } else { d } });
+    let app = old.as_ref().map(|o| o.app.clone()).filter(|a| !a.is_empty()).unwrap_or_else(|| { let r = b.all(owner, AT, ROOT); let g = |k: &str| r.as_ref().and_then(|r| r.at(k)).map_or(String::new(), |v| v.str().to_string()); let d = g("DesktopEntry"); if planet(b, owner) { "planet".into() } else if d.is_empty() { name[PRE.len()..].split('.').next().unwrap_or("").to_string() } else { d } });
     let (mut live, url) = read(&p); live.image = picture(&url); let since = old.filter(|o| o.live.on || !live.on).map_or_else(Instant::now, |o| o.since); let rate = p.at("Rate").and_then(|r| r.num()).filter(|r| *r > 0.0).unwrap_or(1.0);
     let new = Play { name: name.into(), owner: owner.into(), app, live, rate, stamp: Instant::now(), since }; let mut a = ALL.lock().unwrap(); match a.iter_mut().find(|p| p.name == name) { Some(p) => *p = new, None => a.push(new) } drop(a); said();
 }

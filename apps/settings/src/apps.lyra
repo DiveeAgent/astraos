@@ -6,9 +6,12 @@ func turnRoot(on) {
     if on and not confirm("Turn on administrator rights?", "For experts only. Whoever has these rights can change or delete everything on this computer, also by mistake. astraOS and its apps do not need them.", yes: "Turn On") { root_.on = false; return }
     if admin("admin", [on: on], on ? root_.ask != none ? t("To turn on administrator rights, enter the password of {}, who set up this computer.", root_.ask) : "To turn on administrator rights." : "To turn off administrator rights.") == none { root_.on = not on } else { rootLook() }
 }
-let KINDS = [[name: "Pictures", exts: ["png", "jpg", "jpeg", "webp", "gif"]], [name: "PDF", exts: ["pdf"]], [name: "Music", exts: ["mp3", "flac", "ogg", "m4a", "wav"]], [name: "Videos", exts: ["mp4", "mkv", "webm", "mov", "avi"]], [name: "Texts", exts: ["txt", "md"]], [name: "Web pages", exts: ["html", "htm"]]]
+let KINDS = [[name: "Web browser", exts: ["http", "html", "htm", "xhtml"]], [name: "Mail", exts: ["mailto"]], [name: "Pictures", exts: ["png", "jpg", "jpeg", "webp", "gif"]], [name: "PDF", exts: ["pdf"]], [name: "Music", exts: ["mp3", "flac", "ogg", "m4a", "wav"]], [name: "Videos", exts: ["mp4", "mkv", "webm", "mov", "avi"]], [name: "Texts", exts: ["txt", "md"]]]
+/// The apps that can open a kind: ours first, then those of Linux by their names.
+func can(k) { let e = k.exts[0]; return all.filter({ a in not a.hidden and (a.opens ?? []).some({ o in o == e or e == "http" and o == "url" or e == "mailto" and a.id == "mail" }) }).sortBy({ (it.system ? "0" : "1") + it.name.lower() }) }
+func now_(k, l) { let c = conf.openers[k.exts[0]]; return l.some({ it.id == c }) ? c : l.empty ? "" : l[0].id }
 component appsPage() { if all.empty { spawn { all = board.ask("apps") } }; leaf("Apps", none) {
-    group { more("Default apps for your files", "file-magnifying-glass.fill", hue.blue, "openers"); setting("Get more apps", symbol: "bag.fill", color: hue.ember, onTap: { board.launch("market", []) }) { small("Market"); symbol("caret-right", 14).color(.text3) }; more("Developer options", "code.bold", hue.ink, "developer", conf.developer ? "On" : "Off") }
+    group { more("Default apps", "file-magnifying-glass.fill", hue.blue, "openers"); setting("Get more apps", symbol: "bag.fill", color: hue.ember, onTap: { board.launch("market", []) }) { small("Market"); symbol("caret-right", 14).color(.text3) }; more("Developer options", "code.bold", hue.ink, "developer", conf.developer ? "On" : "Off") }
     if root_ == none { spawn { rootLook() } } else { group { setting("Administrator rights", symbol: "shield-warning.fill", color: hue.red, sub: "For experts. Lets you use “sudo” in Terminal") { toggle(root_.on) { v in turnRoot(v) } } } }
     let first = (conf.login ?? []).map({ i in all.find { it.id == i } }).filter { it != none }
     group("Open at Login") { for a in first { row(gap: 11) { appIcon(a.icon, 30); label(a.name).lines(1).fillWidth(); iconButton("minus-circle", tip: "Remove") { put("login", conf.login.filter { it != a.id }) } }.padding(12, 6).id("in" + a.id) }
@@ -18,8 +21,9 @@ component appsPage() { if all.empty { spawn { all = board.ask("apps") } }; leaf(
     group("System Apps") { for a in all.filter({ it.system and not it.hidden }) { row(gap: 11) { appIcon(a.icon, 34); label(a.name).fillWidth() }.padding(12, 7).id(a.id) } }
 } }
 func removeApp(a) { if confirm(t("Remove “{}”?", a.name), "The app will be deleted from this computer.", yes: "Remove", red: true) { try { if a.ours { files.trash(a.path) } else { process.run(["flatpak", "uninstall", "--user", "-y", "--noninteractive", a.id]) }; board.ask("refresh"); sleep(0.5); all = board.ask("apps") } catch e { alert("Something went wrong", e) } } }
-component openers() { if all.empty { spawn { all = board.ask("apps") } }; leaf("Default apps for your files", "apps") {
-    group { for k in KINDS { let l = all.filter { a in (a.opens ?? []).some({ e in e in k.exts }) }; setting(k.name) { picker(l.map({ [id: it.id, name: it.name] }), conf.openers[k.exts[0]] ?? (l.empty ? "" : l[0].id)) { v in let o = conf.openers.copy(); for e in k.exts { o[e] = v }; put("openers", o) } } } }
+component openers() { if all.empty { spawn { all = board.ask("apps") } }; leaf("Default apps", "apps") {
+    group { for k in KINDS { let l = can(k); if not l.empty { setting(k.name) { picker(l.map({ [id: it.id, name: it.name] }), now_(k, l)) { v in let o = conf.openers.copy(); for e in k.exts { o[e] = v }; put("openers", o) } }.id(k.name) } } }
+    small("Links and files open in these apps, wherever you click on them. Apps from the Market appear here once they are installed.").padding(4, 0)
 } }
 state pack = ""; state packs = []; state busy = ""
 component packages() { row(gap: 8) { search($pack, hint: "Name of a program", onChange: { spawn { seek() } }).fillWidth(); if not busy.empty { ring(none, 20) } }.padding(12)

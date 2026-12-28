@@ -171,8 +171,17 @@ fn run(what: &str, args: &[String]) -> Result<i32, String> {
 /// of the system. Both have the same bookmarks, passwords and pages.
 const WEB: &str = "/var/lib/astra/web/firefox";
 fn web(args: &[String]) -> Result<i32, String> {
-    let e = Path::new(WEB).join("firefox"); if !e.exists() || !Path::new(RUNTIME).exists() { if !has("firefox") { return Err(Command::new("/System/Core/astra-run").args(["/System/Applications/Browser.apkg", "--window"]).exec().to_string()); } return Err(Command::new("firefox").args(args).env("MOZ_ALLOW_DOWNGRADE", "1").exec().to_string()); }
-    let mut c = room(None); c.args(["--ro-bind", "/System", "/System", "--setenv", "MOZ_ALLOW_DOWNGRADE", "1"]).arg(&e); let d = home().join(".mozilla/firefox"); let of = |f: &str| std::fs::read_to_string(d.join(f)).unwrap_or_default(); if let Some(p) = profile(&of("installs.ini"), &of("profiles.ini")).map(|p| d.join(p)).filter(|p| p.is_dir()) { c.arg("--profile").arg(p); } c.args(args); Err(c.exec().to_string())
+    // A name of its own (windows, and who is asked to open one more page) and a
+    // folder of its own: a Firefox beside it is another program, also while both run.
+    let own = [("MOZ_ALLOW_DOWNGRADE", "1"), ("MOZ_APP_REMOTINGNAME", "planet"), ("MOZ_DESKTOP_FILE_NAME", "planet")]; let p = pages(&home()); let _ = std::fs::create_dir_all(&p); let mut all = vec!["--profile".to_string(), p.display().to_string()]; all.extend(args.iter().cloned());
+    let e = Path::new(WEB).join("firefox"); if !e.exists() || !Path::new(RUNTIME).exists() { if !has("firefox") { return Err(Command::new("/System/Core/astra-run").args(["/System/Applications/Browser.apkg", "--window"]).exec().to_string()); } return Err(Command::new("firefox").args(all).envs(own).exec().to_string()); }
+    let mut c = room(None); c.args(["--ro-bind", "/System", "/System"]); for (k, v) in own { c.args(["--setenv", k, v]); } c.arg(&e).args(all); Err(c.exec().to_string())
+}
+/// Where bookmarks, passwords and pages lie: where they always were for those
+/// who have used it before 27.0.10, else in a place that no Firefox looks into.
+fn pages(home: &Path) -> PathBuf {
+    let own = home.join(".local/share/astra/planet"); if own.is_dir() { return own; } let d = home.join(".mozilla/firefox"); let of = |f: &str| std::fs::read_to_string(d.join(f)).unwrap_or_default();
+    profile(&of("installs.ini"), &of("profiles.ini")).map(|p| d.join(p)).filter(|p| p.is_dir()).unwrap_or(own)
 }
 /// The folder the browser of the system keeps things in.
 fn profile(installs: &str, profiles: &str) -> Option<String> {
@@ -181,6 +190,8 @@ fn profile(installs: &str, profiles: &str) -> Option<String> {
 }
 #[test] fn the_folder_of_the_browser() {
     let p = "[Profile1]\nName=default\nIsRelative=1\nPath=a.default\nDefault=1\n\n[Profile0]\nName=default-release\nIsRelative=1\nPath=b.default-release\n\n[General]\nVersion=2\n"; assert_eq!(profile("[4F96D1932A9F858E]\nDefault=b.default-release\nLocked=1\n", p).as_deref(), Some("b.default-release")); assert_eq!(profile("", p).as_deref(), Some("a.default")); assert_eq!(profile("", ""), None);
+    let h = std::env::temp_dir().join(format!("astra-pages-{}", std::process::id())); let _ = std::fs::remove_dir_all(&h); assert_eq!(pages(&h), h.join(".local/share/astra/planet"));
+    let old = h.join(".mozilla/firefox/a.default"); std::fs::create_dir_all(&old).unwrap(); std::fs::write(h.join(".mozilla/firefox/profiles.ini"), "[Profile0]\nPath=a.default\nDefault=1\n").unwrap(); assert_eq!(pages(&h), old); std::fs::create_dir_all(h.join(".local/share/astra/planet")).unwrap(); assert_eq!(pages(&h), h.join(".local/share/astra/planet")); let _ = std::fs::remove_dir_all(&h);
 }
 /// The shortcuts that Wine has told us about.
 fn shortcuts() -> Vec<PathBuf> { fn find(d: &Path, v: &mut Vec<PathBuf>) { for e in std::fs::read_dir(d).into_iter().flatten().flatten() { let p = e.path(); if p.is_dir() { find(&p, v) } else if p.extension().is_some_and(|x| x == "desktop") { v.push(p) } } } let mut l = vec![]; find(&home().join(".local/share/applications/wine/Programs"), &mut l); l.sort(); l }

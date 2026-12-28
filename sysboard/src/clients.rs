@@ -134,7 +134,7 @@ impl Board {
     /// Something was copied in a program that draws itself.
     pub fn keep(&mut self, s: String) { if s.is_empty() { return; } self.clips.retain(|c| *c != s); self.clips.insert(0, s.clone()); self.clips.truncate(40); self.clip = s; self.clip_out(); }
     /// What was copied goes to one's other devices, if so wanted: a second later, and only what is then still there.
-    fn clip_out(&mut self) { if self.conf.clip_share && self.link.state["me"].is_object() && self.clip != self.near.clip { self.near.clip_at = self.now + 0.4; } }
+    fn clip_out(&mut self) { if self.conf.clip_share && crate::goods::files(&self.clip).is_empty() && self.link.state["me"].is_object() && self.clip != self.near.clip { self.near.clip_at = self.now + 0.4; } }
     pub fn clip_tick(&mut self) { if self.near.clip_at > 0.0 && self.now >= self.near.clip_at { self.near.clip_at = 0.0; if self.clip != self.near.clip { self.near.clip = self.clip.clone(); let t = self.clip.clone(); self.link_do("phone.clip", serde_json::json!({ "text": t })); } } }
     pub fn clip_in(&mut self, s: &str) { if !self.conf.clip_share || self.clip == s { return; } self.near.clip = s.into(); self.near.clip_at = 0.0; self.copy(s.into()); }
     pub fn copy(&mut self, s: String) { if s.is_empty() { return; } self.clips.retain(|c| *c != s); self.clips.insert(0, s.clone()); self.clips.truncate(40); self.ways.push(WayOut::Clip(s.clone())); self.clip = s; self.clip_out(); }

@@ -31,7 +31,7 @@ impl Board {
     /// The menu of a program in the Dock.
     pub fn dock_items(&self, id: &str, run: bool, a: &mut Acts) -> Vec<Item> {
         let mut v = vec![]; let run = run || self.clients.strangers().iter().any(|s| s == id); let top = self.active().map(|w| w.id); let wins: Vec<(u32, String, bool)> = self.wins.iter().filter(|w| w.app == id && w.ready && !w.dying).map(|w| (w.id, w.title.clone(), w.min)).collect();
-        for (n, s, min) in &wins { let s = s.trim_end_matches("Mozilla Firefox").trim_end_matches([' ', '-', '—']); let s = if s.is_empty() { self.apps.name(id) } else { s.to_string() }; v.push(item(&s, a.on(Msg::Win(*n, W::Front))).sym(if *min { "minus-square" } else { "app-window" }).on(Some(*n) == top)); } if !wins.is_empty() { v.push(line()); }
+        for (n, s, min) in &wins { let s = s.trim_end_matches("Mozilla Firefox").trim_end_matches("Planet").trim_end_matches([' ', '-', '—']); let s = if s.is_empty() { self.apps.name(id) } else { s.to_string() }; v.push(item(&s, a.on(Msg::Win(*n, W::Front))).sym(if *min { "minus-square" } else { "app-window" }).on(Some(*n) == top)); } if !wins.is_empty() { v.push(line()); }
         if !run { v.push(item(&t("Open"), a.on(Msg::Open(id.into()))).sym("arrow-square-out")); }
         // (what the program itself offers for a new one: a window, a tab, a note, a message)
         if let Some(c) = self.clients.by_app(id) { let new: Vec<Item> = self.clients.menus(c).iter().flat_map(|m| m.items.iter()).filter(|m| !m.off && m.act != 0 && matches!(m.keys.as_str(), "cmd+n" | "cmd+t" | "cmd+shift+n")).cloned().collect(); let any = !new.is_empty(); for m in carry(&new, c, a) { v.push(m); } if any { v.push(line()); } }

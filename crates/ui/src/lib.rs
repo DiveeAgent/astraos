@@ -81,10 +81,10 @@ impl Ui {
         fn new(n: &Node, after: u32, known: &[u64]) -> Option<u32> { if n.gone { return None; } if n.m.focus && !(n.m.key != 0 && known.contains(&n.m.key)) { let i = writes(n).unwrap_or(n.id); if i.max(n.id) > after { return Some(i); } } n.kids.iter().rev().find_map(|k| new(k, after, known)) }
         fn keys(n: &Node, v: &mut Vec<u64>) { if n.gone { return; } if n.m.focus && n.m.key != 0 { v.push(n.m.key); } for k in &n.kids { keys(k, v); } }
         let mut now = vec![]; if let Some(r) = &self.root { keys(r, &mut now); } let known = std::mem::replace(&mut self.known, now);
-        let after = std::mem::replace(&mut self.met, self.ids); if let Some(i) = self.root.as_ref().and_then(|r| new(r, after, &known)) { self.focus = i; return; }
+        let after = std::mem::replace(&mut self.met, self.ids); if let Some(i) = self.root.as_ref().and_then(|r| new(r, after, &known)) { self.focus = i; self.reveal(i); return; }
         let there = self.root.as_mut().is_some_and(|r| r.find(self.focus).is_some_and(|n| !n.gone && matches!(n.kind, Kind::Field { .. } | Kind::Editor { .. }))) || self.root.as_ref().and_then(|r| find(r, true)).is_none() && self.focus != 0 && self.root.as_mut().is_some_and(|r| r.find(self.focus).is_some_and(|n| !n.gone)); if !there { self.focus = self.root.as_ref().and_then(|r| find(r, true)).unwrap_or(0); }
     }
-    pub fn focus_key(&mut self, key: u64) { fn f(n: &Node, k: u64) -> Option<u32> { if n.m.key == k && !n.gone { return Some(writes(n).unwrap_or(n.id)); } n.kids.iter().find_map(|c| f(c, k)) } if let Some(i) = self.root.as_ref().and_then(|r| f(r, key)) { self.focus = i; self.dirty = true; } }
+    pub fn focus_key(&mut self, key: u64) { fn f(n: &Node, k: u64) -> Option<u32> { if n.m.key == k && !n.gone { return Some(writes(n).unwrap_or(n.id)); } n.kids.iter().find_map(|c| f(c, k)) } if let Some(i) = self.root.as_ref().and_then(|r| f(r, key)) { self.focus = i; self.reveal(i); self.dirty = true; } }
 
     /// Let time pass. true: it has to be drawn.
     pub fn tick(&mut self, dt: f32) -> bool { let _l = gfx::Letters::round(self.round);
@@ -268,16 +268,56 @@ impl Ui {
             if matches!(n.ex, Ex::Edit(_)) && took { self.last.0 = -9.0; }
         }
         let relayout = took && self.root.as_mut().and_then(|r| r.find(id)).is_some_and(|n| matches!(n.ex, Ex::Edit(_))); self.out.extend(out);
-        if relayout { self.grown(id); self.place(true); return true; } if took { return true; }
+        if relayout { self.grown(id); self.place(true); self.reveal(id); return true; } if took { return true; }
         if let Some(a) = self.root.as_ref().and_then(|r| shortcut(r, &combo)) { if self.focus != 0 { let keep = self.focus; self.blur(); self.focus = keep; } self.emit(a, Val::None); return true; }
         match k.name.as_str() {
             // (somebody who wants every key: a letter as it is, the others by name)
             _ if self.root.as_ref().is_some_and(|r| shortcut(r, "any").is_some()) && !k.cmd => { let a = self.root.as_ref().and_then(|r| shortcut(r, "any")).unwrap(); let s = if k.text.is_empty() || k.ctrl || k.text.chars().any(|c| c.is_control()) { combo } else { k.text.clone() }; self.emit(a, Val::Str(s)); true }
-            "tab" => { let mut all = vec![]; if let Some(r) = &self.root { stops(r, &mut all); } if all.is_empty() { return false; } let i = all.iter().position(|a| *a == self.focus); let n = all.len(); let i = match i { None => if k.shift { n - 1 } else { 0 }, Some(i) => if k.shift { (i + n - 1) % n } else { (i + 1) % n } }; self.blur(); self.focus = all[i]; self.ring = true; if let Some(Ex::Edit(e)) = self.root.as_mut().and_then(|r| r.find(all[i])).map(|n| &mut n.ex) { if !e.many { e.all(); } } true }
+            "tab" => { let mut all = vec![]; if let Some(r) = &self.root { stops(r, self.focus, &mut all); } if all.is_empty() { return false; } let i = all.iter().position(|a| *a == self.focus); let n = all.len(); let i = match i { None => if k.shift { n - 1 } else { 0 }, Some(i) => if k.shift { (i + n - 1) % n } else { (i + 1) % n } }; self.blur(); self.focus = all[i]; self.ring = true; if let Some(Ex::Edit(e)) = self.root.as_mut().and_then(|r| r.find(all[i])).map(|n| &mut n.ex)  { if !e.many { e.all(); } } self.reveal(all[i]); true }
+            "up" | "down" | "left" | "right" | "pageup" | "pagedown" | "home" | "end" if !k.cmd && !k.ctrl && !k.alt && !k.shift => self.walk(&k.name),
             "enter" | "space" | " " if self.ring => { let r = self.root.as_ref().and_then(|r| r.where_is(id)); let mut ev = None; if let Some(n) = self.root.as_mut().and_then(|r| r.find(id)) { n.press.kick(6.0); match &mut n.kind { Kind::Toggle { on, act } | Kind::Check { on, act, .. } => { *on = !*on; n.val.set(*on as u8 as f32); ev = Some((*act, Val::Bool(*on))); } _ => if n.m.tap != 0 { ev = Some((n.m.tap, Val::None)); } else if let (false, Some(r)) = (n.m.menu.is_empty(), r) { let m = n.m.menu.clone(); self.out.push(Out::Menu(m, r, false)); return true; } } } match ev { Some((a, v)) => { self.emit(a, v); true } None => false } }
             _ => false,
         }
     }
+    /// What has the keys now is brought into sight, in every list that it lies in.
+    fn reveal(&mut self, id: u32) {
+        fn f(n: &mut Node, id: u32) -> Option<Rect> {
+            let r = n.r; if n.id == id { return Some(r); } let t = n.kids.iter_mut().filter(|k| !k.gone).find_map(|k| f(k, id))?; let top = if n.m.glass == Some(Glass::Side) { 62.0 } else { 0.0 };
+            let (Ex::Scroll(s), Kind::Scroll { across, .. }) = (&mut n.ex, &n.kind) else { return Some(t.shift(r.x, r.y)) }; let x = *across; let (from, size, page) = if x { (t.x, t.w, r.w) } else { (t.y - top, t.h, r.h - top) }; let at = s.s.aim(); let edge = 20.0f32.min(((page - size) / 2.0).max(0.0));
+            let to = if size > page { if from + size < at + 40.0 || from > at + page - 40.0 { from } else { at } } else if from - edge < at { from - edge } else if from + size + edge > at + page { from + size + edge - page } else { at }; if (to - at).abs() > 0.5 { s.s.to(to); }
+            let at = s.s.aim(); Some(if x { t.shift(r.x - at, r.y) } else { t.shift(r.x, r.y - at) })
+        }
+        if let Some(r) = &mut self.root { f(r, id); } self.dirty = true;
+    }
+    /// The arrows without a mouse: to the next thing on that side, and where there is none the page moves on.
+    fn walk(&mut self, to: &str) -> bool {
+        let far = matches!(to, "pageup" | "pagedown" | "home" | "end"); let on = self.ring || self.root.as_ref().and_then(|r| find(r, self.focus)).is_some_and(|n| matches!(n.kind, Kind::Field { .. } | Kind::Editor { .. })); let id = self.focus;
+        // a slider and a choice between a few things are moved by them
+        if on && !far { let mut ev = None; if let Some(n) = self.root.as_mut().and_then(|r| r.find(id)) { match &mut n.kind {
+            Kind::Slider { v, act, up, marks, .. } => { let d = match (to, *up) { ("right", false) | ("up", true) => 1.0, ("left", false) | ("down", true) => -1.0, _ => 0.0 }; if d != 0.0 { *v = (*v + d / if *marks > 1 { (*marks - 1) as f32 } else { 20.0 }).clamp(0.0, 1.0); ev = Some((*act, *v as f64)); n.val.set(*v); } }
+            Kind::Segment { items, sel, act } if to == "left" || to == "right" => { let k = if to == "left" { sel.saturating_sub(1) } else { (*sel + 1).min(items.len().max(1) as u16 - 1) }; *sel = k; ev = Some((*act, k as f64)); n.val.set(k as f32); } _ => {} } }
+            if let Some((a, v)) = ev { self.emit(a, Val::Num(v)); return true; } }
+        let mut v: Vec<Spot> = vec![]; let mut rolls: Vec<(u32, Rect, bool, f32, f32)> = vec![]; if let Some(r) = &self.root { spots(r, [0.0; 2], rect(0.0, 0.0, self.w, self.h), &mut vec![], &mut v, &mut rolls); }
+        let here = if on { v.iter().find(|s| s.id == id).cloned() } else { None }; let (down, across) = (matches!(to, "down" | "right" | "pagedown" | "end"), matches!(to, "left" | "right"));
+        // where it lies, or the largest list that is seen
+        let mut around: Vec<u32> = match &here { Some(h) if !far || !h.rolls.is_empty() => h.rolls.clone(), _ => rolls.iter().filter(|r| !r.2 && r.4 > 0.5 && r.1.w > 0.0 && r.1.h > 0.0).max_by(|a, b| (a.1.w * a.1.h).total_cmp(&(b.1.w * b.1.h))).map(|r| r.0).into_iter().collect() };
+        let roll = |i: u32| rolls.iter().find(|r| r.0 == i).copied(); let can = |i: u32| roll(i).filter(|r| r.2 == across && if down { r.3 < r.4 - 0.5 } else { r.3 > 0.5 });
+        if far { while let Some(i) = around.pop() { if let Some(r) = can(i) { let goal = match to { "home" => 0.0, "end" => r.4, "pagedown" => r.3 + r.1.h * 0.9, _ => r.3 - r.1.h * 0.9 }; self.roll(i, goal); return true; } } return false; }
+        let Some(h) = here else { if across { return false; } let i = around.last().copied(); let mut l = v.iter().filter(|s| s.seen && i.is_none_or(|i| s.rolls.contains(&i))); let first = l.clone().find(|s| s.one).or_else(|| if down { l.next() } else { l.last() }).map(|s| s.id);
+            return match (first, i.and_then(can)) { (Some(f), _) => { self.go(f); true } (None, Some(r)) => { self.roll(r.0, r.3 + if down { 70.0 } else { -70.0 }); true } _ => false } };
+        loop {
+            let n = around.len(); let c = h.r; let side = |a0: f32, a1: f32, b0: f32, b1: f32| (b0 - a1).max(a0 - b1).max(0.0);
+            let best = v.iter().filter(|s| s.id != id && s.rolls.starts_with(&around) && (s.seen || s.rolls.len() <= n)).filter_map(|s| { let r = s.r; let (gap, off, mid) = match to { "down" => (r.y - c.bottom(), side(c.x, c.right(), r.x, r.right()), r.cx() - c.cx()), "up" => (c.y - r.bottom(), side(c.x, c.right(), r.x, r.right()), r.cx() - c.cx()), "right" => (r.x - c.right(), side(c.y, c.bottom(), r.y, r.bottom()), r.cy() - c.cy()), _ => (c.x - r.right(), side(c.y, c.bottom(), r.y, r.bottom()), r.cy() - c.cy()) };
+                if gap < -0.4 * if across { r.w.min(c.w) } else { r.h.min(c.h) } || across && off > 30.0 { return None; } Some((gap.max(0.0), gap.max(0.0) + 2.0 * off + 0.05 * mid.abs(), s.id)) }).min_by(|a, b| a.1.total_cmp(&b.1));
+            // (something to read may lie between: then a piece of the way)
+            let roll = around.last().and_then(|i| can(*i)); if let Some(r) = roll { if best.is_none_or(|b| b.0 > if across { r.1.w } else { r.1.h } * 0.6) { self.roll(r.0, r.3 + if down { 1.0 } else { -1.0 } * (if across { r.1.w } else { r.1.h } * 0.4).min(160.0)); return true; } }
+            if let Some(b) = best { self.go(b.2); return true; } if around.pop().is_none() { return false; }
+        }
+    }
+    /// The keys are at a line of a list that one chooses from.
+    pub fn chosen_line(&self) -> bool { fn f(n: &Node, id: u32, l: bool) -> bool { let l = l || n.m.one && matches!(n.kind, Kind::Scroll { .. }); n.id == id && l || n.kids.iter().any(|k| f(k, id, l)) } self.ring && self.root.as_ref().is_some_and(|r| f(r, self.focus, false)) }
+    fn go(&mut self, id: u32) { self.blur(); self.focus = id; self.ring = true; if let Some(e) = self.editing(id) { if !e.many { e.all(); } } self.reveal(id); }
+    fn roll(&mut self, id: u32, to: f32) { if let Some(s) = self.scroll_state(id) { s.to(to); } self.dirty = true; }
     pub fn paste(&mut self, s: &str) { let _l = gfx::Letters::round(self.round); let id = self.focus; let mut ev = None; if let Some(n) = self.root.as_mut().and_then(|r| r.find(id)) { match (&mut n.ex, &n.kind) { (Ex::Edit(e), Kind::Field { act, .. } | Kind::Editor { act, grow: 1.., .. }) => { e.insert(s); e.changed = false; e.told.push(e.s.clone()); ev = Some((*act, e.s.clone())); } (Ex::Edit(e), _) => e.insert(s), (_, Kind::Term { act, .. }) => ev = Some((*act, s.into())), _ => {} } } if let Some((a, s)) = ev { self.emit(a, Val::Str(s)); } self.grown(id); self.place(true); }
     /// What grows with its text has another height now.
     fn grown(&mut self, id: u32) { if let Some(r) = &mut self.root { if r.find(id).is_some_and(|n| matches!(n.kind, Kind::Editor { grow: 1.., .. })) { r.grown(id); } } }
@@ -322,7 +362,21 @@ fn hit(n: &Node, x: f32, y: f32, p: &mut Vec<u32>) -> bool {
 }
 fn shortcut(n: &Node, c: &str) -> Option<Act> { if n.gone || n.m.off { return None; } n.kids.iter().rev().find_map(|k| shortcut(k, c)).or_else(|| n.m.keys.iter().find(|k| k.0 == c).map(|k| k.1)) }
 fn term_cell(size: f32) -> [f32; 2] { let c = gfx::text("0", &gfx::Style { mono: true, lead: 1.35, ..gfx::Style::new(size, 400) }, &Default::default()); [c.w, c.h] }
-fn stops(n: &Node, v: &mut Vec<u32>) { if n.gone || n.m.off { return; } if n.m.tap != 0 && n.m.press.is_some() || !n.m.menu.is_empty() || matches!(n.kind, Kind::Toggle { .. } | Kind::Check { .. } | Kind::Field { .. } | Kind::Editor { .. } | Kind::Term { .. }) { v.push(n.id); } for k in &n.kids { stops(k, v); } }
+fn stop(n: &Node) -> bool { n.m.tap != 0 && n.m.press.is_some() || !n.m.menu.is_empty() || matches!(n.kind, Kind::Toggle { act: 1.., .. } | Kind::Check { act: 1.., .. } | Kind::Slider { act: 1.., .. } | Kind::Segment { act: 1.., .. } | Kind::Field { .. } | Kind::Editor { .. } | Kind::Term { .. }) }
+/// Where Tab stops, in order. A list of which one line is chosen is one stop: from line to line the arrows go.
+fn stops(n: &Node, now: u32, v: &mut Vec<u32>) {
+    if n.gone || n.m.off { return; }
+    if n.m.one && matches!(n.kind, Kind::Scroll { .. }) { fn f(n: &Node, now: u32, l: &mut [u32; 3]) { if n.gone || n.m.off { return; } if stop(n) { if l[0] == 0 { l[0] = n.id; } if n.m.one { l[1] = n.id; } if n.id == now { l[2] = now; } } for k in &n.kids { f(k, now, l); } } let mut l = [0; 3]; f(n, now, &mut l); v.extend(l.into_iter().rev().find(|i| *i != 0)); return; }
+    if stop(n) { v.push(n.id); } for k in &n.kids { stops(k, now, v); }
+}
+/// Something the keys can go to: where it lies when all has arrived, and in which lists.
+#[derive(Clone)] struct Spot { id: u32, r: Rect, rolls: Vec<u32>, seen: bool, one: bool }
+fn spots(n: &Node, o: [f32; 2], c: Rect, rolls: &mut Vec<u32>, v: &mut Vec<Spot>, l: &mut Vec<(u32, Rect, bool, f32, f32)>) {
+    if n.gone || n.m.off || n.alpha.goal() < 0.02 { return; } let r = n.r.shift(o[0] + n.m.shift[0], o[1] + n.m.shift[1]); let (x0, y0, x1, y1) = (r.x.max(c.x), r.y.max(c.y), r.right().min(c.right()), r.bottom().min(c.bottom()));
+    if stop(n) { v.push(Spot { id: n.id, r, rolls: rolls.clone(), seen: x1 - x0 > r.w.min(12.0) * 0.9 && y1 - y0 > r.h.min(12.0) * 0.9, one: n.m.one }); }
+    let mut o = [r.x, r.y]; let mut c = c; let list = if let (Ex::Scroll(s), Kind::Scroll { across, .. }) = (&n.ex, &n.kind) { let at = s.s.aim(); o[*across as usize ^ 1] -= at; c = rect(x0, y0, (x1 - x0).max(0.0), (y1 - y0).max(0.0)); l.push((n.id, c, *across, at, s.s.max)); rolls.push(n.id); true } else { false };
+    for k in &n.kids { spots(k, o, c, rolls, v, l); } if list { rolls.pop(); }
+}
 fn term_key(k: &Key) -> Option<String> {
     let m = 1 + k.shift as u8 + 2 * k.alt as u8 + 4 * k.ctrl as u8; let arrow = |c: char| if m > 1 { format!("\x1b[1;{m}{c}") } else { format!("\x1b[{c}") };
     Some(match k.name.as_str() { "enter" => "\r".into(), "backspace" => if k.alt { "\x1b\x7f".into() } else { "\x7f".into() }, "tab" => if k.shift { "\x1b[Z".into() } else { "\t".into() }, "escape" => "\x1b".into(), "up" => arrow('A'), "down" => arrow('B'), "right" => arrow('C'), "left" => arrow('D'), "home" => arrow('H'), "end" => arrow('F'), "delete" => "\x1b[3~".into(), "pageup" => "\x1b[5~".into(), "pagedown" => "\x1b[6~".into(), "insert" => "\x1b[2~".into(),
@@ -339,6 +393,21 @@ mod tests {
         let tab = |i: u32, bar: bool| { let v = row().h(30.0).fill_w().tap(i); if bar { v.titlebar() } else { v } }; let mut u = Ui::new(400.0, 200.0, Theme::default());
         u.set(column().align(Side::Fill).fill().add(row().h(52.0).add(tab(1, false)).add(tab(2, true)))); u.tick(0.016); assert!(u.takes(100.0, 26.0)); assert!(!u.takes(300.0, 26.0)); assert!(u.out.is_empty());
         u.tapped(300.0, 26.0); assert!(u.out.iter().any(|o| matches!(o, Out::Event(e) if e.act == 2)), "{:?}", u.out.len()); u.out.clear(); u.tapped(100.0, 26.0); assert!(u.out.is_empty());
+    }
+    /// Without a mouse: Tab and the arrows bring into sight what they go to.
+    #[test] fn the_page_follows_the_keys() {
+        let key = |u: &mut Ui, n: &str| { let r = u.key(&Key { name: n.into(), ..Default::default() }); for _ in 0..90 { u.tick(0.016); } r }; let seen = |u: &Ui| { let r = u.root.as_ref().unwrap().where_is(u.focus).unwrap(); r.y >= -0.5 && r.bottom() <= 300.5 };
+        let line = |i: u32| row().h(40.0).fill_w().press(0.98).tap(i).key(("l", i)); let mut u = Ui::new(400.0, 300.0, Theme::default()); u.set(scroll(column().align(Side::Fill).fill_w().kids((1..40).map(line)))); u.tick(0.016);
+        for i in 1..40 { assert!(key(&mut u, "tab")); assert!(seen(&u), "tab {i}"); } assert!(key(&mut u, "tab")); assert!(seen(&u)); assert!(u.under(200.0, 100.0) < 1.0);
+        for i in 0..38 { assert!(key(&mut u, "down"), "{i}"); assert!(seen(&u), "down {i}"); } assert!(!key(&mut u, "down")); u.out.clear(); key(&mut u, "enter"); assert!(u.out.iter().any(|o| matches!(o, Out::Event(e) if e.act == 39)));
+        assert!(key(&mut u, "home")); assert!(u.under(200.0, 100.0) < 1.0); assert!(key(&mut u, "pagedown")); assert!(u.under(200.0, 100.0) > 200.0);
+        // a page of the setup: the list is one stop for Tab, and the arrows go through all of it before they leave it
+        let mut u = Ui::new(400.0, 300.0, Theme::default()); u.set(column().align(Side::Fill).fill().add(scroll(column().align(Side::Fill).fill_w().kids((1..21).map(|i| if i == 5 { line(i).one() } else { line(i) }))).fill().one()).add(row().h(50.0).fill_w().add(row().size(90.0, 40.0).press(0.98).tap(98)).add(gap()).add(row().size(90.0, 40.0).press(0.98).tap(99)))); u.tick(0.016);
+        let at = |u: &mut Ui| { u.out.clear(); u.key(&Key { name: "enter".into(), ..Default::default() }); u.out.iter().find_map(|o| if let Out::Event(e) = o { Some(e.act) } else { None }).unwrap_or(0) };
+        key(&mut u, "tab"); assert_eq!(at(&mut u), 5); key(&mut u, "tab"); assert_eq!(at(&mut u), 98); key(&mut u, "tab"); assert_eq!(at(&mut u), 99); key(&mut u, "tab"); assert_eq!(at(&mut u), 5); key(&mut u, "down"); assert_eq!(at(&mut u), 6);
+        for _ in 0..14 { key(&mut u, "down"); } assert_eq!(at(&mut u), 20); key(&mut u, "down"); assert_eq!(at(&mut u), 98); key(&mut u, "right"); assert_eq!(at(&mut u), 99); key(&mut u, "up"); assert_eq!(at(&mut u), 20);
+        // something to read, with nothing in it to press
+        let mut u = Ui::new(400.0, 300.0, Theme::default()); u.set(scroll(column().h(2000.0).fill_w())); u.tick(0.016); key(&mut u, "down"); assert!(u.under(200.0, 100.0) > 30.0); key(&mut u, "end"); assert!(u.under(200.0, 100.0) > 1690.0); assert!(!key(&mut u, "left"));
     }
     /// The bar at the side of Settings: a picture, and below it a list in the list.
     #[test] fn what_lies_under_the_buttons_is_seen_in_a_list_inside_a_list_too() {

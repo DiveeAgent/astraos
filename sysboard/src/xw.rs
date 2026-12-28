@@ -23,11 +23,16 @@ pub struct Info { pub title: String, pub class: String, /// a menu, a hint: it h
 pub type Pic = (i32, i32, Vec<u32>);
 pub enum In { New { w: u32, serial: (u32, u32), info: Info, icon: Option<Pic> }, Info { w: u32, info: Info }, Gone(u32), At(u32, R4), /// 0 all, 1 full, 2 away; 0 no, 1 yes, 2 the other
     State(u32, u8, u32), Raise(u32), /// 1 left, 2 right, 4 top, 8 bottom; 0 moves
-    Grab(u32, u8), Move(u32, i32, i32), Clip(String), End }
-pub enum Out { Place { w: u32, r: R4, full: bool, all: bool }, Focus(u32), Close(u32), Kill(u32), Clip(String), Look { w: i32, h: i32, scale: f32, arrow: Pic, hot: (i32, i32) } }
+    Grab(u32, u8), Move(u32, i32, i32), Clip(String), /// the window under what is dragged would take it; it has, or has not
+    Takes(bool), Dropped(bool), /// one kind of what a program of Wayland drags, to be written there
+    Fetch(String, i32), End }
+pub enum Out { Place { w: u32, r: R4, full: bool, all: bool }, /// with the name of its program, if that lives in a room of its own
+    Focus(u32, Option<String>), Close(u32), Kill(u32), Clip(String), /// something is dragged, in these kinds (words: ours, else a program of Wayland has it)
+    Carry { kinds: Vec<String>, text: Option<String> }, Over { w: u32, x: i32, y: i32, boxed: Option<String> }, /// true: let go here
+    CarryEnd(bool), Look { w: i32, h: i32, scale: f32, arrow: Pic, hot: (i32, i32) } }
 
 x11rb::atom_manager! { pub Atoms: AtomsCookie {
-    WM_PROTOCOLS, WM_DELETE_WINDOW, WM_TAKE_FOCUS, WM_STATE, WM_CHANGE_STATE, WM_S0, WL_SURFACE_SERIAL, UTF8_STRING, CLIPBOARD, TARGETS, INCR, TEXT, MIME: b"text/plain;charset=utf-8", PLAIN: b"text/plain", ASTRA_CLIP,
+    WM_PROTOCOLS, WM_DELETE_WINDOW, WM_TAKE_FOCUS, WM_STATE, WM_CHANGE_STATE, WM_S0, WL_SURFACE_SERIAL, UTF8_STRING, CLIPBOARD, TARGETS, INCR, TEXT, MIME: b"text/plain;charset=utf-8", PLAIN: b"text/plain", ASTRA_CLIP, XdndSelection, XdndAware, XdndProxy, XdndEnter, XdndPosition, XdndStatus, XdndTypeList, XdndActionCopy, XdndDrop, XdndFinished, XdndLeave,
     _NET_SUPPORTED, _NET_SUPPORTING_WM_CHECK, _NET_WM_CM_S0, _NET_WM_NAME, _NET_WM_STATE, _NET_WM_STATE_FULLSCREEN, _NET_WM_STATE_MAXIMIZED_VERT, _NET_WM_STATE_MAXIMIZED_HORZ, _NET_WM_STATE_HIDDEN, _NET_WM_STATE_FOCUSED, _NET_ACTIVE_WINDOW, _NET_CLOSE_WINDOW, _NET_WM_MOVERESIZE, _NET_WM_ICON, _NET_WM_PID, _NET_CLIENT_LIST, _NET_WORKAREA, _NET_NUMBER_OF_DESKTOPS, _NET_CURRENT_DESKTOP, _NET_DESKTOP_GEOMETRY, _NET_FRAME_EXTENTS, _MOTIF_WM_HINTS,
     _NET_WM_WINDOW_TYPE, _NET_WM_WINDOW_TYPE_NORMAL, _NET_WM_WINDOW_TYPE_DIALOG, _NET_WM_WINDOW_TYPE_SPLASH, _NET_WM_WINDOW_TYPE_MENU, _NET_WM_WINDOW_TYPE_DROPDOWN_MENU, _NET_WM_WINDOW_TYPE_POPUP_MENU, _NET_WM_WINDOW_TYPE_TOOLTIP, _NET_WM_WINDOW_TYPE_COMBO, _NET_WM_WINDOW_TYPE_NOTIFICATION, _NET_WM_WINDOW_TYPE_UTILITY,
 } }
@@ -72,7 +77,11 @@ pub fn display() -> Option<String> { let n = SCREEN.load(SeqCst); (n >= 0).then(
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
 #[derive(Default)]
 struct Win { loose: bool, mapped: bool, serial: Option<(u32, u32)>, told: bool, info: Info, takes: bool, wants: bool, dies: bool, r: R4, said: (bool, bool) }
-struct Man { c: RustConnection, a: Atoms, root: u32, me: u32, tx: mpsc::Sender<In>, rx: mpsc::Receiver<Out>, bell: RawFd, all: HashMap<u32, Win>, order: Vec<u32>, front: u32, clip: String, mine: bool, coming: Option<Vec<u8>> }
+struct Man { c: RustConnection, a: Atoms, root: u32, me: u32, tx: mpsc::Sender<In>, rx: mpsc::Receiver<Out>, bell: RawFd, all: HashMap<u32, Win>, order: Vec<u32>, front: u32, clip: String, mine: bool, coming: Option<Vec<u8>>, /// which kind was asked for; what goes out in pieces: window, property, kind, what is left
+    asked: u32, going: Vec<(u32, u32, u32, Vec<u8>)>, boxed: Option<String>, names: HashMap<u32, String>, carry: Option<Carry> }
+/// On its way with the pointer. `ver`: how the window under it speaks (0: it takes nothing); `wait`: it has not answered yet.
+#[derive(Default)]
+struct Carry { kinds: Vec<String>, text: Option<String>, boxed: Option<String>, over: u32, to: u32, ver: u32, ok: bool, wait: bool, next: Option<(i32, i32)>, done: bool }
 
 impl Man {
     fn new(s: UnixStream, tx: mpsc::Sender<In>, rx: mpsc::Receiver<Out>, bell: RawFd) -> Res<Man> {
@@ -86,7 +95,7 @@ impl Man {
         c.xfixes_select_selection_input(me, a.CLIPBOARD, xfixes::SelectionEventMask::SET_SELECTION_OWNER)?;
         // (from now on Xwayland lets programs in)
         c.set_selection_owner(me, a._NET_WM_CM_S0, CURRENT_TIME)?; c.set_selection_owner(me, a.WM_S0, CURRENT_TIME)?; c.flush()?;
-        Ok(Man { c, a, root, me, tx, rx, bell, all: HashMap::new(), order: vec![], front: 0, clip: String::new(), mine: false, coming: None })
+        Ok(Man { c, a, root, me, tx, rx, bell, all: HashMap::new(), order: vec![], front: 0, clip: String::new(), mine: false, coming: None, asked: 0, going: vec![], boxed: None, names: HashMap::new(), carry: None })
     }
     fn say(&self, m: In) { let _ = self.tx.send(m); crate::wake(); }
     fn run(&mut self) -> Res<()> {
@@ -132,30 +141,61 @@ impl Man {
             Event::ConfigureRequest(e) => { let Some(x) = self.all.get(&e.window) else { return Ok(()) }; let m = e.value_mask; let has = |f: ConfigWindow| m.contains(f); let mut r = x.r; let told = x.told; if has(ConfigWindow::WIDTH) { r.2 = e.width as i32; } if has(ConfigWindow::HEIGHT) { r.3 = e.height as i32; } let to = (if has(ConfigWindow::X) { e.x as i32 } else { r.0 }, if has(ConfigWindow::Y) { e.y as i32 } else { r.1 });
                 if !told { (r.0, r.1) = to; } else if to != (x.r.0, x.r.1) { self.say(In::Move(e.window, to.0, to.1)); } let busy = x.said.0 || x.said.1; if busy { r = x.r; } self.c.configure_window(e.window, &ConfigureWindowAux::new().x(r.0).y(r.1).width(r.2.max(1) as u32).height(r.3.max(1) as u32).border_width(0))?; if r == x.r { self.said_size(e.window, r)?; } }
             Event::ConfigureNotify(e) => if let Some(x) = self.all.get_mut(&e.window) { let r = (e.x as i32, e.y as i32, e.width as i32, e.height as i32); if r != x.r { x.r = r; x.info.r = r; if x.told { self.say(In::At(e.window, r)); } } },
-            Event::PropertyNotify(e) if e.window == self.me => if e.atom == self.a.ASTRA_CLIP && e.state == Property::NEW_VALUE && self.coming.is_some() { let r = self.c.get_property(true, self.me, self.a.ASTRA_CLIP, AtomEnum::ANY, 0, 1 << 22)?.reply()?; if r.value.is_empty() { let v = self.coming.take().unwrap_or_default(); self.copied(v); } else if let Some(v) = &mut self.coming { v.extend(r.value); if v.len() > 16 << 20 { self.coming = None; } } },
+            Event::PropertyNotify(e) if e.window == self.me => if e.atom == self.a.ASTRA_CLIP && e.state == Property::NEW_VALUE && self.coming.is_some() { let r = self.c.get_property(true, self.me, self.a.ASTRA_CLIP, AtomEnum::ANY, 0, 1 << 22)?.reply()?; if r.value.is_empty() { let v = self.coming.take().unwrap_or_default(); self.copied(v); } else if let Some(v) = &mut self.coming { v.extend(r.value); if v.len() > 96 << 20 { self.coming = None; } } },
+            Event::PropertyNotify(e) if e.state == Property::DELETE && self.going.iter().any(|g| g.0 == e.window && g.1 == e.atom) => self.more(e.window, e.atom)?,
             Event::PropertyNotify(e) if self.all.get(&e.window).is_some_and(|x| x.told) => { let a = &self.a; let std: [u32; 5] = [AtomEnum::WM_NAME.into(), AtomEnum::WM_CLASS.into(), AtomEnum::WM_NORMAL_HINTS.into(), AtomEnum::WM_TRANSIENT_FOR.into(), AtomEnum::WM_HINTS.into()]; if std.contains(&e.atom) || [a._NET_WM_NAME, a._MOTIF_WM_HINTS, a.WM_PROTOCOLS].contains(&e.atom) { let old = self.all[&e.window].info.clone(); self.look(e.window); let info = self.all[&e.window].info.clone(); if info != old { self.say(In::Info { w: e.window, info }); } } }
+            Event::ClientMessage(e) if e.window == self.me => self.heard(e.type_, e.data.as_data32())?,
             Event::ClientMessage(e) => { let d = e.data.as_data32(); let a = &self.a; let w = e.window;
                 if e.type_ == a.WL_SURFACE_SERIAL { if let Some(x) = self.all.get_mut(&w) { if x.told { x.told = false; self.say(In::Gone(w)); } } if let Some(x) = self.all.get_mut(&w) { x.serial = Some((d[0], d[1])); } self.tell(w); }
                 else if e.type_ == a._NET_WM_STATE { for p in [d[1], d[2]] { let k = if p == a._NET_WM_STATE_FULLSCREEN { 1 } else if p == a._NET_WM_STATE_MAXIMIZED_VERT { 0 } else if p == a._NET_WM_STATE_HIDDEN { 2 } else { continue }; if self.all.get(&w).is_some_and(|x| x.told) { self.say(In::State(w, k, d[0])); } else if k == 1 && d[0] == 1 { self.c.change_property32(PropMode::APPEND, w, a._NET_WM_STATE, AtomEnum::ATOM, &[p])?; } } }
                 else if e.type_ == a._NET_ACTIVE_WINDOW { self.say(In::Raise(w)); } else if e.type_ == a._NET_CLOSE_WINDOW { self.close(w)?; } else if e.type_ == a.WM_CHANGE_STATE && d[0] == 3 { self.say(In::State(w, 2, 1)); }
                 else if e.type_ == a._NET_WM_MOVERESIZE { if let Some(k) = match d[2] { 0 => Some(5), 1 => Some(4), 2 => Some(6), 3 => Some(2), 4 => Some(10), 5 => Some(8), 6 => Some(9), 7 => Some(1), 8 => Some(0), _ => None } { self.say(In::Grab(w, k)); } } }
-            Event::XfixesSelectionNotify(e) if e.selection == self.a.CLIPBOARD => { self.mine = e.owner == self.me; if !self.mine && e.owner != NONE { self.c.convert_selection(self.me, self.a.CLIPBOARD, self.a.UTF8_STRING, self.a.ASTRA_CLIP, e.timestamp)?; } }
-            Event::SelectionNotify(e) if e.requestor == self.me && e.property != NONE => { let r = self.c.get_property(true, self.me, self.a.ASTRA_CLIP, AtomEnum::ANY, 0, 1 << 22)?.reply()?; if r.type_ == self.a.INCR { self.coming = Some(vec![]); } else { self.copied(r.value); } }
-            Event::SelectionRequest(e) => { let a = &self.a; let p = if e.property == NONE { e.target } else { e.property }; let mut ok = p; if e.selection != a.CLIPBOARD { ok = NONE; } else if e.target == a.TARGETS { self.c.change_property32(PropMode::REPLACE, e.requestor, p, AtomEnum::ATOM, &[a.TARGETS, a.UTF8_STRING, a.TEXT, a.MIME, a.PLAIN, AtomEnum::STRING.into()])?; } else if [a.UTF8_STRING, a.TEXT, a.MIME, a.PLAIN, AtomEnum::STRING.into()].contains(&e.target) { let t = if e.target == a.TEXT { a.UTF8_STRING } else { e.target }; self.c.change_property8(PropMode::REPLACE, e.requestor, p, t, &self.clip.as_bytes()[..self.clip.len().min(15 << 20)])?; } else { ok = NONE; }
+            Event::XfixesSelectionNotify(e) if e.selection == self.a.CLIPBOARD => { self.mine = e.owner == self.me; if !self.mine && e.owner != NONE { self.want(self.a.TARGETS)?; } }
+            Event::SelectionNotify(e) if e.requestor == self.me && e.property == NONE => if self.asked == self.a.TARGETS { self.want(self.a.UTF8_STRING)?; },
+            Event::SelectionNotify(e) if e.requestor == self.me && self.asked == self.a.TARGETS => { let l: Vec<u32> = self.c.get_property(true, self.me, self.a.ASTRA_CLIP, AtomEnum::ANY, 0, 1024)?.reply()?.value32().map(|v| v.collect()).unwrap_or_default(); let (list, png, gnome) = (self.atom(crate::goods::LIST)?, self.atom(crate::goods::PNG)?, self.atom("x-special/gnome-copied-files")?); let text = [self.a.UTF8_STRING, self.a.MIME, self.a.PLAIN, AtomEnum::STRING.into()].into_iter().find(|t| l.contains(t)); self.want(if l.contains(&list) && (l.contains(&gnome) || text.is_none()) { list } else if let Some(t) = text { t } else if l.contains(&png) { png } else { self.a.UTF8_STRING })?; }
+            Event::SelectionNotify(e) if e.requestor == self.me => { let r = self.c.get_property(true, self.me, self.a.ASTRA_CLIP, AtomEnum::ANY, 0, 1 << 22)?.reply()?; if r.type_ == self.a.INCR { self.coming = Some(vec![]); } else { self.copied(r.value); } }
+            Event::SelectionRequest(e) => { let p = if e.property == NONE { e.target } else { e.property }; let mut ok = p; let clip = e.selection == self.a.CLIPBOARD; let (text, boxed) = if clip { (Some(self.clip.clone()), self.boxed.clone()) } else { self.carry.as_ref().map_or((None, None), |c| (c.text.clone(), c.boxed.clone())) };
+                let kinds = if clip || text.is_some() { crate::goods::kinds(text.as_deref().unwrap_or(""), boxed.is_some()) } else if e.selection == self.a.XdndSelection { self.carry.as_ref().map_or(vec![], |c| c.kinds.clone()) } else { vec![] }; let k = self.name(e.target);
+                if kinds.is_empty() { ok = NONE; } else if e.target == self.a.TARGETS { let mut l = vec![self.a.TARGETS]; for k in &kinds { l.push(self.atom(k)?); } self.c.change_property32(PropMode::REPLACE, e.requestor, p, AtomEnum::ATOM, &l)?; } else if kinds.contains(&k) {
+                    let v = match &text { Some(t) => crate::goods::bytes(t, &k, boxed.as_deref()), None => { let mut f = [-1i32; 2]; unsafe { libc::pipe2(f.as_mut_ptr(), libc::O_CLOEXEC); } self.say(In::Fetch(k, f[1])); crate::way::drain(f[0], 96 << 20) } }; let t = if e.target == self.a.TEXT { self.a.UTF8_STRING } else { e.target };
+                    if v.len() < 1 << 18 { self.c.change_property8(PropMode::REPLACE, e.requestor, p, t, &v)?; } else { let w = e.requestor; if !self.all.contains_key(&w) { self.c.change_window_attributes(w, &ChangeWindowAttributesAux::new().event_mask(EventMask::PROPERTY_CHANGE))?; } self.c.change_property32(PropMode::REPLACE, w, p, self.a.INCR, &[v.len() as u32])?; self.going.retain(|g| (g.0, g.1) != (w, p)); self.going.push((w, p, t, v)); } } else { ok = NONE; }
                 self.c.send_event(false, e.requestor, EventMask::NO_EVENT, SelectionNotifyEvent { response_type: SELECTION_NOTIFY_EVENT, sequence: 0, time: e.time, requestor: e.requestor, selection: e.selection, target: e.target, property: ok })?; }
             _ => {}
         } Ok(())
     }
-    fn copied(&mut self, v: Vec<u8>) { let s = String::from_utf8_lossy(&v).into_owned(); if !s.is_empty() { self.clip = s.clone(); self.say(In::Clip(s)); } }
+    fn copied(&mut self, v: Vec<u8>) { let s = match self.name(self.asked).as_str() { crate::goods::LIST => crate::goods::from_list(&v).join("\n"), crate::goods::PNG => crate::goods::keep(&v).unwrap_or_default(), _ => String::from_utf8_lossy(&v).into_owned() }; if !s.is_empty() { self.clip = s.clone(); self.say(In::Clip(s)); } }
+    fn want(&mut self, kind: u32) -> Res<()> { self.asked = kind; self.c.convert_selection(self.me, self.a.CLIPBOARD, kind, self.a.ASTRA_CLIP, CURRENT_TIME)?; Ok(()) }
+    fn atom(&mut self, n: &str) -> Res<u32> { if let Some(a) = self.names.iter().find(|x| x.1 == n) { return Ok(*a.0); } let a = self.c.intern_atom(false, n.as_bytes())?.reply()?.atom; self.names.insert(a, n.into()); Ok(a) }
+    fn name(&mut self, a: u32) -> String { if let Some(n) = self.names.get(&a) { return n.clone(); } let n = self.c.get_atom_name(a).ok().and_then(|c| c.reply().ok()).map_or(String::new(), |r| String::from_utf8_lossy(&r.name).into_owned()); if !n.is_empty() { self.names.insert(a, n.clone()); } n }
+    /// The next piece of something large; the last one is empty.
+    fn more(&mut self, w: u32, p: u32) -> Res<()> { let Some(i) = self.going.iter().position(|g| g.0 == w && g.1 == p) else { return Ok(()) }; let g = &mut self.going[i]; let n = g.3.len().min(1 << 18); let v: Vec<u8> = g.3.drain(..n).collect(); let t = g.2; if n == 0 { self.going.remove(i); } self.c.change_property8(PropMode::REPLACE, w, p, t, &v)?; Ok(()) }
+
+    // ---- things that are dragged here from outside (the protocol is XDND)
+    fn over(&mut self, w: u32, x: i32, y: i32, boxed: Option<String>) -> Res<()> {
+        let Some(old) = self.carry.as_ref().map(|c| (c.over, c.to, c.ver)) else { return Ok(()) };
+        if old.0 != w { if old.2 > 0 { self.message(old.1, self.a.XdndLeave, [self.me, 0, 0, 0, 0])?; } let to = self.p32(w.max(1), self.a.XdndProxy, 1).first().copied().filter(|p| w != 0 && *p != 0).unwrap_or(w); let ver = if w == 0 { 0 } else { self.p32(to, self.a.XdndAware, 1).first().copied().unwrap_or(0).min(5) }; let kinds = match self.carry.as_ref().and_then(|c| c.text.clone()) { Some(t) => crate::goods::kinds(&t, boxed.is_some()), None => self.carry.as_ref().map_or(vec![], |c| c.kinds.clone()) }; let mut l = vec![]; for k in &kinds { l.push(self.atom(k)?); }
+            if ver > 0 { self.c.change_property32(PropMode::REPLACE, self.me, self.a.XdndTypeList, AtomEnum::ATOM, &l)?; let g = |i: usize| l.get(i).copied().unwrap_or(0); self.message(to, self.a.XdndEnter, [self.me, ver << 24 | (l.len() > 3) as u32, g(0), g(1), g(2)])?; } if let Some(c) = &mut self.carry { (c.over, c.to, c.ver, c.ok, c.wait, c.next, c.boxed) = (w, to, ver, false, false, None, boxed); } if old.0 != 0 { self.say(In::Takes(false)); } }
+        let Some(c) = &mut self.carry else { return Ok(()) }; if c.ver == 0 { return Ok(()); } if c.wait { c.next = Some((x, y)); return Ok(()); } c.wait = true; let to = c.to; self.at(to, x, y)
+    }
+    fn at(&self, w: u32, x: i32, y: i32) -> Res<()> { self.message(w, self.a.XdndPosition, [self.me, 0, (x.max(0) as u32) << 16 | y.max(0) as u32 & 0xffff, CURRENT_TIME, self.a.XdndActionCopy]) }
+    fn let_go(&mut self) -> Res<()> { let Some(c) = &self.carry else { return Ok(()) }; let (to, ver, ok) = (c.to, c.ver, c.ok); if ok { return self.message(to, self.a.XdndDrop, [self.me, 0, CURRENT_TIME, 0, 0]); } if ver > 0 { self.message(to, self.a.XdndLeave, [self.me, 0, 0, 0, 0])?; } self.carry = None; self.say(In::Dropped(false)); Ok(()) }
+    fn heard(&mut self, kind: u32, d: [u32; 5]) -> Res<()> {
+        let Some(c) = &mut self.carry else { return Ok(()) }; if d[0] != c.over && d[0] != c.to { return Ok(()); }
+        if kind == self.a.XdndStatus { let ok = d[1] & 1 != 0; let new = ok != c.ok; c.ok = ok; c.wait = false; let (done, next, to) = (c.done, c.next.take(), c.to); if new { self.say(In::Takes(ok)); } if let Some((x, y)) = next { if let Some(c) = &mut self.carry { c.wait = true; } return self.at(to, x, y); } if done { return self.let_go(); } }
+        else if kind == self.a.XdndFinished && c.done { self.carry = None; self.say(In::Dropped(true)); } Ok(())
+    }
     fn message(&self, w: u32, kind: u32, d: [u32; 5]) -> Res<()> { self.c.send_event(false, w, EventMask::NO_EVENT, ClientMessageEvent::new(32, w, kind, d))?; Ok(()) }
     fn close(&self, w: u32) -> Res<()> { if self.all.get(&w).is_some_and(|x| x.dies) { self.message(w, self.a.WM_PROTOCOLS, [self.a.WM_DELETE_WINDOW, CURRENT_TIME, 0, 0, 0]) } else { self.c.kill_client(w)?; Ok(()) } }
 
     fn order_(&mut self, o: Out) -> Res<()> {
         match o {
             Out::Place { w, r, full, all } => { let Some(x) = self.all.get_mut(&w) else { return Ok(()) }; let st = x.said != (full, all); x.said = (full, all); let old = x.r; let same = (old.2, old.3) == (r.2, r.3); self.c.configure_window(w, &ConfigureWindowAux::new().x(r.0).y(r.1).width(r.2.max(1) as u32).height(r.3.max(1) as u32).border_width(0))?; if same { self.said_size(w, r)?; } if st { self.state(w)?; } }
-            Out::Focus(w) => { let old = std::mem::replace(&mut self.front, w); if old != w && old != 0 { let _ = self.state(old); } if w == 0 { self.c.set_input_focus(InputFocus::POINTER_ROOT, NONE, CURRENT_TIME)?; } else if let Some(x) = self.all.get(&w) { if x.wants { self.c.set_input_focus(InputFocus::POINTER_ROOT, w, CURRENT_TIME)?; } if x.takes { self.message(w, self.a.WM_PROTOCOLS, [self.a.WM_TAKE_FOCUS, CURRENT_TIME, 0, 0, 0])?; } self.c.configure_window(w, &ConfigureWindowAux::new().stack_mode(StackMode::ABOVE))?; self.state(w)?; } self.c.change_property32(PropMode::REPLACE, self.root, self.a._NET_ACTIVE_WINDOW, AtomEnum::WINDOW, &[w])?; }
+            Out::Focus(w, boxed) => { if w != 0 { self.boxed = boxed; } let old = std::mem::replace(&mut self.front, w); if old != w && old != 0 { let _ = self.state(old); } if w == 0 { self.c.set_input_focus(InputFocus::POINTER_ROOT, NONE, CURRENT_TIME)?; } else if let Some(x) = self.all.get(&w) { if x.wants { self.c.set_input_focus(InputFocus::POINTER_ROOT, w, CURRENT_TIME)?; } if x.takes { self.message(w, self.a.WM_PROTOCOLS, [self.a.WM_TAKE_FOCUS, CURRENT_TIME, 0, 0, 0])?; } self.c.configure_window(w, &ConfigureWindowAux::new().stack_mode(StackMode::ABOVE))?; self.state(w)?; } self.c.change_property32(PropMode::REPLACE, self.root, self.a._NET_ACTIVE_WINDOW, AtomEnum::WINDOW, &[w])?; }
             Out::Close(w) => self.close(w)?, Out::Kill(w) => { self.c.kill_client(w)?; }
             Out::Clip(s) => if s != self.clip || self.mine { self.clip = s; self.c.set_selection_owner(self.me, self.a.CLIPBOARD, CURRENT_TIME)?; },
+            Out::Carry { kinds, text } => { let mut l = vec![]; for k in &kinds { l.push(self.atom(k)?); } self.c.set_selection_owner(self.me, self.a.XdndSelection, CURRENT_TIME)?; self.c.change_property32(PropMode::REPLACE, self.me, self.a.XdndTypeList, AtomEnum::ATOM, &l)?; self.carry = Some(Carry { kinds, text, ..Default::default() }); }
+            Out::Over { w, x, y, boxed } => self.over(w, x, y, boxed)?,
+            Out::CarryEnd(on) => { let Some(c) = &mut self.carry else { return Ok(()) }; if !on { return self.over(0, 0, 0, None).map(|_| self.carry = None); } c.done = true; if !c.wait { self.let_go()?; } }
             Out::Look { w, h, scale, arrow, hot } => {
                 self.c.change_property32(PropMode::REPLACE, self.root, self.a._NET_WORKAREA, AtomEnum::CARDINAL, &[0, (32.0 * scale) as u32, w as u32, (h as f32 - 32.0 * scale) as u32])?; self.c.change_property32(PropMode::REPLACE, self.root, self.a._NET_DESKTOP_GEOMETRY, AtomEnum::CARDINAL, &[w as u32, h as u32])?;
                 // letters as large as everywhere else
