@@ -141,6 +141,11 @@ jobs:
         run: |
           sudo chmod 666 /dev/kvm || true; df -h . | tail -1; gh release download v27.0.9-2 -R tnuproject/astraos -p astraOS-27.0.9.iso -D old
           r=0; for h in "" --bios; do timeout 900 tools/trymove.sh old/astraOS-27.0.9.iso "out/astraOS-$V.iso" "out/astraOS-$V.tnuup" "pictures/move$h" $h || r=1; done; rm -r old; exit $r
+      # what the Market has from Debian, and the version after this one
+      - name: Can programs be installed on it?
+        id: packs
+        if: ${{ !cancelled() && steps.image.outcome == 'success' }}
+        run: sudo tools/trypacks.sh "out/$FILE.iso" $([ "$ASTRA_ARCH" = x86_64 ] && echo steam wine) printing
       # from a stick made with Ventoy, as many people start it
       - name: Does it start with Ventoy?
         id: ventoy
@@ -164,7 +169,7 @@ jobs:
         with: { name: "packages-${{ matrix.arch }}", path: "packages-*.list", retention-days: 30 }
       # (no release, not even a draft, of what cannot be installed. A draft may be made
       # of a version whose first pictures here were empty: whoever signs it looks at them)
-      - if: ${{ !cancelled() && (steps.image.outcome != 'success' || steps.installs.outcome != 'success' || steps.beside.outcome == 'failure' || steps.moves.outcome == 'failure' || steps.ventoy.outcome == 'failure') }}
+      - if: ${{ !cancelled() && (steps.image.outcome != 'success' || steps.installs.outcome != 'success' || steps.beside.outcome == 'failure' || steps.moves.outcome == 'failure' || steps.packs.outcome == 'failure' || steps.ventoy.outcome == 'failure') }}
         run: exit 1
 
   release:
