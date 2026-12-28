@@ -1,0 +1,12 @@
+# astraOS on Debian and the Linux kernel, while it is being made.
+name: linux
+on: { push: { branches: [linux] } }
+permissions: { contents: read }
+jobs:
+  probe:
+    strategy: { fail-fast: false, matrix: { on: [ubuntu-24.04, ubuntu-24.04-arm] } }
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker run --rm -v "$PWD:/w" debian:trixie sh /w/image/debian/probe.sh
