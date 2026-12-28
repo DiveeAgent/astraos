@@ -4,4 +4,8 @@ Wi-Fi works with Intel Wireless-AC 8265, 8260 and 7265 cards that said "stopped:
 "Corrupt gzip data" at the start, although the stick was written correctly: most likely the firmware of some computers reads it wrongly. astraOS now checks what it was given, reads damaged parts from the stick again with its own driver and goes on. If the stick itself is damaged, the page says that.
 If the start does not get further for 25 seconds, the last messages of the system appear at the bottom of the screen, so that you can take a photo of them. Press Esc during the start to see them at once.
 Photos no longer shows grey squares in large folders.
+Terminal and administrator rights (root) are for everybody now, not only for astraIDs of developers. Terminal is no longer part of the system: get it from the Market, which first warns you that it is for experts only and asks for the password of the computer. Whoever could use Terminal before keeps it. Administrator rights can also be turned on and off in Settings › Apps.
+Windows of Terminal can be moved by the name of their tab, which no longer stretches.
+To download an app from the Market you need to be signed in with an astraID. Apps you already have still get their updates without one.
+Two commands for updates: "astra-update" updates astraOS, "tnu-update" updates only FreeTNU, the system below it.
 New system core, FreeTNU 0.6.1.

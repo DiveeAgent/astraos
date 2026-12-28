@@ -28,9 +28,11 @@ Un astraID è di una sola persona, e tu rispondi di quello che ci si fa. Devi av
 Un astraID può essere bloccato dagli amministratori quando viene usato per fare del male ad altri, per diffondere ciò che la legge vieta, per ingannare o per disturbare i servizi. Ti viene detto e puoi rispondere. Quello che tenevi sui tuoi computer resta tuo. Puoi eliminare il tuo astraID, con tutto quello che contiene, in qualsiasi momento dalla sua pagina.
 
 ## Che cosa il sistema non ti lascia fare
-Come su un telefono, chi usa astraOS non ha i diritti di amministratore (root): questo ti protegge dai programmi che vorrebbero prendere il controllo del computer. Le app del Market, per Linux e per Windows si installano senza.
+Come su un telefono, chi usa astraOS di norma non ha i diritti di amministratore (root): questo ti protegge dai programmi che vorrebbero prendere il controllo del computer. Le app del Market, per Linux e per Windows si installano senza.
 
-Chi scrive programmi può chiedere un astraID per sviluppatori, dicendo a che cosa serve. Decide una persona. Con quello si possono aprire le opzioni sviluppatore sui propri computer, insieme al Terminale e ai diritti di amministratore. Da quel momento puoi anche rompere il sistema: quello che ne segue è a tuo carico. Queste opzioni si richiudono quando l'astraID non è più da sviluppatore.
+Chi vuole questi diritti può prenderli, con la password del computer: insieme al Terminale dal Market, oppure in Impostazioni. Sono solo per esperti. Da quel momento puoi anche rompere il sistema o perdere i tuoi file: quello che ne segue è a tuo carico.
+
+Chi scrive programmi può chiedere un astraID per sviluppatori, dicendo a che cosa serve. Decide una persona. Con quello si possono aprire le opzioni sviluppatore sui propri computer. Queste opzioni si richiudono quando l'astraID non è più da sviluppatore.
 
 Non cercare di aggirare l'attivazione o un ban per usare i servizi, e non aiutare altri a farlo. Resta intatto ciò che la licenza del software ti permette di fare con la tua copia.
 

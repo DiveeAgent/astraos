@@ -28,9 +28,11 @@ Eine astraID ist für eine Person, und du verantwortest, was damit geschieht. Du
 Eine astraID kann von den Administratoren gesperrt werden, wenn sie benutzt wird, um anderen zu schaden, Verbotenes zu verbreiten, zu täuschen oder die Dienste zu stören. Du erfährst es und kannst antworten. Was du auf deinen Computern hattest, bleibt deins. Du kannst deine astraID mit allem darin jederzeit auf ihrer Seite löschen.
 
 ## Was dich das System nicht tun lässt
-Wie auf einem Telefon hat niemand, der astraOS benutzt, die Rechte des Administrators (root): Das schützt dich vor Programmen, die den Computer übernehmen wollen. Apps aus dem Market, für Linux und für Windows werden ohne sie installiert.
+Wie auf einem Telefon hat, wer astraOS benutzt, von sich aus nicht die Rechte des Administrators (root): Das schützt dich vor Programmen, die den Computer übernehmen wollen. Apps aus dem Market, für Linux und für Windows werden ohne sie installiert.
 
-Wer Programme schreibt, kann eine astraID für Entwickler beantragen und sagen, wofür. Ein Mensch entscheidet. Mit ihr lassen sich auf den eigenen Computern die Entwickleroptionen öffnen, dazu das Terminal und die Rechte des Administrators. Von da an kannst du das System auch kaputt machen: Was daraus folgt, liegt bei dir. Diese Optionen schließen sich wieder, wenn die astraID keine mehr für Entwickler ist.
+Wer diese Rechte will, kann sie sich mit dem Passwort des Computers nehmen: zusammen mit dem Terminal aus dem Market oder in den Einstellungen. Sie sind nur für Experten. Von da an kannst du das System auch kaputt machen oder deine Dateien verlieren: Was daraus folgt, liegt bei dir.
+
+Wer Programme schreibt, kann eine astraID für Entwickler beantragen und sagen, wofür. Ein Mensch entscheidet. Mit ihr lassen sich auf den eigenen Computern die Entwickleroptionen öffnen. Diese Optionen schließen sich wieder, wenn die astraID keine mehr für Entwickler ist.
 
 Versuch nicht, die Aktivierung oder eine Sperre zu umgehen, um die Dienste zu benutzen, und hilf auch anderen nicht dabei. Was dir die Lizenz der Software mit deiner eigenen Kopie erlaubt, bleibt davon unberührt.
 

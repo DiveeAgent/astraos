@@ -39,6 +39,8 @@ SOURCE = open(ROOT + "/assets/source.txt").read().strip()
 # (has copies of the ISO and of the bundle for updates, and is faster: tools/cdn.py)
 MIRROR = open(ROOT + "/assets/mirror.txt").read().strip()
 UPDATES = f"# where new versions of astraOS come from\nChannel=stable\nServer={SOURCE}/releases/latest/download\nMirror={MIRROR}\nAutoCheck=no\n"
+# where FreeTNU, the ground of it all, has its own from (tnu-update)
+GROUND = "# where new versions of FreeTNU come from (those of astraOS: astra-update.conf)\nChannel=stable\nServer=https://github.com/tnuproject/freetnu/releases/latest/download\nAutoCheck=no\n"
 
 # services of FreeTNU that are not for us: its own updates and login, the text consoles
 GONE = ["36-updated", "60-update-check", "70-firstboot", "80-sddm", "90-getty-tty0", "92-getty-tty2", "93-getty-tty3", "94-getty-tty4", "95-getty-tty5", "96-getty-tty6"]
@@ -70,7 +72,7 @@ def licences(idx):
     return "\n".join(o) + "\n"
 
 # programs of others that ours start: without one of them something would wait for ever
-NEEDED = "curl nmcli tpkg wpctl pw-play pw-record mpv ffmpeg gsettings flatpak bwrap Xwayland unsquashfs 7z unzip zip pdftoppm heif-dec useradd usermod userdel gpasswd ps sha256sum tnu-update invidio dbus-update-activation-environment mkfs.ext4 mkfs.exfat mkfs.ntfs mkfs.vfat ntfsresize ntfsfix resize2fs dumpe2fs e2fsck fsck.vfat fsck.exfat xdg-open firefox".split()
+NEEDED = "curl nmcli tpkg wpctl pw-play pw-record mpv ffmpeg gsettings flatpak bwrap Xwayland unsquashfs 7z unzip zip pdftoppm heif-dec useradd usermod userdel gpasswd ps sha256sum tnu-update astra-update invidio dbus-update-activation-environment mkfs.ext4 mkfs.exfat mkfs.ntfs mkfs.vfat ntfsresize ntfsfix resize2fs dumpe2fs e2fsck fsck.vfat fsck.exfat xdg-open firefox".split()
 NEEDED_FILES = (["usr/share/limine/limine", "usr/share/limine/limine-bios.sys"] if PC else []) + ["usr/share/limine/" + EFI, "System/Library/Astra/boot/limine.conf", "System/Library/Astra/boot/start.png", "System/Library/Astra/boot/start.splash", "System/Library/Astra/boot/startup.efi", "System/Library/Astra/boot/art"]
 if not PC: NEEDED.remove("invidio")
 def needed():
@@ -130,15 +132,19 @@ def dress(test):
     chooser(b + "/startup.efi")
     write("System/Library/Astra/boot/limine.conf", limine("root=PARTUUID=@ROOT@ " + OPTIONS, ["start.splash"]))
     apps = path("System/Applications"); os.makedirs(apps, exist_ok=True)
-    for f in ours: shutil.copyfile(f, os.path.join(apps, os.path.basename(f)))
+    for f in ours:
+        # (Terminal is only for those who fetch it from the Market)
+        if os.path.basename(f) != "Terminal.apkg": shutil.copyfile(f, os.path.join(apps, os.path.basename(f)))
     sys.path.insert(0, HERE); import icons; icons.put(ROOT + "/assets/icons/png", path("usr/share/icons/Astra"))
     if os.path.isdir(HERE + "/root"): shutil.copytree(HERE + "/root", STAGE, dirs_exist_ok=True, symlinks=True)
     # who we are
     write("etc/os-release", f'NAME="astraOS"\nID=astraos\nID_LIKE=freetnu\nVERSION="{VERSION}"\nVERSION_ID={VERSION}\nPRETTY_NAME="astraOS {VERSION}"\nVARIANT_ID=astra\nHOME_URL="{SITE}"\nSUPPORT_URL="{SITE}"\nBUILD_ID={time.strftime("%Y%m%d")}\n')
     write("etc/hostname", "astra\n"); write("etc/issue", ""); write("etc/motd", "")
-    write("etc/tnu-update.conf", UPDATES)
-    for f in glob.glob(path("etc/tnu-update/keys/*")): os.remove(f)
-    shutil.copyfile(ROOT + "/assets/release/astraos.pub", path("etc/tnu-update/keys/astraos.pub"))
+    # two commands, one program: astra-update brings astraOS up to date, tnu-update FreeTNU below it
+    if os.path.lexists(path("usr/sbin/astra-update")): os.remove(path("usr/sbin/astra-update"))
+    os.symlink("tnu-update", path("usr/sbin/astra-update"))
+    write("etc/astra-update.conf", UPDATES); write("etc/tnu-update.conf", GROUND)
+    write("etc/astra-update/keys/astraos.pub", open(ROOT + "/assets/release/astraos.pub").read())
     # nobody is here yet, and nobody can sign in as root
     for d in ["home/liveuser", "etc/freetnu"]: shutil.rmtree(path(d), ignore_errors=True)
     os.makedirs(path("etc/freetnu"), exist_ok=True); write("etc/freetnu/profile", "PROFILE=astra\nROLES=\nAPPS=\n")
@@ -158,6 +164,37 @@ def dress(test):
     # programs of the base that make no sense without its text console
     for f in ["usr/share/applications/freetnu-installer.desktop"]:
         if os.path.exists(path(f)): os.remove(path(f))
+    ground()
+
+def freetnu():
+    """The version of FreeTNU that this is made from: 0.6.1"""
+    v = os.environ.get("FREETNU_VERSION") or subprocess.run(["git", "-C", FREETNU, "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*"], capture_output=True, text=True).stdout or open(HERE + "/freetnu.txt").read()
+    v = re.search(r"\d+\.\d+\.\d+", v)
+    return v[0] if v else sys.exit("which version of FreeTNU is this? FREETNU_VERSION=0.6.1")
+
+def ground():
+    """What of FreeTNU is here as it is, and what is not: tnu-update brings only
+    the first up to date (usr/share/freetnu/derived). For that FreeTNU is laid
+    out once more, by itself, as it makes its own bundle for updates."""
+    import filecmp, mkota
+    bare = os.path.join(OUT, "ground"); v = freetnu()
+    subprocess.run([sys.executable, "-c", "import sys, build_rootfs as b; b.STAGE, b.OUT, b.OFFLINE_PKGS = sys.argv[1], '/dev/null', []; b.main()", bare], check=True, stdout=subprocess.DEVNULL,
+                   env={**os.environ, "PYTHONPATH": os.path.join(FREETNU, "tools"), "FREETNU_EDITION": "minimal", "FREETNU_ARCH": ARCH, "FREETNU_VERSION": v})
+    here = base.STAGE; mkota.STAGE = bare; theirs = mkota.owned(); mkota.STAGE = here
+    def same(a, b):
+        if os.path.islink(a) or os.path.islink(b): return os.path.islink(a) and os.path.islink(b) and os.readlink(a) == os.readlink(b)
+        return os.path.isfile(b) and os.stat(a).st_mode == os.stat(b).st_mode and filecmp.cmp(a, b, shallow=False)
+    out = []
+    for d, ds, fs in os.walk(bare):
+        for f in fs + [x for x in ds if os.path.islink(os.path.join(d, x))]:
+            p = os.path.join(d, f); rel = os.path.relpath(p, bare)
+            if mkota.excluded(rel) or rel in theirs or rel == "usr/share/freetnu/etc.sums": continue
+            # (a package of ours may lie over it: then FreeTNU's own is kept below)
+            under = path("var/tpkg/base/" + rel); mine = under if os.path.lexists(under) else path(rel)
+            out.append(("= " if same(p, mine) else "- ") + rel)
+    write("usr/share/freetnu/derived", "tool astra-update\n" + "".join(l + "\n" for l in sorted(out, key=lambda l: l[2:])))
+    write("usr/share/freetnu/base-release", "".join(l + "\n" for l in open(bare + "/etc/os-release").read().splitlines() if not l.startswith(("VARIANT", "BUILD_ID"))))
+    shutil.rmtree(bare); print(f"FreeTNU {v}: {sum(l[0] == '=' for l in out)} files as they are, {sum(l[0] == '-' for l in out)} of our own or left out")
 
 def stage(test):
     if not os.path.exists(f"{OURS}/sysboard"): sys.exit(f"our programs are not built{'' if PC else ' for ' + ARCH}: tools/build.sh")
@@ -236,7 +273,7 @@ def iso(more):
     print(f"{out} ({os.path.getsize(out) >> 20} MiB)")
 
 def bundle():
-    """What an installed system needs to become this version (tnu-update): all
+    """What an installed system needs to become this version (astra-update): all
     files of the system that no package brings, and the kernel. Packages come
     from universev2, by the list in astra.profile."""
     import gzip, tarfile, io, mkota
@@ -247,15 +284,17 @@ def bundle():
             i = tarfile.TarInfo(name); i.size = len(data); i.mode = mode; i.mtime = now; t.addfile(i, io.BytesIO(data))
         put("UPDATE/manifest", f"Version: {VERSION}\nCodename: \nReleased: {time.strftime('%Y-%m-%d', time.gmtime(now))}\n{'' if PC else f'Architecture: {ARCH}' + chr(10)}Notes: {notes}\n".encode())
         put("UPDATE/post-update", f"""/usr/sbin/tnu-update migrate
-# 27.5.2 and before took their updates from our own server: from now on they come
-# from the releases of the project
-if grep -q '://bank[.]' /etc/tnu-update.conf; then
+# until 27.0.7 tnu-update was the command that updated astraOS. Now astra-update
+# does that, and tnu-update brings FreeTNU up to date, from its own releases
+if grep -q -e '{SOURCE.split("github.com/")[-1]}' -e '://bank[.]' /etc/tnu-update.conf; then
     cat > /etc/tnu-update.conf <<'END'
-{UPDATES}END
-    rm -f /var/tnu-update/incoming/*
+{GROUND}END
+    rm -f /etc/tnu-update/keys/astraos.pub /var/tnu-update/incoming/*
 fi
-# since 27.0.4 the bundle may also come from a mirror
-grep -q '^Mirror=' /etc/tnu-update.conf || echo 'Mirror={MIRROR}' >> /etc/tnu-update.conf
+# since then Terminal comes from the Market. Whoever could use it keeps it
+if [ -e /System/Applications/Terminal.apkg ]; then
+    /System/Core/astrad --keep-terminal /System/Applications/Terminal.apkg && rm -rf /System/Applications/Terminal.apkg
+fi
 """.encode(), 0o755)
         mkota.add_system(t, now, mkota.owned())
         put("boot/freetnu", open(KERNEL, "rb").read())

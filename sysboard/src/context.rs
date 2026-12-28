@@ -66,7 +66,7 @@ impl Board {
         v.extend(self.desk_ways(&mut a)); v.extend(vec![line(),
             item(&t("Show All Windows"), a.on(Msg::Panel(P::Mission))).sym("squares-four").off(bare), item(&t("Take a Screenshot"), a.on(Msg::Shot(crate::shot::C::Tools))).sym("camera"), line(),
             item(&t("Change Wallpaper…"), a.on(Msg::Settings("wallpaper".into()))).sym("image"), item(&t("Edit Widgets…"), a.on(Msg::Settings("widgets".into()))).sym("squares-four"), item(&t("Display…"), a.on(Msg::Settings("display".into()))).sym("monitor"), line(), item(&t("Settings"), a.on(Msg::Open("settings".into()))).sym("gear-six")]);
-        if !self.conf.developer { v.remove(2); }
+        if self.apps.get("terminal").is_none() { v.remove(2); }
         self.shell_menu(v, a, rect(x, y, 0.0, 0.0), true);
     }
     /// End a program that does not answer any more. What it had not saved is lost.

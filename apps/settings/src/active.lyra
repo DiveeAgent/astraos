@@ -33,14 +33,14 @@ component active() { leaf("Activation", "general") {
 state wName = ""; state wSite = ""; state wWhy = ""; state wTerms = false // the request that is being written
 func maker() { return things?.me?.maker }
 component developer() { leaf("Developer options", "apps") {
-    intro("For app developers: Terminal, Astra Code and administrator rights.")
+    intro("For app developers: Astra Code, tools of Linux and administrator rights.")
     let m = maker()
     if id.me == none { group { setting("An astraID with developer access is required", symbol: "user-circle.fill", color: hue.pink, sub: "Sign in with your astraID first. Then ask for it here.") { button("Sign In…", style: .main) { page = "id" } } } }
     else if things?.me == none { row { gap(); if things?.error != none { small(things.error) } else { ring(none, 22) }; gap() }.padding(20) }
     else if m?.state == "yes" {
         group { setting("Developer options", symbol: "terminal-window.fill", color: hue.ink, sub: "On this computer") { if looks_ { ring(none, 18) }; toggle(conf.developer) { v in turnDev(v) } } }
         if conf.developer {
-            group { setting("Terminal", symbol: "terminal-window.fill", color: hue.ink, onTap: { board.launch("terminal", []) }) { symbol("caret-right", 14).color(.text3) }; setting("Astra Code", symbol: "brackets-curly.bold", color: hue.blue, onTap: { board.launch("code", []) }) { symbol("caret-right", 14).color(.text3) } }
+            group { setting("Terminal", symbol: "terminal-window.fill", color: hue.ink, onTap: { if (try board.ask("apps") ?? []).some({ it.id == "terminal" }) { board.launch("terminal", []) } else { board.launch("market", ["app:terminal"]) } }) { symbol("caret-right", 14).color(.text3) }; setting("Astra Code", symbol: "brackets-curly.bold", color: hue.blue, onTap: { board.launch("code", []) }) { symbol("caret-right", 14).color(.text3) } }
             group("Linux Apps") { packages() }
             small("Use “sudo” in Terminal to run commands as administrator. Your password is required.").padding(4, 0)
         }
@@ -49,7 +49,7 @@ component developer() { leaf("Developer options", "apps") {
     else {
         if m?.state == "no" { group { setting("Your request was not accepted", symbol: "x-circle.fill", color: hue.red, sub: m.answer) } }
         group("Request Developer Access") { column(gap: 10, align: .fill) {
-            text("astraOS does not grant administrator rights by default. Developers can request them, and can then publish apps in the Market.", 13).color(.text2)
+            text("Developers can publish apps in the Market, and use Astra Code and the tools of Linux on their computers.", 13).color(.text2)
             field($wName, hint: "Display name"); field($wSite, hint: "Website (optional)"); field($wWhy, hint: "New Project")
             row(gap: 10) { check($wTerms); text("I understand the risks", 13).fillWidth(); button("Send the request", style: .main, disabled: not wTerms or wWhy.trim().count < 10 or wName.trim().empty) { askSend() } }
         }.padding(14) }

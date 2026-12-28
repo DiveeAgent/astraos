@@ -21,10 +21,15 @@ pub fn look() -> Value { let s = Home::system().state(); let state = if s.state 
 /// Ask the server now.
 pub fn check() -> Result<State, String> { if live() { return Err("This is not an installed system".into()); } let _one = ONE.lock().unwrap_or_else(|e| e.into_inner()); let old = Home::system().state(); let s = Home::system().activate(&home::site(), Path::new("/"), &version())?; if s.state != old.state { log(&format!("device: {} {}", s.state, s.why)); } if s.dev.is_empty() && people::load().developer { log("device: the developer options are closed: the astraID is not one for developers"); let _ = open(None); } Ok(s) }
 
+/// The rights of the administrator, by the group that sudo asks for: for everybody who wants them, with the password (work.rs).
+pub fn admin(who: &str, on: bool) -> Result<(), String> {
+    let quiet = std::process::Stdio::null; let ok = if on { Command::new("usermod").args(["-aG", "wheel", who]).stdout(quiet()).stderr(quiet()).status().is_ok_and(|s| s.success()) } else { !people::wheel(who) || Command::new("gpasswd").args(["-d", who, "wheel"]).stdout(quiet()).stderr(quiet()).status().is_ok_and(|s| s.success()) };
+    if !ok { return Err("The rights could not be given".into()); } let mut a = people::load(); for p in &mut a.all { if p.user == who { p.root = on; } } people::save(&a); Ok(())
+}
 /// The developer options, for this person (nobody: they close). With them come
-/// the rights of the administrator, by the group that sudo asks for.
+/// the rights of the administrator; whoever has taken those without the options keeps them.
 pub fn open(who: Option<&str>) -> Result<(), String> {
-    let mut a = people::load(); for p in &a.all { let _ = Command::new("gpasswd").args(["-d", &p.user, "wheel"]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status(); }
+    let mut a = people::load(); for p in a.all.iter().filter(|p| !p.root) { let _ = Command::new("gpasswd").args(["-d", &p.user, "wheel"]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status(); }
     if let Some(u) = who { let ok = Command::new("usermod").args(["-aG", "wheel", u]).status().is_ok_and(|s| s.success()); if !ok { return Err("The rights could not be given".into()); } } a.developer = who.is_some(); people::save(&a); Ok(())
 }
 /// Once a day; soon again while there is no answer. (While the computer is set

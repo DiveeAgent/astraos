@@ -51,6 +51,11 @@ pub fn work(what: &str, w: &Value, p: &Peer, say: &mut dyn FnMut(Value)) -> Out 
         // (whoever sets a computer up sees what it is made of; so does the system itself)
         "parts" => { if !setup && !rescue && !crate::device::live() && p.uid != 0 { return Err("not now".into()); } Ok(crate::parts::look()) }
         "device" => Ok(crate::device::look()), "device.check" => { crate::device::check()?; Ok(crate::device::look()) }
+        // the rights of the administrator. What is asked for is the password of whoever has set the computer up
+        "admin" | "admin.sure" | "admin.look" => {
+            if setup || rescue { return Err("not now".into()); } let u = person(p)?; let a = people::load(); let owner = people::owner(&a, &u); if what == "admin.look" { return Ok(json!({ "on": people::wheel(&u), "ask": if owner == u { Value::Null } else { a.all[0].name.clone().into() } })); }
+            let on = w["on"] == true; let who = if on || what == "admin.sure" { &owner } else { &u }; if !people::check(who, &s("word")) { return Err("Incorrect password".into()); } if what == "admin" { log(&format!("rights of the administrator: {u}: {on}")); crate::device::admin(&u, on)?; } Ok(Value::Null)
+        }
         "developer" => { let u = sure(p, w)?; if w["on"] != true { crate::device::open(None)?; return Ok(Value::Null); } if crate::device::check()?.dev.is_empty() { return Err("Your astraID does not have developer access".into()); } log(&format!("developer options: {u}")); crate::device::open(Some(&u))?; Ok(Value::Null) }
         // what the Market has from the system itself: only what its list names, so
         // nobody has to be an administrator for it
@@ -62,12 +67,12 @@ pub fn work(what: &str, w: &Value, p: &Peer, say: &mut dyn FnMut(Value)) -> Out 
         "pkg" => { sure(p, w)?; let op = s("op"); let n = s("name"); if !people::load().developer { return Err("Turn on the developer options first".into()); } if !matches!(op.as_str(), "install" | "remove" | "update") || n.starts_with('-') || n.contains(char::is_whitespace) { return Err("what?".into()); } let mut a = vec![op.as_str(), "-y"]; if op != "update" { a.push(&n); } run("tpkg", &a, say) }
         "update.look" => look(), "update.state" => { let mut v = crate::update::state(); v["ready"] = std::path::Path::new(FRESH).exists().into(); Ok(v) } "update.hold" => crate::update::hold(w["on"] == true), "update.all" => crate::update::versions(),
         // (an older one is a step back: not for everybody who has a window open)
-        "update.go" => { let one = w["version"].as_str(); if one.is_some() && !rescue { sure(p, w)?; } crate::update::go(w["again"] == true || one.is_some(), one, &look, &mut |file, say| { let mut a = vec!["apply", "-y", "--progress"]; if let Some(f) = file { a.push(f); } run("tnu-update", &a, say) }, &mut |say| {
+        "update.go" => { let one = w["version"].as_str(); if one.is_some() && !rescue { sure(p, w)?; } crate::update::go(w["again"] == true || one.is_some(), one, &look, &mut |file, say| { let mut a = vec!["apply", "-y", "--progress"]; if let Some(f) = file { a.push(f); } run("astra-update", &a, say) }, &mut |say| {
             // (what comes in packages is not part of it; the new system starts without them too)
             let _one = PACKS.lock().unwrap_or_else(|e| e.into_inner()); if let Err(e) = run("tpkg", &["update"], &mut |_| {}).and_then(|_| run("tpkg", &["upgrade", "-y"], say)) { log(&format!("packages: {e}")); } let _ = std::fs::write(FRESH, one.map(String::from).or_else(|| look().ok().and_then(|v| v["version"].as_str().map(String::from))).unwrap_or_default());
         }, say) }
         x if x.starts_with("rescue.") => { if !rescue && p.uid != 0 { return Err("This is for the Recovery Tool".into()); } crate::rescue::work(what, w, say) }
-        "update.back" => { if !rescue { sure(p, w)?; } run("tnu-update", &["rollback", "-y"], say) }
+        "update.back" => { if !rescue { sure(p, w)?; } run("astra-update", &["rollback", "-y", "--last"], say) }
         // (a disk inside the computer is only touched by who knows the password)
         "disk.all" => crate::disk::work(what, w, p, say),
         // from the stick: what is there, and putting the system on a disk
@@ -77,7 +82,7 @@ pub fn work(what: &str, w: &Value, p: &Peer, say: &mut dyn FnMut(Value)) -> Out 
     }
 }
 /// What the server of the updates has for this computer.
-fn look() -> Out { let t = sh("tnu-update", &["check", "--porcelain"]).map(|v| v.as_str().unwrap_or("").to_string())?; let mut o = serde_json::Map::new(); for l in t.lines() { if let Some((k, v)) = l.split_once('=') { o.insert(k.into(), v.trim_matches('"').into()); } } if let Ok(v) = std::fs::read_to_string(FRESH) { o.insert("ready".into(), v.trim().into()); } Ok(Value::Object(o)) }
+fn look() -> Out { let t = sh("astra-update", &["check", "--porcelain"]).map(|v| v.as_str().unwrap_or("").to_string())?; let mut o = serde_json::Map::new(); for l in t.lines() { if let Some((k, v)) = l.split_once('=') { o.insert(k.into(), v.trim_matches('"').into()); } } if let Ok(v) = std::fs::read_to_string(FRESH) { o.insert("ready".into(), v.trim().into()); } Ok(Value::Object(o)) }
 /// How far, in "@progress 42 text" or "42%".
 fn far(l: &str) -> Option<f64> { l.strip_prefix("@progress ").and_then(|r| r.split(' ').next()?.parse::<f64>().ok()).or_else(|| l.split(|c: char| !c.is_ascii_digit() && c != '%' && c != '.').find_map(|w| w.strip_suffix('%')?.parse().ok())).map(|p| (p / 100.0).clamp(0.0, 1.0)) }
 fn sync() { unsafe { libc::sync(); } }

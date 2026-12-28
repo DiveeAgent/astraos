@@ -3,7 +3,8 @@
 #
 # - every push: the tests
 # - by hand ("Run workflow") or for a tag vX.Y: everything, started once in a
-#   virtual machine; the files are kept with the run
+#   virtual machine; the files are kept with the run. (vX.Y-2: X.Y once more, when
+#   something was added to it after its tag and before it came out: tags stay)
 # - for a tag they also become a draft of the release. Computers take only what is
 #   signed: `tools/sign.sh X.Y` does that on the computer with the key and publishes
 #   the draft. With the secret ASTRA_OTA_KEY (hex, keys/astraos-ota.key) the runner
@@ -105,7 +106,7 @@ jobs:
       - name: The version
         run: |
           v=$(sed -n 's/^version = "\([0-9.]*\)"$/\1/p' Cargo.toml | head -1 | sed 's/^\([0-9]*\.[0-9]*\)\.0$/\1/'); f=astraOS-$v; [ "$ASTRA_ARCH" = x86_64 ] || f=$f-$ASTRA_ARCH; echo "V=$v" >> "$GITHUB_ENV"; echo "FILE=$f" >> "$GITHUB_ENV"; echo "$f"
-          case "$GITHUB_REF" in refs/tags/*) [ "$GITHUB_REF_NAME" = "v$v" ] || { echo "the tag is $GITHUB_REF_NAME, Cargo.toml says $v"; exit 1; }; [ -s "docs/releases/$v.txt" ] || { echo "docs/releases/$v.txt is missing"; exit 1; };; esac
+          case "$GITHUB_REF" in refs/tags/*) [ "${GITHUB_REF_NAME%-[0-9]*}" = "v$v" ] || { echo "the tag is $GITHUB_REF_NAME, Cargo.toml says $v"; exit 1; }; [ -s "docs/releases/$v.txt" ] || { echo "docs/releases/$v.txt is missing"; exit 1; };; esac
       - name: What it needs
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
@@ -190,14 +191,14 @@ jobs:
       - name: The release
         env: { GH_TOKEN: "${{ github.token }}", ASTRA_OTA_KEY: "${{ secrets.ASTRA_OTA_KEY }}" }
         run: |
-          V=${GITHUB_REF_NAME#v}; if [ "$(gh release view "v$V" --json isDraft -q .isDraft 2>/dev/null)" = false ]; then echo "$V is out already"; exit 1; fi
+          T=$GITHUB_REF_NAME; V=${T#v}; V=${V%-[0-9]*}; if [ "$(gh release view "$T" --json isDraft -q .isDraft 2>/dev/null)" = false ]; then echo "$V is out already"; exit 1; fi
           if [ -e out/unsure ]; then unset ASTRA_OTA_KEY; rm out/unsure; fi
           cd out; cat SHA256SUMS-* > SHA256SUMS; rm SHA256SUMS-*; sha256sum -c SHA256SUMS; [ "$(wc -l < SHA256SUMS)" = 4 ]; cd ..; ls -la out
-          gh release view "v$V" >/dev/null 2>&1 || gh release create "v$V" --draft --verify-tag --title "astraOS $V" --notes-file "docs/releases/$V.txt"
+          gh release view "$T" >/dev/null 2>&1 || gh release create "$T" --draft --verify-tag --title "astraOS $V" --notes-file "docs/releases/$V.txt"
           if [ -n "$ASTRA_OTA_KEY" ]; then
             rustup toolchain install $RUST --profile minimal && rustup default $RUST
             for a in x86_64 aarch64; do f=astraOS-$V; [ $a = x86_64 ] || f=$f-$a; cargo run -q --release --locked -p release -- make --version "$V" --arch $a --bundle "out/$f.tnuup" --iso "out/$f.iso" --notes "docs/releases/$V.txt" --out signed; done
-            gh release upload "v$V" --clobber out/* signed/stable*.manifest signed/stable*.manifest.sig; gh release edit "v$V" --draft=false --latest
+            gh release upload "$T" --clobber out/* signed/stable*.manifest signed/stable*.manifest.sig; gh release edit "$T" --draft=false --latest
           else
-            unset ASTRA_OTA_KEY; gh release upload "v$V" --clobber out/*; echo "a draft: tools/sign.sh $V signs and publishes it" >> "$GITHUB_STEP_SUMMARY"
+            unset ASTRA_OTA_KEY; gh release upload "$T" --clobber out/*; echo "a draft: tools/sign.sh ${T#v} signs and publishes it" >> "$GITHUB_STEP_SUMMARY"
           fi

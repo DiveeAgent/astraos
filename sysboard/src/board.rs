@@ -353,7 +353,7 @@ impl Board {
     fn up(&mut self, b: u8) {
         let [x, y] = self.mouse; let g = std::mem::replace(&mut self.grab, Grab::None);
         match g {
-            Grab::Move { id, on, .. } => { if let Some(w) = self.win(id) { w.lift.set(0.0); } if let (Some((_, f)), true) = (self.snap.take(), on) { self.fit(id, f); } self.ghost_a.set(0.0); }
+            Grab::Move { id, on, .. } => { if let Some(w) = self.win(id) { w.lift.set(0.0); if !on && b == 0 { let (a, c) = (x - w.r.x, y - w.r.y); w.ui.tapped(a, c); } } if let (Some((_, f)), true) = (self.snap.take(), on) { self.fit(id, f); } self.ghost_a.set(0.0); }
             Grab::Lights(id, k) => { let Some(w) = self.win(id) else { return }; w.hold.1.up(); w.hold.2.free(); if w.lights_at(x - w.r.x, y - w.r.y) == Some(k) { self.handle(Msg::Win(id, match k { 0 => W::Close, 1 => W::Min, _ => if self.mods[1] { W::Zoom } else { W::Full } })); } }
             Grab::In(id) => { let Some(w) = self.win(id) else { return }; if matches!(w.owner, Owner::Way(_)) { self.ways.push(WayOut::Button(b, false)); } else { let (a, c) = (x - w.r.x, y - w.r.y); w.ui.up(a, c); } }
             Grab::Top(z) => { if z == Z::Toast { self.notes.release(x); } if let Some(p) = self.pane(z, x, y) { let (a, c) = (x - p.r.x, y - p.r.y); p.ui.up(a, c); } }

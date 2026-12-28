@@ -16,7 +16,7 @@ target/release/apkg check apps/notes         # reads an app and tells what is wr
 
 Needs Linux or macOS with Python 3, Rust, `xorriso`, `clang`, `lld`, `llvm`, and for Miria's engines `zig`, `cmake` and `ninja`. About 25 GB of room.
 
-1. **FreeTNU**, the kernel and the ground of the system, in the version that `image/freetnu.txt` names. It lies in `freetnu/` (or anywhere else, with `FREETNU=path`).
+1. **FreeTNU**, the kernel and the ground of the system, in the version that `image/freetnu.txt` names (a tag of FreeTNU; one that begins with `base-` is that version with something that astraOS needs already). It lies in `freetnu/` (or anywhere else, with `FREETNU=path`).
 
    ```sh
    git clone --recurse-submodules -b "$(cat image/freetnu.txt)" https://github.com/tnuproject/freetnu

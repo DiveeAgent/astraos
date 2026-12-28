@@ -10,6 +10,7 @@ Computers with astraOS look at `https://github.com/tnuproject/astraos/releases/l
    git tag v27.1 && git push origin main v27.1
    ```
 
+   A tag that is out stays where it is. When something is added to a version after its tag, and before it came out, the next tag has a number at its end: `v27.1-2`. The version stays 27.1, and in step 5 it is `tools/sign.sh 27.1-2`.
 4. GitHub builds everything for both kinds of processors, installs it in virtual machines and leaves a draft of the release with the two ISOs, the two bundles for updates and their sums. Look at the pictures of the run.
 5. On the computer that has `keys/astraos-ota.key`:
 
@@ -18,6 +19,10 @@ Computers with astraOS look at `https://github.com/tnuproject/astraos/releases/l
    ```
 
    It fetches the bundles and checks them, compares the sums of the images with those that GitHub counted, signs the two manifests and publishes the draft. From then on computers offer the update.
+
+## Two commands for updates
+
+On an installed system `astra-update` updates astraOS (Settings does the same with it), with the settings in `/etc/astra-update.conf` and the key in `/etc/astra-update/keys`. `tnu-update` updates only FreeTNU below it: the kernel, its drivers and programs, from the releases of FreeTNU and with FreeTNU's key. `image/build.py` writes down which files of FreeTNU astraOS has changed or left out (`/usr/share/freetnu/derived`); `tnu-update` does not touch those. An update of astraOS that brings an older FreeTNU than the one that is there leaves the newer one. Both take a snapshot first, and `rollback` goes back to it. Until 27.0.7 there was only `tnu-update`, which updated astraOS.
 
 ## The mirror
 

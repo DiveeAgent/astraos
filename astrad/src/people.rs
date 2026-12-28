@@ -8,7 +8,8 @@ use std::process::{Command, Stdio};
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Person { pub user: String, pub name: String, pub face: String, /// no password is asked for at the start
-    pub auto: bool }
+    pub auto: bool, /// has taken the rights of the administrator (sudo), with the password
+    pub root: bool }
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct People { pub all: Vec<Person>, pub last: String, pub developer: bool }
@@ -26,6 +27,18 @@ pub fn save(p: &People) { let _ = home::files::keep(Path::new(FILE), &serde_json
 
 pub struct Pw { pub name: String, pub uid: u32, pub gid: u32, pub home: String, pub shell: String, pub full: String }
 pub fn pw(n: &str) -> Option<Pw> { let t = std::fs::read_to_string("/etc/passwd").ok()?; t.lines().find_map(|l| { let f: Vec<&str> = l.split(':').collect(); if f.len() < 7 || f[0] != n { return None; } Some(Pw { name: n.into(), uid: f[2].parse().ok()?, gid: f[3].parse().ok()?, full: f[4].split(',').next().unwrap_or("").into(), home: f[5].into(), shell: f[6].into() }) }) }
+/// May this person use sudo?
+pub fn wheel(user: &str) -> bool { std::fs::read_to_string("/etc/group").unwrap_or_default().lines().any(|l| { let f: Vec<&str> = l.split(':').collect(); f.len() == 4 && f[0] == "wheel" && f[3].split(',').any(|u| u == user) }) }
+/// Whose password it takes to become an administrator: of whoever has set the computer up. Another account does not get there by itself.
+pub fn owner(a: &People, user: &str) -> String { a.all.first().filter(|_| !wheel(user)).map_or(user.into(), |p| p.user.clone()) }
+/// Until 27.0.7 Terminal was part of the system, for whoever had the developer options: they keep it as an app of their own (image/build.py).
+pub fn keep_terminal(f: &Path) -> std::io::Result<()> {
+    for p in load().all.iter().filter(|p| wheel(&p.user)).filter_map(|p| pw(&p.user)) {
+        let dir = Path::new(&p.home).join("Applications"); let to = dir.join("Terminal.apkg"); if to.exists() { continue; } let new = !dir.exists(); std::fs::create_dir_all(&dir)?;
+        let part = dir.join(".terminal.new"); std::fs::copy(f, &part)?; std::os::unix::fs::chown(&part, Some(p.uid), Some(p.gid))?; std::fs::rename(&part, &to)?; if new { std::os::unix::fs::chown(&dir, Some(p.uid), Some(p.gid))?; }
+    }
+    Ok(())
+}
 /// The groups of a person; the raw keyboard and disks are not for programs.
 pub fn groups(p: &Pw) -> Vec<u32> { let t = std::fs::read_to_string("/etc/group").unwrap_or_default(); let mut v = vec![p.gid]; for l in t.lines() { let f: Vec<&str> = l.split(':').collect(); if f.len() == 4 && !matches!(f[0], "input" | "disk" | "tty" | "kmem") && f[3].split(',').any(|u| u == p.name) { if let Ok(g) = f[2].parse() { v.push(g); } } } v }
 fn good(u: &str) -> bool { !u.is_empty() && u.len() < 32 && u.bytes().next().is_some_and(|c| c.is_ascii_lowercase()) && u.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-') }
@@ -43,7 +56,7 @@ pub fn make(w: &Value) -> Result<Value, String> {
     for d in ["Applications", "Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos", ".config/astra", ".local/share/astra"] { let _ = std::fs::create_dir_all(format!("{}/{d}", p.home)); }
     if w["settings"].is_object() { let _ = std::fs::write(format!("{}/.config/astra/settings.json", p.home), serde_json::to_vec_pretty(&w["settings"]).unwrap()); } if !g("model").is_empty() { let _ = std::fs::write(format!("{}/.config/astra/first.json", p.home), json!({ "model": g("model") }).to_string()); }
     own(&p.home, p.uid, p.gid); unsafe { let h = std::ffi::CString::new(p.home.clone()).unwrap(); libc::chmod(h.as_ptr(), 0o700); }
-    let mut all = load(); all.all.retain(|x| x.user != user); all.all.push(Person { user: user.clone(), name, face: g("face"), auto: w["auto"] == true }); all.last = user; save(&all); face(&p, &g("face")); Ok(Value::Null)
+    let mut all = load(); all.all.retain(|x| x.user != user); all.all.push(Person { user: user.clone(), name, face: g("face"), auto: w["auto"] == true, ..Default::default() }); all.last = user; save(&all); face(&p, &g("face")); Ok(Value::Null)
 }
 /// The picture of a person: one of ours by its name, or a file of theirs. A
 /// copy lies where everybody can read it, for the screens before the desktop.

@@ -36,7 +36,7 @@ fn end(n: Option<Next>) { *now().next.lock().unwrap() = n; let p = now().board.l
 /// Whoever used the computer last: the tool speaks their language, and their keyboard is the one here.
 pub fn last() -> Value { let a = people::load(); let u = a.all.iter().find(|p| p.user == a.last).or(a.all.first()).map(|p| p.user.clone()).unwrap_or_default(); people::pw(&u).and_then(|p| std::fs::read(format!("{}/.config/astra/settings.json", p.home)).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null) }
 
-/// The version before the last update, as tnu-update has kept it.
+/// The version before the last update, as astra-update has kept it.
 fn before(dir: &Path) -> Option<String> {
     let mut l: Vec<(u32, String)> = std::fs::read_dir(dir).ok()?.flatten().filter_map(|e| { let t = std::fs::read_to_string(e.path().join("info")).ok()?; let g = |k: &str| t.lines().find_map(|l| l.strip_prefix(k)).map(|v| v.trim().to_string()); if g("type=")? != "pre-update" { return None; } Some((e.file_name().to_str()?.parse().ok()?, g("description=")?.strip_prefix("before update ")?.split(" -> ").next()?.to_string())) }).collect(); l.sort(); l.pop().map(|x| x.1)
 }

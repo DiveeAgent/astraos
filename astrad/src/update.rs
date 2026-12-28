@@ -1,6 +1,6 @@
 //! A new version of the system: brought in a part at a time, so that it can be
 //! paused and goes on where it was (also after a restart, or when the network
-//! has been away), and then installed by tnu-update, which looks at its
+//! has been away), and then installed by astra-update, which looks at its
 //! signature. How far it is can be asked at any time, by any window.
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -9,8 +9,8 @@ use std::sync::{atomic::{AtomicBool, Ordering::SeqCst}, Mutex};
 use std::time::{Duration, Instant};
 
 type Out = Result<Value, String>;
-const DIR: &str = "/var/tnu-update/incoming";
-/// The lists for other processors have their name at the end (as tnu-update knows).
+const DIR: &str = "/var/astra-update/incoming";
+/// The lists for other processors have their name at the end (as astra-update knows).
 #[cfg(target_arch = "x86_64")] const SUFFIX: &str = "";
 #[cfg(not(target_arch = "x86_64"))] const SUFFIX: &str = "-aarch64";
 /// So long without a byte, and it is given up.
@@ -32,7 +32,7 @@ fn nums(v: &str) -> Vec<u32> { v.split('.').map(|x| x.chars().take_while(|c| c.i
 fn here() -> String { std::fs::read_to_string("/etc/os-release").unwrap_or_default().lines().find_map(|l| l.strip_prefix("VERSION_ID=")).map(|v| v.trim_matches('"').to_string()).unwrap_or_default() }
 fn size(p: &Path) -> u64 { std::fs::metadata(p).map_or(0, |m| m.len()) }
 
-/// A mirror (Mirror= in tnu-update.conf) may have a copy of the bundle, and be faster than the server. It is asked for
+/// A mirror (Mirror= in astra-update.conf) may have a copy of the bundle, and be faster than the server. It is asked for
 /// the first byte: only one of the same length that can be had in parts will do. What is new is said by the server alone.
 fn copy(mirror: &str, name: &str, all: u64) -> Option<String> {
     let u = format!("{}/{name}", mirror.trim_end_matches('/')); if !mirror.starts_with("http") { return None; } let o = Command::new("curl").args(["-fsSL", "--connect-timeout", "6", "--max-time", "12", "-r", "0-0", "-D", "-", "-o", "/dev/null", &u]).stdin(Stdio::null()).output().ok()?; let h = String::from_utf8_lossy(&o.stdout).to_lowercase();
@@ -57,21 +57,23 @@ fn bring(urls: &mut Vec<String>, to: &Path, all: u64, gone: Duration, held: &dyn
         for _ in 0..wait * 5 { if held() { break; } std::thread::sleep(Duration::from_millis(200)); } wait = (wait * 2).min(20);
     }
 }
-fn conf(k: &str) -> String { std::fs::read_to_string("/etc/tnu-update.conf").unwrap_or_default().lines().find_map(|l| l.strip_prefix(&format!("{k}=")).map(|v| v.trim().to_string())).unwrap_or_default() }
+fn conf(k: &str) -> String { std::fs::read_to_string("/etc/astra-update.conf").unwrap_or_default().lines().find_map(|l| l.strip_prefix(&format!("{k}=")).map(|v| v.trim().to_string())).unwrap_or_default() }
 fn field(t: &str, k: &str) -> String { t.lines().find_map(|l| l.strip_prefix(&format!("{k}:")).map(|v| v.trim().to_string())).unwrap_or_default() }
 
 /// Where one version is, when the server is the page of a project at GitHub (which has the newest under "latest"):
-/// the front of its address, and the same with a version.
+/// the front of its address, and the same with a tag.
 fn places(server: &str) -> Option<(String, String)> {
     let p = server.trim_end_matches('/').strip_prefix("https://github.com/")?.strip_suffix("/releases/latest/download")?; if p.split('/').count() != 2 { return None; }
-    Some((format!("https://api.github.com/repos/{p}/releases?per_page=100"), format!("https://github.com/{p}/releases/download/v")))
+    Some((format!("https://api.github.com/repos/{p}/releases?per_page=100"), format!("https://github.com/{p}/releases/download/")))
 }
 fn numbered(v: &str) -> bool { !v.is_empty() && v.len() < 20 && v.split('.').all(|x| !x.is_empty() && x.bytes().all(|c| c.is_ascii_digit())) }
+/// The version that a tag is for: v27.0.8, or v27.0.8-2 when it was built once more before it came out.
+fn of_tag(t: &str) -> Option<&str> { let n = t.strip_prefix('v')?; let (n, more) = n.split_once('-').unwrap_or((n, "1")); (numbered(n) && !more.is_empty() && more.bytes().all(|c| c.is_ascii_digit())).then_some(n) }
 /// The versions among what the project has published that this kind of computer can be given, newest first.
 fn given(all: &Value, list: &str, end: &str, here: &str) -> Vec<Value> {
     let mut v: Vec<Value> = all.as_array().into_iter().flatten().filter(|r| r["draft"] != true && r["prerelease"] != true).filter_map(|r| {
-        let n = r["tag_name"].as_str()?.strip_prefix('v').filter(|n| numbered(n))?; let files = r["assets"].as_array()?; let has = |x: &str| files.iter().find(|a| a["name"] == x); has(list)?; has(&format!("{list}.sig"))?; let b = has(&format!("astraOS-{n}{end}.tnuup"))?;
-        Some(json!({ "version": n, "date": r["published_at"].as_str().map(|d| d.chars().take(10).collect::<String>()), "size": b["size"], "here": n == here }))
+        let n = of_tag(r["tag_name"].as_str()?)?; let files = r["assets"].as_array()?; let has = |x: &str| files.iter().find(|a| a["name"] == x); has(list)?; has(&format!("{list}.sig"))?; let b = has(&format!("astraOS-{n}{end}.tnuup"))?;
+        Some(json!({ "version": n, "tag": r["tag_name"], "date": r["published_at"].as_str().map(|d| d.chars().take(10).collect::<String>()), "size": b["size"], "here": n == here }))
     }).collect(); v.sort_by_key(|x| std::cmp::Reverse(nums(x["version"].as_str().unwrap_or("")))); v
 }
 /// Every version there is. Which one is believed is decided by its signature, not by this list.
@@ -80,13 +82,13 @@ pub fn versions() -> Out {
     Ok(given(&serde_json::from_slice(&b).unwrap_or_default(), &format!("stable{SUFFIX}.manifest"), SUFFIX, &here()).into())
 }
 
-/// The bundle that `news` names, next to its signed list, where tnu-update looks for it.
+/// The bundle that `news` names, next to its signed list, where astra-update looks for it.
 /// `one`: this version, whichever is the newest.
 fn fetch(news: &Value, again: bool, one: Option<&str>, say: &mut dyn FnMut(Value)) -> Result<(), String> {
     *FILE.lock().unwrap() = None;
-    let base = match one { Some(v) => format!("{}{v}", places(&conf("Server")).filter(|_| numbered(v)).ok_or("The server does not have this version any more")?.1), None => conf("Server").trim_end_matches('/').to_string() }; let ch = Some(conf("Channel")).filter(|c| !c.is_empty()).unwrap_or("stable".into()); if base.is_empty() { return Ok(()); }
+    let base = match one { Some(v) => { let (_, at) = places(&conf("Server")).filter(|_| numbered(v)).ok_or("The server does not have this version any more")?; let l = versions().unwrap_or_default(); let tag = l.as_array().and_then(|l| l.iter().find(|x| x["version"] == v)?["tag"].as_str()).map_or(format!("v{v}"), String::from); format!("{at}{tag}") }, None => conf("Server").trim_end_matches('/').to_string() }; let ch = Some(conf("Channel")).filter(|c| !c.is_empty()).unwrap_or("stable".into()); if base.is_empty() { return Ok(()); }
     let ch = format!("{ch}{SUFFIX}"); let man = curl(&[&format!("{base}/{ch}.manifest")])?; let sig = curl(&[&format!("{base}/{ch}.manifest.sig")])?; let t = String::from_utf8_lossy(&man).to_string(); let name = field(&t, "Bundle"); let all: u64 = field(&t, "Size").parse().unwrap_or(0);
-    // (anything else: tnu-update knows what to do)
+    // (anything else: astra-update knows what to do)
     if all == 0 || name.contains('/') || !name.ends_with(".tnuup") || !again && news["version"].as_str() != Some(&field(&t, "Version")) { return Ok(()); }
     if one.is_some_and(|v| v != field(&t, "Version")) { return Err("The server does not have this version any more".into()); }
     if again && one.is_none() && nums(&field(&t, "Version")) < nums(&here()) { return Err("The server has an older version than the one installed".into()); }
@@ -117,8 +119,8 @@ pub fn go(again: bool, one: Option<&str>, look: &dyn Fn() -> Out, install: &mut 
 mod tests {
     use super::*;
     #[test] fn one_of_them() {
-        let (a, b) = places("https://github.com/some/thing/releases/latest/download/").unwrap(); assert_eq!((a.as_str(), b.as_str()), ("https://api.github.com/repos/some/thing/releases?per_page=100", "https://github.com/some/thing/releases/download/v")); assert!(places("https://example.org/up").is_none() && places("https://github.com/some/releases/latest/download").is_none());
-        assert!(numbered("27.0.6") && !numbered("27.0.6/../x") && !numbered("") && !numbered("27..1"));
+        let (a, b) = places("https://github.com/some/thing/releases/latest/download/").unwrap(); assert_eq!((a.as_str(), b.as_str()), ("https://api.github.com/repos/some/thing/releases?per_page=100", "https://github.com/some/thing/releases/download/")); assert!(places("https://example.org/up").is_none() && places("https://github.com/some/releases/latest/download").is_none());
+        assert_eq!((of_tag("v27.0.8-2"), of_tag("v27.0.8"), of_tag("v27.0.8-beta"), of_tag("v27.0.8-"), of_tag("words-1")), (Some("27.0.8"), Some("27.0.8"), None, None, None)); assert!(numbered("27.0.6") && !numbered("27.0.6/../x") && !numbered("") && !numbered("27..1"));
         let f = |n: &str| json!({ "name": n, "size": 7 }); let rel = |v: &str, l: Vec<Value>| json!({ "tag_name": v, "published_at": "2026-12-27T11:22:35Z", "assets": l });
         let all = json!([rel("v27.0.3", vec![f("astraOS-27.0.3.tnuup"), f("stable.manifest"), f("stable.manifest.sig")]), rel("v27.0.10", vec![f("astraOS-27.0.10.tnuup"), f("astraOS-27.0.10-aarch64.tnuup"), f("stable.manifest"), f("stable.manifest.sig"), f("stable-aarch64.manifest"), f("stable-aarch64.manifest.sig")]), rel("words-1", vec![]), rel("v27.0.2", vec![f("astraOS-27.0.2.tnuup"), f("stable.manifest")])]);
         let v = given(&all, "stable.manifest", "", "27.0.3"); assert_eq!(v.iter().map(|x| x["version"].as_str().unwrap()).collect::<Vec<_>>(), ["27.0.10", "27.0.3"]); assert!(v[1]["here"] == true && v[0]["date"] == "2026-12-27"); assert_eq!(given(&all, "stable-aarch64.manifest", "-aarch64", "").len(), 1);

@@ -28,9 +28,11 @@ An astraID is for one person, and you answer for what is done with it. You must 
 An astraID can be stopped by the administrators when it is used to harm others, to spread what the law forbids, to deceive, or to disturb the services. You are told, and you can answer. What you kept on your computers stays yours. You can delete your astraID, with everything in it, at any time on its page.
 
 ## What the system does not let you do
-As on a phone, nobody who uses astraOS has the rights of the administrator (root): this protects you from programs that would take over the computer. Apps from the Market, for Linux and for Windows are installed without them.
+As on a phone, whoever uses astraOS does not have the rights of the administrator (root) by default: this protects you from programs that would take over the computer. Apps from the Market, for Linux and for Windows are installed without them.
 
-Whoever writes programs can ask for an astraID for developers, saying what for. A person decides. With it the developer options can be opened on your own computers, together with the Terminal and the rights of the administrator. From then on you can also break the system: what follows from that is up to you. These options close again when the astraID is no longer one for developers.
+Whoever wants these rights can take them, with the password of the computer: together with the Terminal from the Market, or in Settings. They are for experts only. From then on you can also break the system or lose your files: what follows from that is up to you.
+
+Whoever writes programs can ask for an astraID for developers, saying what for. A person decides. With it the developer options can be opened on your own computers. These options close again when the astraID is no longer one for developers.
 
 Do not try to get around the activation or a ban in order to use the services, and do not help others to do so. What the licence of the software lets you do with your own copy is not touched by this.
 

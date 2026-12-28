@@ -26,7 +26,7 @@ let PAGES = [
     [id: "keyboard", name: "Keyboard", symbol: "keyboard.fill", color: "grey", words: "layout shortcuts keys"],
     [id: "pointer", name: "Mouse & Touchpad", symbol: "mouse.fill", color: "grey", words: "scroll tap click speed trackpad gestures"],
     [id: "miria", name: "Miria", symbol: "sparkle.fill", color: "purple", words: "assistant voice dictation artificial intelligence model search"],
-    [id: "apps", name: "Apps", symbol: "squares-four.fill", color: "blue", words: "remove open with default developer linux"],
+    [id: "apps", name: "Apps", symbol: "squares-four.fill", color: "blue", words: "remove open with default developer linux root sudo administrator amministratore administrador administrateur"],
 ]
 /// Pages that are reached from another one.
 let INSIDE = [active: "general", about: "general", update: "general", storage: "general", drivers: "general", language: "general", time: "general", developer: "apps", openers: "apps", users: "account", finger: "account", widgets: "dock"]
@@ -84,11 +84,11 @@ component intro(words) { text(words, 12.5).color(.text2).padding(left: 12, right
 
 // ---- a password, when something is only for whoever owns the computer
 state asks = none
-func word(why) { let g = gate(); asks = [why: why, g: g, v: "", wrong: false]; return g.wait() }
+func word(why, bad = false) { let g = gate(); asks = [why: why, g: g, v: "", wrong: bad]; return g.wait() }
 /// Something astrad does; asks for the password until it is right.
 func admin(do_, with, why) {
-    while true { let w = word(why); if w == none { asks = none; return none }; asks.busy = true
-        try { with.word = w; let r = board.root(do_, with); asks = none; return r ?? true } catch e { if e.lower().has("wrong") { asks.wrong = true; asks.busy = false; continue }; asks = none; alert("Something went wrong", e, symbol: "warning.fill"); return none } }
+    var bad = false; while true { let w = word(why, bad); if w == none { asks = none; return none }; asks.busy = true
+        try { with.word = w; let r = board.root(do_, with); asks = none; return r ?? true } catch e { if e.has("ncorrect password") { bad = true; continue }; asks = none; alert("Something went wrong", t(e), symbol: "warning.fill"); return none } }
 }
 component wordSheet() {
     let a = asks; let ok = { if not a.busy { a.g.open(a.v) } }

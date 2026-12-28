@@ -21,7 +21,7 @@ component fingers() { if prints == none { spawn { printsLook() } }; leaf("Finger
 func fingerBegin() { let a = adding; let w = word("To add a fingerprint."); asks = none; if w == none { return }
     a.word = w; a.n = (now() * 1000).floor(); a.step = "touch"; a.at = 0; a.of = 0; a.said = ""
     spawn { while adding != none and a.step == "touch" { let p = try board.ask("now") ?? none; if p?.finger != none { if p.at > a.at { a.said = "" }; a.at = p.at; a.of = p.of; if p.again != none { a.said = p.again } }; sleep(0.15) } }
-    try { board.root("finger.add", [word: w, finger: a.finger, n: a.n]); a.at = a.of; a.step = "done"; a.word = none } catch e { a.word = none; if e.lower().has("wrong") { a.step = "which"; a.said = "Incorrect password" } else if not e.has("stopped") { a.step = "which"; a.said = e } }
+    try { board.root("finger.add", [word: w, finger: a.finger, n: a.n]); a.at = a.of; a.step = "done"; a.word = none } catch e { a.word = none; if e.lower().has("incorrect password") { a.step = "which"; a.said = "Incorrect password" } else if not e.has("stopped") { a.step = "which"; a.said = e } }
     printsLook()
 }
 func fingerEnd() { let a = adding; adding = none; if a?.step == "touch" { try { board.root("finger.stop", [n: a.n]) } } }

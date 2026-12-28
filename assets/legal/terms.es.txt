@@ -28,9 +28,11 @@ Un astraID es de una sola persona, y tú respondes de lo que se haga con él. De
 Los administradores pueden bloquear un astraID cuando se usa para hacer daño a otros, para difundir lo que la ley prohíbe, para engañar o para perturbar los servicios. Se te avisa y puedes responder. Lo que guardabas en tus ordenadores sigue siendo tuyo. Puedes eliminar tu astraID, con todo lo que contiene, cuando quieras en su página.
 
 ## Qué no te deja hacer el sistema
-Como en un teléfono, nadie que use astraOS tiene permisos de administrador (root): esto te protege de los programas que querrían hacerse con el ordenador. Las apps del Market, de Linux y de Windows se instalan sin ellos.
+Como en un teléfono, quien usa astraOS no tiene de entrada permisos de administrador (root): esto te protege de los programas que querrían hacerse con el ordenador. Las apps del Market, de Linux y de Windows se instalan sin ellos.
 
-Quien escribe programas puede solicitar un astraID de desarrollador, diciendo para qué. Decide una persona. Con él se pueden abrir las opciones de desarrollador en los propios ordenadores, junto con el Terminal y los permisos de administrador. Desde entonces también puedes estropear el sistema: lo que resulte de ello corre de tu cuenta. Estas opciones se cierran de nuevo cuando el astraID deja de ser de desarrollador.
+Quien quiera estos permisos puede obtenerlos, con la contraseña del ordenador: junto con el Terminal del Market o en Ajustes. Son solo para expertos. Desde entonces también puedes estropear el sistema o perder tus archivos: lo que resulte de ello corre de tu cuenta.
+
+Quien escribe programas puede solicitar un astraID de desarrollador, diciendo para qué. Decide una persona. Con él se pueden abrir las opciones de desarrollador en los propios ordenadores. Estas opciones se cierran de nuevo cuando el astraID deja de ser de desarrollador.
 
 No intentes saltarte la activación o un bloqueo para usar los servicios, ni ayudes a otros a hacerlo. Lo que la licencia del software te permite hacer con tu copia no cambia por ello.
 

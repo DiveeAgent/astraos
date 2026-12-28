@@ -13,6 +13,7 @@ window "Market", width: 1060, height: 720, minWidth: 780, minHeight: 480 {
         stack { if look != none { one(look) } else { shown() } }.clip().fill()
     }
     if sending != none { sendSheet() }
+    if wants != none { wantSheet() }
 }
 component side(id, name, sign, c, n = 0) { sideItem(name, symbol: sign.before("."), selected: page == id and look == none, badge: n > 0 ? str(n) : "") { go(id) } }
 component shown() { match page { "linux" { linux() } "updates" { updates() } "mine" { mine() } "cat" { category() } "found" { found() } else { discover() } } }
@@ -28,7 +29,7 @@ component getButton(a, wide = false) {
     else if h != none { button("Open", style: .soft) { start(a) } }
     else if a.kind == "ours" and not app.fits(a.needs ?? "") { small(t("Needs astraOS {}", a.needs)) }
     else if a.foreign == true { small("Not for this processor") }
-    else { button("Get", style: wide ? .main : .tint) { spawn { get(a) } } }
+    else { button("Get", style: wide ? .main : .tint) { spawn { want(a) } } }
 }
 component picture(a, w) { let h = of(a); stack { if a.kind == "ours" and h != none { appIcon(h.icon, w) } else { image(iconOf(a)).fit().size(w, w) } }.size(w, w) }
 component tileOf(a) {
@@ -42,7 +43,7 @@ component tileOf(a) {
 func older(a, h) { return h != none and a.kind == "ours" and not (h.system ?? false) and h.version != none and a.version != none and h.version != a.version and app.fits(a.system ?? "") }
 func menuOf(a) { let h = of(a); let busy = jobs[a.id]?.part != none
     if older(a, h) { command("Update", symbol: "arrow-circle-down", disabled: busy) { spawn { get(a) } } }
-    if h != none { command("Open", symbol: "arrow-square-out") { start(a) } } else { command("Get", symbol: "download-simple", disabled: busy or a.foreign == true or a.kind == "ours" and not app.fits(a.system ?? "")) { spawn { get(a) } } }
+    if h != none { command("Open", symbol: "arrow-square-out") { start(a) } } else { command("Get", symbol: "download-simple", disabled: busy or a.foreign == true or a.kind == "ours" and not app.fits(a.system ?? "")) { spawn { want(a) } } }
     command("Get Info", symbol: "info") { show(a) }; if h != none { line(); command("Remove…", symbol: "trash", red: true, disabled: busy) { spawn { remove(a) } } }
 }
 func nameOf(a) { return (a.names ?? [:])[app.lang] ?? a.name ?? a.id }
@@ -144,6 +145,18 @@ component sendSheet() { sheet(close: { if sending.state != "busy" { sending = no
         field($sending.notes, hint: "What's new in this version?")
         if (sending.wrong ?? "") != "" { text(sending.wrong, 12.5).color(.red).center() }
         row(gap: 8) { button("Cancel", disabled: sending.state == "busy") { sending = none }.fillWidth(); button(sending.state == "busy" ? "Sending…" : "Send", style: .main, disabled: sending.state == "busy") { spawn { send_() } }.fillWidth() }
+    }
+} }
+component wantSheet() { let q = wants; sheet(close: { if q.busy != true { wants = none } }, width: 420) {
+    if q.kind == "id" {
+        row { gap(); symbol("user-circle", 40).color(.text2); gap() }; text("Sign in with your astraID", 17).weight(600).center(); text("An astraID is needed to download apps from the Market. It is free.", 13).color(.text2).center()
+        row(gap: 8) { button("Not now") { wants = none }.fillWidth(); button("Sign In…", style: .main) { wants = none; board.launch("settings", ["page:id"]) }.fillWidth() }
+    } else {
+        row { gap(); symbol("warning.fill", 40).color(#ff9f0a); gap() }; text(t("Get {}?", nameOf(q.app)), 17).weight(600).center(); text(t(EXPERT[q.app.id]), 13).color(.text2).center()
+        text(q.own != none ? t("To continue, enter the password of {}, who set up this computer.", q.own) : t("To continue, enter your password."), 13).weight(600).center()
+        field($q.v, hint: "Password", secret: true, center: true, onEnter: { spawn { sure() } }).focus()
+        if q.wrong != "" { text(q.wrong, 12.5).color(.red).center() }
+        row(gap: 8) { button("Cancel", disabled: q.busy) { wants = none }.fillWidth(); button("Download", style: .main, disabled: q.busy or q.v.empty) { spawn { sure() } }.fillWidth() }
     }
 } }
 menu "Market" { command("Discover", symbol: "star", keys: "cmd+1") { go("home") }; command("Legacy Apps", symbol: "package", keys: "cmd+2") { go("linux") }; command("Updates", symbol: "arrow-circle-down", keys: "cmd+3") { go("updates") }; line(); command("Search", symbol: "magnifying-glass", keys: "cmd+f") { win.focus("search") } }

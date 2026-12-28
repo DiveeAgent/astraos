@@ -138,6 +138,7 @@ hsv(h, s, v)	A colour from its hue
 .spring(n)	How bouncy it moves
 .delay(n)	A moment later
 .still()	It does not move by itself, nor does what is in it: for lists that change all the time
+.titlebar()	Part of the title of the window: it can be pressed, and pulling at it moves the window
 .disabled(x)	It cannot be used now
 .focus()	Words go here
 .id(x)	Who it is, also after it moved

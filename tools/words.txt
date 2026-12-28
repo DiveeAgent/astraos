@@ -598,3 +598,4 @@ What games need could not be added
 Gentle
 Playful
 No version was found
+Terminal is for experts only. With it you give commands straight to the system, also as administrator (“sudo”). A wrong command can delete your files or leave astraOS unable to start, and nobody asks you again.

@@ -28,9 +28,11 @@ Um astraID é de uma só pessoa, e tu respondes pelo que se faz com ele. Tens de
 Um astraID pode ser bloqueado pelos administradores quando é usado para fazer mal a outros, para espalhar o que a lei proíbe, para enganar ou para perturbar os serviços. És avisado e podes responder. O que guardavas nos teus computadores continua a ser teu. Podes apagar o teu astraID, com tudo o que tem, em qualquer altura na sua página.
 
 ## O que o sistema não te deixa fazer
-Como num telefone, ninguém que usa o astraOS tem direitos de administrador (root): isto protege-te de programas que quisessem tomar conta do computador. As apps do Market, para Linux e para Windows instalam-se sem eles.
+Como num telefone, quem usa o astraOS não tem à partida direitos de administrador (root): isto protege-te de programas que quisessem tomar conta do computador. As apps do Market, para Linux e para Windows instalam-se sem eles.
 
-Quem escreve programas pode pedir um astraID de programador, dizendo para quê. Uma pessoa decide. Com ele podem abrir-se as opções de programador nos próprios computadores, com o Terminal e os direitos de administrador. A partir daí também podes estragar o sistema: o que daí resultar é contigo. Estas opções voltam a fechar-se quando o astraID deixa de ser de programador.
+Quem quiser estes direitos pode obtê-los, com a palavra-passe do computador: com o Terminal do Market ou nos Ajustes. São só para especialistas. A partir daí também podes estragar o sistema ou perder os teus ficheiros: o que daí resultar é contigo.
+
+Quem escreve programas pode pedir um astraID de programador, dizendo para quê. Uma pessoa decide. Com ele podem abrir-se as opções de programador nos próprios computadores. Estas opções voltam a fechar-se quando o astraID deixa de ser de programador.
 
 Não tentes contornar a ativação ou um bloqueio para usar os serviços, e não ajudes outros a fazê-lo. O que a licença do software te permite fazer com a tua cópia não é afetado.
 

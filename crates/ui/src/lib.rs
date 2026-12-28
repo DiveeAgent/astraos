@@ -110,7 +110,9 @@ impl Ui {
     fn path(&self, x: f32, y: f32) -> Vec<u32> { let mut p = vec![]; if let Some(r) = &self.root { hit(r, x, y, &mut p); } p }
     /// Is there something here that takes a click? (Otherwise the window can
     /// be moved by it.)
-    pub fn takes(&self, x: f32, y: f32) -> bool { let Some(r) = &self.root else { return false }; self.path(x, y).iter().any(|i| find(r, *i).is_some_and(|n| n.m.tap != 0 || n.m.twice != 0 || !n.m.menu.is_empty() || n.m.drag.is_some() || matches!(n.kind, Kind::Toggle { .. } | Kind::Check { .. } | Kind::Slider { .. } | Kind::Segment { .. } | Kind::Field { .. } | Kind::Editor { .. } | Kind::Term { .. }))) }
+    pub fn takes(&self, x: f32, y: f32) -> bool { let Some(r) = &self.root else { return false }; self.path(x, y).iter().any(|i| find(r, *i).is_some_and(|n| !n.m.bar && (n.m.tap != 0 || n.m.twice != 0 || !n.m.menu.is_empty() || n.m.drag.is_some() || matches!(n.kind, Kind::Toggle { .. } | Kind::Check { .. } | Kind::Slider { .. } | Kind::Segment { .. } | Kind::Field { .. } | Kind::Editor { .. } | Kind::Term { .. })))) }
+    /// The window was taken here, but not moved: a tab in its title is pressed by that.
+    pub fn tapped(&mut self, x: f32, y: f32) { if self.root.as_ref().is_some_and(|r| self.path(x, y).iter().any(|i| find(r, *i).is_some_and(|n| n.m.bar && n.m.tap != 0))) { self.down(x, y, 0, false); self.up(x, y); } }
     pub fn over_any(&self, x: f32, y: f32) -> bool { !self.path(x, y).is_empty() }
     fn enter(&mut self, p: Vec<u32>) {
         if p == self.hover { return; } let old = std::mem::replace(&mut self.hover, p); let Some(r) = &mut self.root else { return }; let mut out = vec![];
@@ -123,7 +125,7 @@ impl Ui {
         self.mouse = Some([x, y]); let p = self.path(x, y); let light = self.root.as_ref().is_some_and(|r| p.iter().any(|i| find(r, *i).is_some_and(|n| n.m.light || n.m.moved != 0))); if light { self.dirty = true; let m: Vec<(Act, Val)> = self.root.as_ref().map(|r| p.iter().filter_map(|i| find(r, *i).filter(|n| n.m.moved != 0).and_then(|n| r.where_is(*i).map(|w| (n.m.moved, Val::Pt(x - w.x, y - w.y))))).collect()).unwrap_or_default(); for (a, v) in m { self.emit(a, v); } }
         match self.grab {
             Grab::None => self.enter(p),
-            Grab::Tap(id, from) => { let inside = p.contains(&id); let Some(r) = &mut self.root else { return }; let at = r.where_is(id); if let Some(n) = r.find(id) { let near = inside || at.is_some_and(|w| w.inset(-34.0).has(x, y)); if near { n.press.down(); } else if n.press.goal() > 0.5 { n.press.set_with(0.0, Gel::UP); } let (dx, dy) = (x - from[0], y - from[1]); if let Kind::Toggle { on, .. } = &n.kind { let to = if dx.abs() > 9.0 { dx > 0.0 } else { *on }; n.val.set(to as u8 as f32); n.gel.reach(dx, dy * 0.6, 7.0); } else if let Some(w) = at { n.gel.pull(dx, dy, w.w, w.h); } self.dirty = true; if (x - from[0]).hypot(y - from[1]) > 7.0 { if let (Some(d), Some(at)) = (n.m.drag.clone(), at) { n.press.set(0.0); n.gel.free(); self.grab = Grab::None; self.out.push(Out::Drag(d, at)); } } } }
+            Grab::Tap(id, from) => { let inside = p.contains(&id); let Some(r) = &mut self.root else { return }; let at = r.where_is(id); if let Some(n) = r.find(id) { let near = inside || at.is_some_and(|w| w.inset(-34.0).has(x, y)); if n.m.bar { return; } if near { n.press.down(); } else if n.press.goal() > 0.5 { n.press.set_with(0.0, Gel::UP); } let (dx, dy) = (x - from[0], y - from[1]); if let Kind::Toggle { on, .. } = &n.kind { let to = if dx.abs() > 9.0 { dx > 0.0 } else { *on }; n.val.set(to as u8 as f32); n.gel.reach(dx, dy * 0.6, 7.0); } else if let Some(w) = at { n.gel.pull(dx, dy, w.w, w.h); } self.dirty = true; if (x - from[0]).hypot(y - from[1]) > 7.0 { if let (Some(d), Some(at)) = (n.m.drag.clone(), at) { n.press.set(0.0); n.gel.free(); self.grab = Grab::None; self.out.push(Out::Drag(d, at)); } } } }
             Grab::Pull(id, from) => self.pull(id, from, x, y, 1),
             Grab::Term(id) => self.pick(id, 'm', x, y), Grab::Slide(id) => self.slide(id, x, y, false), Grab::Segment(id) => self.seg(id, x, y), Grab::Edit(id, how) => self.select(id, x, y, how),
             Grab::Bar(id, off) => { let Some(r) = &mut self.root else { return }; let Some(w) = r.where_is(id) else { return }; if let Some(n) = r.find(id) { if let (Ex::Scroll(s), Kind::Scroll { across, .. }) = (&mut n.ex, &n.kind) { let (p, page) = if *across { (x - w.x, w.w) } else { (y - w.y, w.h) }; let l = (page * page / (page + s.s.max)).max(28.0); let k = ((p - off) / (page - l).max(1.0)).clamp(0.0, 1.0) * s.s.max; s.s.jump(k); s.s.idle = 0.0; s.s.moving = true; } } self.dirty = true; }
@@ -160,7 +162,7 @@ impl Ui {
                 _ => {}
             }
             if n.m.pull != 0 { if n.m.tap != 0 { n.press.down(); } self.grab = Grab::Pull(id, [x, y]); self.pull(id, [x, y], x, y, 0); if self.focus != 0 { focus = self.focus; } break; }
-            if n.m.tap != 0 || n.m.twice != 0 || !n.m.menu.is_empty() || n.m.drag.is_some() { n.press.down(); self.grab = Grab::Tap(id, [x, y]); if !n.m.menu.is_empty() { let m = n.m.menu.clone(); self.out.push(Out::Menu(m, w, false)); } if self.focus != 0 { focus = self.focus; } break; }
+            if n.m.tap != 0 || n.m.twice != 0 || !n.m.menu.is_empty() || n.m.drag.is_some() { if !n.m.bar { n.press.down(); } self.grab = Grab::Tap(id, [x, y]); if !n.m.menu.is_empty() { let m = n.m.menu.clone(); self.out.push(Out::Menu(m, w, false)); } if self.focus != 0 { focus = self.focus; } break; }
         }
         if focus != self.focus { self.blur(); self.focus = focus; } self.dirty = true;
     }
@@ -198,7 +200,7 @@ impl Ui {
                 match &mut n.kind { Kind::Toggle { on, act } | Kind::Check { on, act, .. } => { *on = !*on; out.push((*act, Val::Bool(*on))); n.val.set(*on as u8 as f32); } Kind::Text(t) if !t.links.is_empty() => linked = n.m.tap, _ => { if clicks == 2 && n.m.twice != 0 { out.push((n.m.twice, Val::None)); } else if n.m.tap != 0 { out.push((n.m.tap, Val::Pt(x - o[0], y - o[1]))); } } }
             }
         }
-        if hit { if let Some(r) = &mut self.root { r.ripple(id); } }
+        if hit { if let Some(r) = self.root.as_mut().filter(|r| find(r, id).is_some_and(|n| !n.m.bar)) { r.ripple(id); } }
         for (a, v) in out { self.emit(a, v); } if linked != 0 { if let Some(u) = self.root.as_ref().and_then(|r| link(r, id, x, y)) { self.emit(linked, Val::Str(u)); } } if self.mouse.is_some() { self.enter(p); } else { self.enter(vec![]); }
     }
     /// Letters of a terminal are chosen with the pointer.
@@ -332,6 +334,12 @@ fn term_key(k: &Key) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// The tabs of Terminal: the window is moved by them, and a press without a pull chooses one.
+    #[test] fn a_tab_in_the_title_moves_the_window() {
+        let tab = |i: u32, bar: bool| { let v = row().h(30.0).fill_w().tap(i); if bar { v.titlebar() } else { v } }; let mut u = Ui::new(400.0, 200.0, Theme::default());
+        u.set(column().align(Side::Fill).fill().add(row().h(52.0).add(tab(1, false)).add(tab(2, true)))); u.tick(0.016); assert!(u.takes(100.0, 26.0)); assert!(!u.takes(300.0, 26.0)); assert!(u.out.is_empty());
+        u.tapped(300.0, 26.0); assert!(u.out.iter().any(|o| matches!(o, Out::Event(e) if e.act == 2)), "{:?}", u.out.len()); u.out.clear(); u.tapped(100.0, 26.0); assert!(u.out.is_empty());
+    }
     /// The bar at the side of Settings: a picture, and below it a list in the list.
     #[test] fn what_lies_under_the_buttons_is_seen_in_a_list_inside_a_list_too() {
         let v = kit::sidebar(vec![row().h(56.0).tap(1), scroll(column().kids((0..30).map(|i| kit::side_item(symbol("gear", 14.0), &format!("Line {i}"), false, 2 + i)).collect::<Vec<_>>())).fill()]);

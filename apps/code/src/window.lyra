@@ -149,7 +149,7 @@ window project named(win.id), width: 1180, height: 760, minWidth: 720, minHeight
                 row(gap: 9) {
                     if p.busy != "" and p.busy != "Copied" { ring(none, 14) } else { symbol(p.run != none ? "play-circle.fill" : p.faults.empty ? "check-circle.fill" : "x-circle.fill", 15).color(p.run != none ? .blue : p.faults.empty ? .green : .red) }
                     text(p.man.name ?? "", 12.5).weight(600).lines(1); text(p.busy != "" ? t(p.busy) : p.run != none ? t("Running") : p.faults.empty ? t("Ready") : p.faults.count == 1 ? t("1 problem") : t("{} problems", p.faults.count), 12.5).color(.text2).lines(1)
-                }.padding(14, 6).round(8).background(.field).width(320).onTap { if not p.faults.empty { first(p) } }
+                }.padding(14, 6).round(8).background(.field).width(320).titlebar().onTap { if not p.faults.empty { first(p) } }
                 gap()
                 iconButton("hammer", tip: "Build") { let f = build(p); if f != none { p.busy = "Built"; sleep(1.5); if p.busy == "Built" { p.busy = "" } } }
                 iconButton("terminal-window", tip: "Console", on: p.below) { p.below = not p.below }
