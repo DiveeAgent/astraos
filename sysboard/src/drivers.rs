@@ -19,7 +19,7 @@ fn state(k: &str) -> &'static str { match k { "good" => "Works", "basic" => "Wor
 fn size(n: f64) -> String { crate::control::size(n).replace(' ', "\u{a0}") }
 /// What a driver is, what it costs, and what one agrees to.
 fn about(c: &Value) -> String {
-    let what = if c["best"] == true { t("NVIDIA's own driver, for games and 3D. By turning it on you accept the NVIDIA Software License.") } else { t("Open-source driver, experimental. If the screen stays dark, turn the computer off and on again: it then starts without the driver.") };
+    let what = if c["best"] == true { t("NVIDIA's own driver, for games and 3D. By turning it on you accept the NVIDIA Software License.") } else { t("The last start showed no picture, so this driver was left out. Turn it on to try it once more. If the screen stays dark, turn the computer off and on again.") };
     match c["size"].as_f64() { Some(n) if n > 0.0 => format!("{what} {}", tf("Download: {}", &size(n))), _ => what }
 }
 /// While trying things out (ASTRA_DEMO_DRIVERS: what astrad would say).

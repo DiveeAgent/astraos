@@ -17,7 +17,7 @@ func partsAsk() { parts = try board.root("drivers", none) ?? [parts: [], more: [
 every 2 { if page == "drivers" and win.id >= 0 and not (driving?.left ?? []).empty { spawn { let n = (driving.left).count; driving = try board.root("drivers.state", none) ?? none; if (driving?.left ?? []).count != n { partsAsk() } } } }
 /// One that is a package is fetched or taken away; one of the card itself waits for the next start.
 func drive(c, on) { try {
-    if c.pack == none { if not on or confirm("Try the graphics driver?", "The desktop gets faster with it, but it has not been tested on many computers yet. If the screen stays dark, turn the computer off and on again: it then starts without the driver.", yes: "Try It") { board.root("card.want", [on: on]); power("restart") } }
+    if c.pack == none { if not on or confirm("Try the graphics driver?", "If the screen stays dark, turn the computer off and on again: it then starts without the driver.", yes: "Try It") { board.root("card.want", [on: on]); power("restart") } }
     else if on { board.root("drivers.want", [packs: (driving?.left ?? []).add(c.pack)]) }
     else { driving = [left: [c.pack], now: [pack: c.pack, part: none]]; board.root("app.drop", [name: c.pack]) }
 } catch e { alert("Something went wrong", e) }; partsAsk() }
@@ -29,7 +29,7 @@ component drivers() { if parts == none { spawn { partsAsk() } }; leaf("Drivers",
     let can = (parts?.parts ?? []).filter { it.can != none }; let size = { c in (c.size ?? 0) > 0 ? " " + t("Download: {}", c.size.bytes()) : "" }
     if parts == none { group { setting("Looking at the parts of this computer…") { progress(none).width(110) } } }
     if not can.empty or not (parts?.more ?? []).empty { group("Choose what to install") {
-        for p in can { choice(p.can, p.name, "graphics-card.fill", t(p.can.best == true ? "NVIDIA's own driver, for games and 3D. By turning it on you accept the NVIDIA Software License." : "Open-source driver, experimental. If the screen stays dark, turn the computer off and on again: it then starts without the driver.") + size(p.can)) }
+        for p in can { choice(p.can, p.name, "graphics-card.fill", t(p.can.best == true ? "NVIDIA's own driver, for games and 3D. By turning it on you accept the NVIDIA Software License." : "The last start showed no picture, so this driver was left out. Turn it on to try it once more. If the screen stays dark, turn the computer off and on again.") + size(p.can)) }
         for p in parts?.more ?? [] { choice(p, t(p.name), "printer.fill", t(p.about) + size(p)) }
     } }
     if driving?.restart == true { group { setting("Restart the computer to use the new driver", symbol: "arrow-clockwise.bold", color: hue.orange) { button("Restart…") { power("restart") } } } }
