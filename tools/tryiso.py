@@ -10,7 +10,8 @@ by itself and shows its first screen. Pictures of every page are left in PICTURE
 With --beside there is something like Windows on the disk (tools/windisk.py): it
 has to be able to start afterwards, by choice and by itself, and to have its files.
 An image for 64-bit ARM (-aarch64 in its name) gets such a computer. With --look it
-is only started, and there are pictures of what one sees first. Without KVM (or with
+is only started, and there are pictures of what one sees first. With --disk the file is a
+disk that something is on already, and that has to start (tools/trymove.sh). Without KVM (or with
 --slow) everything takes about ten times as long.
 Needs qemu-system-x86_64 or qemu-system-aarch64, and OVMF, AAVMF or edk2 for UEFI.
 """
@@ -74,7 +75,7 @@ def main():
     a = sys.argv[1:]; bios = "--bios" in a; beside = "--beside" in a; keep = a[a.index("--keep") + 1] if "--keep" in a else None
     iso, out = a[0], a[1]; os.makedirs(out, exist_ok=True); d = tempfile.mkdtemp(prefix="tryiso"); disk = keep or os.path.join(d, "disk"); n = [0]; slow = 1 if KVM else 10 if ARM else 6
     if beside: sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import windisk; windisk.make(disk, 80)
-    else:
+    elif "--disk" not in a:
         with open(disk, "wb") as f: f.truncate(30 << 30)
     uefi = None if bios else remembers(d) if beside else firmware(); drive = ["-drive", f"if=none,id=d,file={disk},format=raw,cache=unsafe", "-device", "ide-hd,bus=ide.1,drive=d,serial=try,bootindex=1" if bios else "nvme,drive=d,serial=try,bootindex=1"] # (a BIOS does not start from NVMe)
     def shot(m, name): n[0] += 1; p = m.look(); s = save(p, f"{out}/{n[0]:02}-{name}.png"); print(f"{n[0]:02} {name}: {s >> 10} KiB", flush=True); return p, s
@@ -92,6 +93,17 @@ def main():
     if "--look" in a:
         m = Machine(d, ["-drive", f"if=none,id=i,file={iso},format=raw,readonly=on", "-device", "virtio-blk-pci,drive=i,bootindex=0"], uefi)
         try: there(m, "language", 30000, 60 * slow); m.key("ret"); time.sleep(3 * slow); shot(m, "home"); return
+        finally: m.stop(); shutil.copyfile(d + "/serial.txt", out + "/serial.txt"); shutil.rmtree(d, ignore_errors=True)
+    if "--disk" in a:
+        m = Machine(d, [x.replace(f"file={disk},", f"file={iso},") for x in drive], uefi); was = None; end = time.time() + 420 * slow
+        try:
+            # (an update works before the first page comes: a picture of each step)
+            while time.time() < end:
+                time.sleep(2); p = m.look(); s = save(p, d + "/x.png")
+                if s != was and n[0] < 60: shot(m, "start")
+                was = s
+                if s > 30000: time.sleep(4 * slow); shot(m, "installed"); print("the disk starts"); return
+            sys.exit("the disk does not start")
         finally: m.stop(); shutil.copyfile(d + "/serial.txt", out + "/serial.txt"); shutil.rmtree(d, ignore_errors=True)
     m = Machine(d, ["-drive", f"if=none,id=i,file={iso},format=raw,snapshot=on", "-device", "usb-storage,drive=i,removable=on,bootindex=0" if KVM else "virtio-blk-pci,drive=i,bootindex=0" if ARM else "ide-hd,drive=i,bootindex=0"] + drive, uefi)
     try:
