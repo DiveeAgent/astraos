@@ -46,11 +46,14 @@ fn what(t: &str) -> Res<What> {
 
 // ------------------------------------------------------------------ the image
 
+/// Is it there, as long as it has to be? (Asked before anything of it is: the mirror does not bear a question for a
+/// part of a file that is still on its way to it.)
+fn there(url: &str, size: u64) -> bool { let o = Command::new("curl").args(["-fsSLI", "--connect-timeout", "8", "--max-time", "20", "-A", "astra-update", url]).stdin(Stdio::null()).output(); o.is_ok_and(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).to_lowercase().lines().filter_map(|l| l.strip_prefix("content-length:")?.trim().parse::<u64>().ok()).next_back() == Some(size)) }
 /// From one place after the other, going on where it stopped. One that has not the file, or is slow, is left for the next.
 fn bring(w: &What, to: &Path, gone: Duration, tell: &mut dyn FnMut(u64)) -> Res<()> {
     let mut from = w.from.clone(); let mut last = (size(to), Instant::now()); let mut wait = 1;
     loop {
-        let n = size(to); tell(n); if n == w.size { return Ok(()); } if n > w.size { let _ = std::fs::remove_file(to); } let more = from.len() > 1; let url = format!("{}/{}", from[0].trim_end_matches('/'), w.file);
+        let n = size(to); tell(n); if n == w.size { return Ok(()); } if n > w.size { let _ = std::fs::remove_file(to); } let more = from.len() > 1; let url = format!("{}/{}", from[0].trim_end_matches('/'), w.file); if more && !there(&url, w.size) { from.remove(0); continue; }
         let mut c = Command::new("curl").args(["-fsSL", "--connect-timeout", "10", "--speed-time", if more { "15" } else { "30" }, "--speed-limit", if more { "60000" } else { "1" }, "-C", "-", "-A", "astra-update", "-o"]).arg(to).arg(&url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| format!("curl: {e}"))?;
         let code = loop { if let Ok(Some(s)) = c.try_wait() { break s.code(); } let n = size(to); if n != last.0 { last = (n, Instant::now()); wait = 1; } tell(n); std::thread::sleep(Duration::from_millis(300)); }; if size(to) == w.size { continue; }
         // (it does not go on in the middle: from the front)

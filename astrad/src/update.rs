@@ -32,11 +32,11 @@ fn nums(v: &str) -> Vec<u32> { v.split('.').map(|x| x.chars().take_while(|c| c.i
 fn here() -> String { std::fs::read_to_string("/etc/os-release").unwrap_or_default().lines().find_map(|l| l.strip_prefix("VERSION_ID=")).map(|v| v.trim_matches('"').to_string()).unwrap_or_default() }
 fn size(p: &Path) -> u64 { std::fs::metadata(p).map_or(0, |m| m.len()) }
 
-/// A mirror (Mirror= in astra-update.conf) may have a copy of the bundle, and be faster than the server. It is asked for
-/// the first byte: only one of the same length that can be had in parts will do. What is new is said by the server alone.
+/// A mirror (Mirror= in astra-update.conf) may have a copy of the bundle, and be faster than the server. It is only
+/// asked how long its copy is (a question for a part of a file that is still on its way to it would end it). What is new is said by the server alone.
 fn copy(mirror: &str, name: &str, all: u64) -> Option<String> {
-    let u = format!("{}/{name}", mirror.trim_end_matches('/')); if !mirror.starts_with("http") { return None; } let o = Command::new("curl").args(["-fsSL", "--connect-timeout", "6", "--max-time", "12", "-r", "0-0", "-D", "-", "-o", "/dev/null", &u]).stdin(Stdio::null()).output().ok()?; let h = String::from_utf8_lossy(&o.stdout).to_lowercase();
-    (o.status.success() && h.lines().filter_map(|l| l.strip_prefix("content-range:")?.rsplit('/').next()?.trim().parse::<u64>().ok()).next_back() == Some(all)).then_some(u)
+    let u = format!("{}/{name}", mirror.trim_end_matches('/')); if !mirror.starts_with("http") { return None; } let o = Command::new("curl").args(["-fsSL", "--connect-timeout", "6", "--max-time", "12", "-I", &u]).stdin(Stdio::null()).output().ok()?; let h = String::from_utf8_lossy(&o.stdout).to_lowercase();
+    (o.status.success() && h.lines().filter_map(|l| l.strip_prefix("content-length:")?.trim().parse::<u64>().ok()).next_back() == Some(all)).then_some(u)
 }
 /// The room on the disk at this place, in bytes.
 pub fn free(at: &str) -> u64 { let c = std::ffi::CString::new(at).unwrap_or_default(); let mut s: libc::statvfs = unsafe { std::mem::zeroed() }; if unsafe { libc::statvfs(c.as_ptr(), &mut s) } != 0 { return u64::MAX; } s.f_bavail as u64 * s.f_frsize as u64 }
@@ -132,7 +132,7 @@ mod tests {
     /// A server that sends slowly, breaks off, and knows where to go on.
     fn server(d: Vec<u8>, breaks: usize) -> (u16, std::sync::Arc<Mutex<Vec<u64>>>) {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap(); let p = l.local_addr().unwrap().port(); let seen = std::sync::Arc::new(Mutex::new(vec![])); let s2 = seen.clone();
-        std::thread::spawn(move || for (i, c) in l.incoming().flatten().enumerate() { let mut c = c; let mut b = [0u8; 4096]; let n = c.read(&mut b).unwrap_or(0); let q = String::from_utf8_lossy(&b[..n]).to_string(); let from: usize = q.lines().find_map(|l| l.strip_prefix("Range: bytes=")?.split('-').next()?.parse().ok()).unwrap_or(0); if q.contains("Range: bytes=0-0") { let _ = write!(c, "HTTP/1.1 206 Partial Content\r\nContent-Length: 1\r\nContent-Range: bytes 0-0/{}\r\nConnection: close\r\n\r\nx", d.len()); continue; } s2.lock().unwrap().push(from as u64);
+        std::thread::spawn(move || for (i, c) in l.incoming().flatten().enumerate() { let mut c = c; let mut b = [0u8; 4096]; let n = c.read(&mut b).unwrap_or(0); let q = String::from_utf8_lossy(&b[..n]).to_string(); let from: usize = q.lines().find_map(|l| l.strip_prefix("Range: bytes=")?.split('-').next()?.parse().ok()).unwrap_or(0); if q.starts_with("HEAD ") { let _ = write!(c, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", d.len()); continue; } s2.lock().unwrap().push(from as u64);
             let _ = write!(c, "HTTP/1.1 {}\r\nContent-Length: {}\r\nContent-Range: bytes {from}-{}/{}\r\nConnection: close\r\n\r\n", if from > 0 { "206 Partial Content" } else { "200 OK" }, d.len() - from, d.len() - 1, d.len()); let end = if i < breaks { (from + d.len() / 3).min(d.len()) } else { d.len() }; for x in d[from..end].chunks(20_000) { if c.write_all(x).is_err() { break; } std::thread::sleep(Duration::from_millis(12)); } });
         (p, seen)
     }

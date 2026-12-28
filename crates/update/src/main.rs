@@ -54,11 +54,13 @@ fn proven(f: &Path) -> Res<Bundle> {
 fn waiting() -> Vec<PathBuf> { let mut v: Vec<PathBuf> = std::fs::read_dir(format!("{DIR}/incoming")).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.to_string_lossy().ends_with(END)).collect(); v.sort(); v }
 /// One that has been brought already and is newer than what is here (its list alone is looked at).
 fn brought() -> Option<(PathBuf, News)> { waiting().into_iter().filter_map(|p| { let m = std::fs::read(format!("{}.manifest", p.display())).ok()?; signed(&m, &text(format!("{}.manifest.sig", p.display())), Path::new(KEYS))?; let n = read(&String::from_utf8_lossy(&m)).ok()?; newer(&n.version, &os("VERSION_ID")).then_some((p, n)) }).max_by_key(|x| nums(&x.1.version)) }
+/// Is it there, as long as it has to be? (The mirror does not bear a question for a part of what is still on its way to it.)
+fn there(url: &str, size: u64) -> bool { curl(&["-I", url]).is_ok_and(|b| String::from_utf8_lossy(&b).to_lowercase().lines().filter_map(|l| l.strip_prefix("content-length:")?.trim().parse::<u64>().ok()).next_back() == Some(size)) }
 fn download() -> Res<Option<PathBuf>> {
     let (n, m, g) = server()?; if !newer(&n.version, &os("VERSION_ID")) && !has("--force") { return Ok(None); } let d = PathBuf::from(format!("{DIR}/incoming")); std::fs::create_dir_all(&d).map_err(|e| format!("{}: {e}", d.display()))?; let (to, part) = (d.join(&n.bundle), d.join(format!("{}.part", n.bundle)));
     let mut from: Vec<String> = vec![]; if !conf("Mirror").is_empty() { from.push(conf("Mirror")); } from.push(conf("Server")); step(2, "Downloading the update");
     for (i, s) in from.iter().enumerate() {
-        let last = i + 1 == from.len(); let u = format!("{}/{}", s.trim_end_matches('/'), n.bundle); let r = Command::new("curl").args(["-fL", "--retry", "3", "--connect-timeout", "10", "--speed-time", "30", "--speed-limit", "2000", "-C", "-", "-A", "astra-update", if has("--progress") { "-sS" } else { "-#" }, "-o"]).arg(&part).arg(&u).stdin(Stdio::null()).status();
+        let last = i + 1 == from.len(); let u = format!("{}/{}", s.trim_end_matches('/'), n.bundle); if !last && !there(&u, n.size) { continue; } let r = Command::new("curl").args(["-fL", "--retry", "3", "--connect-timeout", "10", "--speed-time", "30", "--speed-limit", "2000", "-C", "-", "-A", "astra-update", if has("--progress") { "-sS" } else { "-#" }, "-o"]).arg(&part).arg(&u).stdin(Stdio::null()).status();
         if r.is_ok_and(|s| s.success()) || std::fs::metadata(&part).is_ok_and(|m| m.len() == n.size) { if sum(&part)? == n.sha256 { for (x, b) in [("manifest", &m), ("manifest.sig", &g)] { std::fs::write(format!("{}.{x}", to.display()), b).map_err(|e| e.to_string())?; } std::fs::rename(&part, &to).map_err(|e| e.to_string())?; return Ok(Some(to)); } let _ = std::fs::remove_file(&part); if last { return Err("what the server sent is not what was signed".into()); } }
     } Err("the update could not be downloaded".into())
 }

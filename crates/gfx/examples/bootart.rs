@@ -1,6 +1,6 @@
 //! The picture of the start, for the boot loader and for the kernel:
 //! `bootart OUT-FOLDER [width]` writes start.png and start.splash
-//! (what is in the second: kernel/src/drivers/splash.rs of FreeTNU), and `art`,
+//! (what is in the second: crates/init/src/splash.rs), and `art`,
 //! with which startup/startup.c draws the choice of the system.
 use gfx::*;
 fn main() {
