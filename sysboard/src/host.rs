@@ -20,7 +20,7 @@ pub struct Sys {
     pub model: String, pub online: bool,
 }
 pub type Reply = (u64, u32, Result<Value, String>);
-pub struct Host { pub sys: Sys, shared: Arc<Mutex<Sys>>, jobs: Sender<Box<dyn FnOnce() + Send>>, back: Receiver<Reply>, pub tx: Sender<Reply>, pub demo: bool, poke: Sender<()>, /// a program shows something: the screen stays on
+pub struct Host { pub sys: Sys, shared: Arc<Mutex<Sys>>, back: Receiver<Reply>, pub tx: Sender<Reply>, pub demo: bool, poke: Sender<()>, /// a program shows something: the screen stays on
     pub busy: bool }
 
 /// Is something under way that an app has asked the administrator for? Then the computer does not go to sleep by itself.
@@ -57,17 +57,17 @@ pub fn root_with(what: &str, with: Value, now: &mut dyn FnMut(Value)) -> Result<
 
 impl Host {
     pub fn new(demo: bool) -> Host {
-        let (jobs, take) = channel::<Box<dyn FnOnce() + Send>>(); let take = Arc::new(Mutex::new(take)); let (tx, back) = channel(); let (poke, poked) = channel();
-        for _ in 0..4 { let t = take.clone(); std::thread::spawn(move || loop { let j = t.lock().unwrap().recv(); match j { Ok(j) => j(), Err(_) => break } }); }
+        let (tx, back) = channel(); let (poke, poked) = channel();
         let sys = if demo { demo_sys() } else { first() }; let shared = Arc::new(Mutex::new(sys.clone()));
         if !demo { let s = shared.clone(); std::thread::spawn(move || { let mut n = 0u32; loop { let mut v = s.lock().unwrap().clone(); look(&mut v, n % 4 == 0); { let mut g = s.lock().unwrap(); v.joining = g.joining.clone(); *g = v; } n += 1; let _ = poked.recv_timeout(Duration::from_millis(2500)); while poked.try_recv().is_ok() {} } }); }
-        Host { sys, shared, jobs, back, tx, demo, poke, busy: false }
+        Host { sys, shared, back, tx, demo, poke, busy: false }
     }
     /// Look now, not only in a while.
     pub fn look(&self) { let _ = self.poke.send(()); }
     /// Has anything changed since? And the answers that have come.
     pub fn poll(&mut self) -> (bool, Vec<Reply>) { let v: Vec<Reply> = self.back.try_iter().collect(); if self.demo { return (false, v); } let g = self.shared.lock().unwrap(); let ch = *g != self.sys; if ch { self.sys = g.clone(); } (ch, v) }
-    pub fn job(&self, f: impl FnOnce() + Send + 'static) { let _ = self.jobs.send(Box::new(f)); }
+    /// Aside, each by itself: with a few hands for all of them the password waited for the weather, for as long as the network did not answer.
+    pub fn job(&self, f: impl FnOnce() + Send + 'static) { if let Err(e) = std::thread::Builder::new().name("job".into()).spawn(f) { crate::log(&format!("no thread: {e}")); } }
     /// Change what is shown at once, then do it.
     pub fn change(&mut self, now: impl Fn(&mut Sys), then: impl FnOnce() + Send + 'static) { now(&mut self.sys); now(&mut self.shared.lock().unwrap()); if !self.demo { let p = self.poke.clone(); self.job(move || { then(); let _ = p.send(()); }); } }
     pub fn volume(&mut self, v: f32) { self.change(|s| { s.volume = v; s.mute = false; }, move || { ok("wpctl", &["set-mute", "@DEFAULT_AUDIO_SINK@", "0"]); ok("wpctl", &["set-volume", "@DEFAULT_AUDIO_SINK@", &format!("{v:.2}")]); }); }
