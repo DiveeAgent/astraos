@@ -14,6 +14,7 @@ for g in wheel netdev bluetooth plugdev lpadmin scanner kvm render; do getent gr
 chmod 0440 /etc/sudoers.d/astra; mkdir -p /apps /var/lib/astra /etc/astra /var/log/astra
 [ -L /etc/os-release ] || ln -sf ../usr/lib/os-release /etc/os-release
 engine
+for b in x-www-browser gnome-www-browser; do update-alternatives --quiet --install /usr/bin/$b $b /usr/bin/astra-www 200 || true; done
 glib-compile-schemas /usr/share/glib-2.0/schemas 2>/dev/null || true
 update-desktop-database -q 2>/dev/null || true
 # (what the first small system carries has changed)

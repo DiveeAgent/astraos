@@ -14,3 +14,5 @@ path-include=/usr/share/locale/fr*
 path-include=/usr/share/locale/de*
 path-include=/usr/share/locale/pt*
 path-include=/usr/share/locale/locale.alias
+# (Planet has its own entry; what opens files and addresses is the desktop, astra-open)
+path-exclude=/usr/share/applications/firefox-esr.desktop

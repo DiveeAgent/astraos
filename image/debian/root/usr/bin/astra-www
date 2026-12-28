@@ -1,0 +1,4 @@
+#!/bin/sh
+# The browser of the person, for programs that ask for "x-www-browser".
+[ $# -gt 0 ] || set -- https://astraos.it
+exec /System/Core/astra-run --open "$@"
