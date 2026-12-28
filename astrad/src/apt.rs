@@ -2,7 +2,6 @@
 //! people who develop ask for.
 use crate::{log, work};
 use serde_json::{json, Value};
-use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
@@ -14,11 +13,10 @@ fn command(p: &str, a: &[&str]) -> Command { let mut c = Command::new(p); c.args
 fn far(l: &str) -> Option<f64> { let mut f = l.split(':'); let k = f.next()?; let p = f.nth(1)?.parse::<f64>().ok()? / 100.0; match k { "dlstatus" => Some(p * 0.6), "pmstatus" => Some(0.6 + p * 0.4), _ => None } }
 /// apt-get with `a`; where it is, and what went wrong.
 pub fn get(a: &[&str], say: Say) -> Result<(), String> {
-    let _ = std::fs::write(BUSY, ""); let mut v = vec!["-y", "-q", "-o", "Dpkg::Use-Pty=0", "-o", "APT::Status-Fd=1", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold", "-o", "DPkg::Lock::Timeout=300", "--no-install-recommends"]; v.extend(a); let r = one("apt-get", &v, say); let _ = std::fs::remove_file(BUSY); r
+    let _ = std::fs::write(BUSY, ""); let mut v = vec!["-y", "-q", "-o", "Dpkg::Use-Pty=0", "-o", "APT::Status-Fd=3", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold", "-o", "DPkg::Lock::Timeout=300", "--no-install-recommends"]; v.extend(a); let r = one("apt-get", &v, say); let _ = std::fs::remove_file(BUSY); r
 }
 fn one(p: &str, a: &[&str], say: Say) -> Result<(), String> {
-    let mut c = command(p, a).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("{p}: {e}"))?; let er = c.stderr.take().unwrap(); let t = std::thread::spawn(move || BufReader::new(er).lines().map_while(Result::ok).filter(|l| l.starts_with("E: ") || l.contains("rror")).last().unwrap_or_default());
-    for l in BufReader::new(c.stdout.take().unwrap()).lines().map_while(Result::ok) { if let Some(p) = far(&l) { say(json!({ "text": "", "part": p })); } } let ok = c.wait().is_ok_and(|s| s.success()); let e = t.join().unwrap_or_default(); if ok { return Ok(()); } log(&format!("{p} {}: {e}", a.join(" ")));
+    let Err(e) = ground::packs::run(p, a, &mut |l| if let Some(p) = far(l) { say(json!({ "text": "", "part": p })); }) else { return Ok(()) }; log(&format!("{p} {}: {e}", a.join(" ")));
     Err(if e.contains("Failed to fetch") || e.contains("resolv") || e.contains("Unable to fetch") || e.contains("Unable to locate") && !fresh() { "The server cannot be reached. Check your connection.".into() } else { e.trim_start_matches("E: ").to_string() }).map_err(|e: String| if e.is_empty() { "it did not work".into() } else { e })
 }
 /// The lists of what there is have been fetched, at some time.
