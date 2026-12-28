@@ -35,7 +35,7 @@ fn serve(b: &Bus, rx: &std::sync::mpsc::Receiver<bus::Msg>) {
     }
 }
 /// Our browser and Firefox say the same name here: the program behind it tells which it is.
-fn planet(b: &Bus, owner: &str) -> bool { let d = "org.freedesktop.DBus"; b.call(d, "/org/freedesktop/DBus", d, "GetConnectionUnixProcessID", vec![owner.into()]).ok().and_then(|r| r.first()?.num()).is_some_and(|p| std::fs::read(format!("/proc/{}/cmdline", p as u32)).is_ok_and(|c| ["/usr/lib/firefox/", "/var/lib/astra/web/"].iter().any(|h| c.starts_with(h.as_bytes())))) }
+fn planet(b: &Bus, owner: &str) -> bool { let d = "org.freedesktop.DBus"; b.call(d, "/org/freedesktop/DBus", d, "GetConnectionUnixProcessID", vec![owner.into()]).ok().and_then(|r| r.first()?.num()).is_some_and(|p| std::fs::read(format!("/proc/{}/cmdline", p as u32)).is_ok_and(|c| ["/usr/lib/firefox-esr/", "/usr/lib/firefox/"].iter().any(|h| c.starts_with(h.as_bytes())))) }
 fn ours(n: &str) -> bool { n.starts_with(PRE) && !n.ends_with(".playerctld") }
 /// Ask one of them what it plays.
 fn take(b: &Bus, name: &str, owner: &str) {

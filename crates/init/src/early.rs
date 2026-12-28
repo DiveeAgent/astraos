@@ -156,7 +156,16 @@ fn settle(r: &Path, new: &Path) -> Res<()> {
     // (what was written for the other system, and would only disturb here)
     for n in ["sudoers.d/wheel", "sudoers.d/freetnu"] { gone(&b.join(n)); } for (n, t) in networks(&t(&a, "wlan.conf"), &t(&a, "network.conf")) { put(&b.join("NetworkManager/system-connections").join(n), &t, 0o600)?; }
     // programs of the system that somebody had added: their names, so that they are fetched for the new one
-    let d = r.join("var/tpkg/installed"); let base = text(r.join("usr/share/freetnu/profiles/astra.profile")); let base: Vec<&str> = base.lines().filter_map(|l| l.strip_prefix("packages=")).flat_map(|l| l.split_whitespace()).collect(); let had: Vec<String> = names(&d).into_iter().filter(|n| !d.join(n).join("auto").exists() && !base.contains(&n.as_str())).collect(); if !had.is_empty() { put(&new.join("var/lib/astra-had"), &(had.join("\n") + "\n"), 0o644)?; } Ok(())
+    let base = text(r.join("usr/share/freetnu/profiles/astra.profile")); let had = added(&r.join("var/tpkg/installed"), &base.lines().filter_map(|l| l.strip_prefix("packages=")).flat_map(str::split_whitespace).collect::<Vec<_>>()); if !had.is_empty() { put(&new.join("var/lib/astra-had"), &(had.join("\n") + "\n"), 0o644)?; } Ok(())
+}
+/// What is installed there and neither one of `base` nor needed by one of them or by another
+/// program. What is only left over from an older version (a library, a driver) is nobody's wish.
+pub fn added(at: &Path, base: &[&str]) -> Vec<String> {
+    use std::collections::{HashMap, HashSet}; let all = names(at); let says = |n: &str, k: &str| -> Vec<String> { text(at.join(n).join("manifest")).lines().find_map(|l| l.strip_prefix(k)).unwrap_or("").split([',', '|']).filter_map(|d| d.split_whitespace().next()).map(String::from).collect() };
+    let mut who: HashMap<String, String> = HashMap::new(); for n in &all { for p in says(n, "Provides:") { who.entry(p).or_insert(n.clone()); } } for n in &all { who.insert(n.clone(), n.clone()); }
+    let needs: HashMap<&String, Vec<&String>> = all.iter().map(|n| (n, says(n, "Depends:").iter().filter_map(|d| who.get(d)).filter(|d| *d != n).collect())).collect();
+    let mut in_: HashSet<&String> = HashSet::new(); let mut l: Vec<&String> = base.iter().filter_map(|b| who.get(*b)).collect(); while let Some(n) = l.pop() { if in_.insert(n) { l.extend(&needs[n]); } } let used: HashSet<&String> = needs.values().flatten().copied().collect();
+    all.iter().filter(|n| !in_.contains(n) && !used.contains(n) && !at.join(n).join("auto").exists() && !n.starts_with("lib") && !n.starts_with("mesa") && !n.starts_with("ffmpeg-") && !["-libs", "-firmware", "-common"].iter().any(|e| n.ends_with(e)) && *n != "protontnu").cloned().collect()
 }
 /// The way back: the old tree takes its places again.
 fn undo(r: &Path) -> Res<()> {
@@ -174,6 +183,10 @@ mod tests {
         let old = ["root:x:0:0:root:/root:/bin/tsh\nmessagebus:x:81:81::/:/bin/false\nada:x:1000:1000:Ada Rossi:/home/ada:/bin/tsh\nbob:x:1001:1001::/home/bob:/bin/bash\n", "root:!:1:0:99999:7:::\nada:$6$aa$bb:20000:0:99999:7:::\nbob:$6$cc$dd:20000:0:99999:7:::\n", "root:x:0:\nwheel:x:10:bob\naudio:x:29:ada,bob\nada:x:1000:\nbob:x:1001:\nfriends:x:1005:ada\n"];
         let new = ["root:x:0:0:root:/root:/bin/bash\nmessagebus:x:990:990::/nonexistent:/usr/sbin/nologin\n", "root:!:1:0:99999:7:::\nmessagebus:!:1::::::\n", "root:x:0:\naudio:x:29:\nvideo:x:44:\nwheel:x:980:\nrender:x:991:\n"]; let [p, s, g] = people(old, new, &|s| s != "/bin/tsh");
         assert_eq!(p, "root:x:0:0:root:/root:/bin/bash\nmessagebus:x:990:990::/nonexistent:/usr/sbin/nologin\nada:x:1000:1000:Ada Rossi:/home/ada:/bin/bash\nbob:x:1001:1001::/home/bob:/bin/bash\n"); assert!(s.contains("ada:$6$aa$bb:") && s.contains("messagebus:!:")); assert!(g.contains("audio:x:29:ada,bob\n") && g.contains("render:x:991:ada,bob\n") && g.contains("wheel:x:980:ada,bob\n") && g.contains("friends:x:1005:ada\n") && g.contains("ada:x:1000:\n"));
+    }
+    #[test] fn only_what_somebody_wanted() {
+        let d = std::env::temp_dir().join(format!("astra-added-{}", std::process::id())); let _ = fs::remove_dir_all(&d); for (n, t) in [("curl", "Package: curl\nDepends: musl, libcurl\n"), ("libcurl", "Depends: zlib >= 1.2\n"), ("musl", "Provides: libc.so\n"), ("zlib", "Depends: libc.so\n"), ("dash-binsh", "Depends: dash\nProvides: /bin/sh\n"), ("dash", ""), ("jq", "Depends: musl, oniguruma\n"), ("oniguruma", ""), ("libold", ""), ("htop", ""), ("protontnu", ""), ("helper", "")] { fs::create_dir_all(d.join(n)).unwrap(); fs::write(d.join(n).join("manifest"), t).unwrap(); } fs::write(d.join("helper/auto"), "").unwrap();
+        assert_eq!(added(&d, &["curl", "/bin/sh"]), ["htop", "jq"]); let _ = fs::remove_dir_all(&d);
     }
     #[test] fn networks_come_along() {
         let v = networks("# saved\nnetwork\tCasa\tcorrect horse\nnetwork\tBar è\t\nnetwork\tCasa\tother\nnetwork\tUni\teap:\tidentity=ada@uni.it\tpassword=a&b\tmethod=PEAP\n", "static em0 192.0.2.10/24 192.0.2.1\ndns 192.0.2.53\n"); assert_eq!(v.len(), 4); assert!(v[0].1.contains("ssid=Casa\n") && v[0].1.contains("psk=correct horse\n")); assert!(v[1].1.contains("ssid=66;97;114;32;195;168;\n") && !v[1].1.contains("psk")); assert!(v[2].1.contains("identity=ada@uni.it\n") && v[2].1.contains("password=a&b\n") && v[2].1.contains("eap=peap;")); assert!(v[3].1.contains("address1=192.0.2.10/24,192.0.2.1\ndns=192.0.2.53;\n"));

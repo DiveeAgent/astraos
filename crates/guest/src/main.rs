@@ -197,11 +197,11 @@ fn pages(home: &Path) -> PathBuf {
 }
 /// The folder the browser of the system keeps things in.
 fn profile(installs: &str, profiles: &str) -> Option<String> {
-    let get = |t: &str, k: &str| t.lines().find_map(|l| l.strip_prefix(k)?.strip_prefix('=')).map(|v| v.trim().to_string()); if let Some(p) = get(installs, "Default") { return Some(p); }
+    let get = |t: &str, k: &str| t.lines().find_map(|l| l.strip_prefix(k)?.strip_prefix('=')).map(|v| v.trim().to_string()); let of = profiles.split("\n[").map(|s| s.trim_start_matches('[')).find(|s| s.starts_with("Install") && get(s, "Default").is_some()).unwrap_or(""); if let Some(p) = get(installs, "Default").or_else(|| get(of, "Default")) { return Some(p); }
     let l: Vec<&str> = profiles.split("\n[").filter(|s| s.trim_start_matches('[').starts_with("Profile")).collect(); l.iter().find(|s| get(s, "Default").as_deref() == Some("1")).or(l.first()).and_then(|s| get(s, "Path"))
 }
 #[test] fn the_folder_of_the_browser() {
-    let p = "[Profile1]\nName=default\nIsRelative=1\nPath=a.default\nDefault=1\n\n[Profile0]\nName=default-release\nIsRelative=1\nPath=b.default-release\n\n[General]\nVersion=2\n"; assert_eq!(profile("[4F96D1932A9F858E]\nDefault=b.default-release\nLocked=1\n", p).as_deref(), Some("b.default-release")); assert_eq!(profile("", p).as_deref(), Some("a.default")); assert_eq!(profile("", ""), None);
+    let p = "[Profile1]\nName=default\nIsRelative=1\nPath=a.default\nDefault=1\n\n[Profile0]\nName=default-release\nIsRelative=1\nPath=b.default-release\n\n[General]\nVersion=2\n"; assert_eq!(profile("[4F96D1932A9F858E]\nDefault=b.default-release\nLocked=1\n", p).as_deref(), Some("b.default-release")); assert_eq!(profile("", p).as_deref(), Some("a.default")); assert_eq!(profile("", &format!("[Install4F96D1932A9F858E]\nDefault=b.default-release\nLocked=1\n\n{p}")).as_deref(), Some("b.default-release")); assert_eq!(profile("", ""), None);
     let h = std::env::temp_dir().join(format!("astra-pages-{}", std::process::id())); let _ = std::fs::remove_dir_all(&h); assert_eq!(pages(&h), h.join(".local/share/astra/planet"));
     let old = h.join(".mozilla/firefox/a.default"); std::fs::create_dir_all(&old).unwrap(); std::fs::write(h.join(".mozilla/firefox/profiles.ini"), "[Profile0]\nPath=a.default\nDefault=1\n").unwrap(); assert_eq!(pages(&h), old); std::fs::create_dir_all(h.join(".local/share/astra/planet")).unwrap(); assert_eq!(pages(&h), h.join(".local/share/astra/planet")); let _ = std::fs::remove_dir_all(&h);
 }
