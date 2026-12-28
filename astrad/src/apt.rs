@@ -36,6 +36,8 @@ pub fn added(had: &str, auto: &str, ours: &str) -> Vec<String> {
     list(had).into_iter().filter(|n| !ours.contains(n) && !by.contains(n) && !n.starts_with("linux-image-") && !n.starts_with("linux-headers-")).map(String::from).collect()
 }
 #[test] fn what_somebody_added() { let p = |n: &str| format!("Package: {n}\nStatus: install ok installed\nVersion: 1\n\n"); assert_eq!(added(&[p("bash"), p("htop"), p("libhtop"), "Package: gone\nStatus: deinstall ok config-files\n\n".into(), p("linux-image-7.3.8+deb13-amd64")].concat(), "Package: libhtop\nArchitecture: amd64\nAuto-Installed: 1\n", &p("bash")), ["htop"]); }
+/// One of universev2, which Debian does not have (crates/tpkg).
+pub fn tpkg(n: &str) -> Result<(), String> { let _one = work::PACKS.lock().unwrap_or_else(|e| e.into_inner()); if !Path::new("/var/tpkg/lists").exists() { let _ = command("tpkg", &["update"]).stdout(Stdio::null()).status(); } let o = command("tpkg", &["install", "-y", n]).output().map_err(|e| format!("tpkg: {e}"))?; if o.status.success() { return Ok(()); } let e = String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or("").to_string(); if e.contains("unable to locate") || e.contains("FreeTNU") || e.contains(" is in ") || e.contains("without it") || e.contains("already") { log(&format!("packages: {e}")); return Ok(()); } Err(e) }
 /// Is there a package of this name?
 pub fn knows(n: &str) -> bool { Command::new("apt-cache").args(["show", "--no-all-versions", n]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success()) }
 /// What a power cut has left half done is brought to its end.

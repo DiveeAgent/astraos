@@ -12,7 +12,7 @@ pub struct Apps { pub all: Vec<App>, /// running, but not installed
     rest: Vec<App>, stamp: Vec<Option<std::time::SystemTime>> }
 
 fn dirs() -> Vec<PathBuf> { let mut v = vec![PathBuf::from("/System/Applications"), crate::conf::home().join("Applications")]; if let Some(d) = std::env::var_os("ASTRA_APPS") { v = vec![d.into()]; } v }
-fn desktops() -> Vec<PathBuf> { let h = crate::conf::home(); vec!["/usr/share/applications".into(), "/var/lib/flatpak/exports/share/applications".into(), h.join(".local/share/flatpak/exports/share/applications"), h.join(".local/share/applications")] }
+fn desktops() -> Vec<PathBuf> { let h = crate::conf::home(); vec!["/var/tpkg/share/applications".into(), "/usr/local/share/applications".into(), "/usr/share/applications".into(), "/var/lib/flatpak/exports/share/applications".into(), h.join(".local/share/flatpak/exports/share/applications"), h.join(".local/share/applications")] }
 
 impl Apps {
     /// Look again if a folder has changed. true: something is new.
@@ -62,6 +62,7 @@ fn desktop(p: &Path, lang: &str) -> Option<App> {
     if g("NoDisplay").as_deref() == Some("true") || g("Hidden").as_deref() == Some("true") || g("Type").as_deref() != Some("Application") { return None; }
     // (its entry is here, but not the program: a package that lies about after it was removed)
     if g("TryExec").is_some_and(|x| !x.is_empty() && if x.starts_with('/') { !Path::new(&x).exists() } else { !std::env::var("PATH").unwrap_or_default().split(':').any(|d| Path::new(d).join(&x).exists()) }) { return None; }
+    if g("Exec").is_some_and(|x| { let w = x.trim_start_matches('"').split([' ', '"']).next().unwrap_or("").to_string(); w.starts_with('/') && !Path::new(&w).exists() }) { return None; }
     let icon = icon_file(&g("Icon").unwrap_or_default()); let icon = if icon == "app" { icon } else { format!("plate:{icon}") }; let c = g("Categories").unwrap_or_default(); let cat = [("Game", "games"), ("Graphics", "create"), ("AudioVideo", "media"), ("Office", "work"), ("Network", "internet"), ("Development", "develop"), ("Education", "learn")].iter().find(|x| c.contains(x.0)).map_or("tools", |x| x.1);
     Some(App { id: p.file_stem()?.to_string_lossy().into(), name: g(&format!("Name[{lang}]")).or(g("Name"))?, icon, path: p.into(), cat: cat.into(), words: g("Keywords").unwrap_or_default(), exec: g("Exec")?, opens: kinds(&g("MimeType").unwrap_or_default()), developer: !p.to_string_lossy().contains("flatpak"), term: g("Terminal").as_deref() == Some("true"), wm: g("StartupWMClass").unwrap_or_default(), strong: g("PrefersNonDefaultGPU").as_deref() == Some("true"), ..Default::default() })
 }
@@ -84,6 +85,6 @@ fn kinds(mime: &str) -> Vec<String> {
     assert_eq!(a.opens("html", None), Some("browser")); assert_eq!(a.opens("html", Some("org.mozilla.firefox")), Some("org.mozilla.firefox")); assert_eq!(a.opens("http", Some("gone")), Some("browser")); assert_eq!(a.opens("zip", None), None);
 }
 fn icon_file(n: &str) -> String {
-    if n.starts_with('/') { return n.into(); } let h = crate::conf::home().join(".local/share/flatpak/exports/share/icons"); let roots = [h, crate::conf::home().join(".local/share/icons"), "/var/lib/flatpak/exports/share/icons".into(), "/usr/share/icons".into()];
+    if n.starts_with('/') { return n.into(); } let h = crate::conf::home().join(".local/share/flatpak/exports/share/icons"); let roots = [h, crate::conf::home().join(".local/share/icons"), "/var/lib/flatpak/exports/share/icons".into(), "/usr/share/icons".into(), "/var/tpkg/share/icons".into()];
     for r in &roots { for s in ["512x512", "256x256", "192x192", "128x128", "96x96", "64x64", "48x48", "32x32"] { let p = r.join(format!("hicolor/{s}/apps/{n}.png")); if p.exists() { return p.display().to_string(); } } let p = r.join(format!("hicolor/scalable/apps/{n}.svg")); if p.exists() { return p.display().to_string(); } } let p = format!("/usr/share/pixmaps/{n}.png"); if Path::new(&p).exists() { p } else { "app".into() }
 }

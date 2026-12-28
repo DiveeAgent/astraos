@@ -1,0 +1,6 @@
+# repo NAME ADDRESS [suite] [options]
+#
+# universev2: the signed list lies in its git repository, the packages beside its
+# releases. tpkg checks the signature with the keys in /etc/tpkg/keys, and the sum
+# of every package.
+repo universe https://github.com/tnuproject/universev2

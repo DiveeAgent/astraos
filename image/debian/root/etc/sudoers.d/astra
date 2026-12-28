@@ -1,2 +1,3 @@
 # Whoever has set the computer up may do everything, with their own password.
+Defaults secure_path="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/var/tpkg/bin"
 %wheel ALL=(ALL:ALL) ALL

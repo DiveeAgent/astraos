@@ -120,6 +120,7 @@ def deb():
     for d in ["/root", "/debian/root"]: shutil.copytree(HERE + d, STAGE, dirs_exist_ok=True, symlinks=True, ignore=shutil.ignore_patterns(".DS_Store"))
     for q in glob.glob(f"{ROOT}/build/qt{SUFFIX}/*/libqastra.so"): v = os.path.basename(os.path.dirname(q)); write(f"usr/lib/{ARCH}-linux-gnu/{v}/plugins/styles/libqastra.so", open(q, "rb").read())
     for n in ["init", "poweroff", "reboot", "halt", "shutdown", "telinit", "runlevel"]: link("/System/Core/astra-init", "usr/sbin/" + n)
+    write("usr/bin/tpkg", open(OURS + "/tpkg", "rb").read(), 0o755)
     link("/System/Core/astra-init", "usr/local/bin/systemctl"); link("/System/Core/astra-init", "usr/local/sbin/service"); link("/System/Core/astra-update", "usr/sbin/astra-update")
     # who we are (the file of Debian is put aside: debian/preinst)
     write("usr/lib/os-release", f'NAME="astraOS"\nID=astraos\nID_LIKE=debian\nVERSION="{VERSION}"\nVERSION_ID={VERSION}\nVERSION_CODENAME=trixie\nPRETTY_NAME="astraOS {VERSION}"\nVARIANT_ID=astra\nHOME_URL="{SITE}"\nSUPPORT_URL="{SITE}"\nBUG_REPORT_URL="{SOURCE}/issues"\nBUILD_ID={time.strftime("%Y%m%d")}\n')

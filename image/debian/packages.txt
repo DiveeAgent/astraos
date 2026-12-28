@@ -42,3 +42,5 @@ firefox-esr
 # programs for Linux: letters, the looks of their windows, containers
 fonts-noto-core fonts-noto-color-emoji fonts-dejavu-core fontconfig adwaita-icon-theme gsettings-desktop-schemas libglib2.0-bin
 flatpak xdg-desktop-portal xdg-desktop-portal-gtk xdg-utils xdg-user-dirs bubblewrap shared-mime-info desktop-file-utils libfuse2t64 fuse3
+# (the small tools for the packages of tpkg: crates/tpkg/src/room.rs)
+busybox-static

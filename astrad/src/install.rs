@@ -180,7 +180,7 @@ pub fn later() {
     if crate::device::live() { return; } had(); let list = format!("/{AGAIN}"); if !Path::new(&list).exists() { return; }
     std::thread::spawn(move || { let mut wait = 30; loop {
         std::thread::sleep(Duration::from_secs(wait)); wait = (wait * 2).min(1800); if crate::apt::update().is_err() { continue; } let mut left = vec![];
-        for n in text(&list).lines().filter(|n| !n.is_empty()) { let r = if crate::work::market(n) { if crate::drivers::have(n) { continue; } crate::work::fetch(n, &mut |_| {}).map(|_| ()) } else if crate::apt::knows(n) { let _one = crate::work::PACKS.lock().unwrap_or_else(|e| e.into_inner()); crate::apt::install(&[n], &mut |_| {}) } else { log(&format!("packages: {n}: there is none of this name")); continue }; if let Err(x) = r { log(&format!("packages: {n}: {x}")); left.push(n.to_string()); } }
+        for n in text(&list).lines().filter(|n| !n.is_empty()) { let r = if crate::work::market(n) { if crate::drivers::have(n) { continue; } crate::work::fetch(n, &mut |_| {}).map(|_| ()) } else if crate::apt::knows(n) { let _one = crate::work::PACKS.lock().unwrap_or_else(|e| e.into_inner()); crate::apt::install(&[n], &mut |_| {}) } else { crate::apt::tpkg(n) }; if let Err(x) = r { log(&format!("packages: {n}: {x}")); left.push(n.to_string()); } }
         if left.is_empty() { let _ = fs::remove_file(&list); return; } let _ = fs::write(&list, left.join("\n") + "\n"); if wait == 1800 { return; }
     } });
 }
