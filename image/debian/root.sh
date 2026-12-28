@@ -22,8 +22,8 @@ for l in en_US en_GB it_IT es_ES fr_FR de_DE pt_PT pt_BR; do echo "$l.UTF-8 UTF-
 in_ usermod -p '!' root; : > "$r/etc/machine-id"; rm -f "$r/var/lib/dbus/machine-id"; ln -s /etc/machine-id "$r/var/lib/dbus/machine-id"; : > "$r/etc/issue"; : > "$r/etc/issue.net"; : > "$r/etc/motd"; rm -f "$r"/etc/ssh/ssh_host_*
 printf '# written when astraOS is installed\n' > "$r/etc/fstab"; ln -sf /run/NetworkManager/resolv.conf "$r/etc/resolv.conf"; ln -sf ../proc/self/mounts "$r/etc/mtab" 
 in_ update-mime-database /usr/share/mime 2>/dev/null || true; in_ fc-cache -s >/dev/null 2>&1 || true
-# the shops of programs are known from the start
-in_ flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || echo "flathub: not now"
+# Flathub is known from the start (/etc/flatpak/remotes.d)
+in_ flatpak remotes --system | grep flathub
 if [ "$try" = test ]; then
 	in_ usermod -p '' root; t=ttyS0; [ -e "$r/usr/lib/grub/x" ] || case $(in_ dpkg --print-architecture) in arm64) t=ttyAMA0;; esac
 	printf '[Service]\nDescription=Test console\nExec=/bin/sh -c "cd /root; export HOME=/root USER=root TERM=dumb; exec setsid -w -c /bin/bash -l </dev/%s >/dev/%s 2>&1"\nRestart=always\n' $t $t > "$r/System/Library/Astra/services/test.service"

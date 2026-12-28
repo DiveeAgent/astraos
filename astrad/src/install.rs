@@ -175,9 +175,12 @@ fn had() {
     let f = "/var/lib/astra-had"; let t = text(f); if t.is_empty() { return; } let list = format!("/{AGAIN}"); let mut l: Vec<String> = text(&list).lines().map(String::from).collect(); for n in t.lines().map(str::trim).filter(|n| !n.is_empty()) { if !l.iter().any(|x| x == n) { l.push(n.into()); } }
     if put(&list, (l.join("\n") + "\n").as_bytes()).is_ok() { let _ = fs::rename(f, "/var/lib/astra/had"); }
 }
+/// Flathub is known to Flatpak for everybody, also where its list came along from an older system: it takes what is in
+/// /etc/flatpak/remotes.d, once, when an administrator starts it. Whoever removes it there does not get it again.
+fn shop() { if !text("/var/lib/flatpak/repo/config").contains("xa.applied-remotes") { std::thread::spawn(|| { let _ = Command::new("flatpak").args(["remotes", "--system"]).env("LC_ALL", "C").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status(); }); } }
 /// After installing anew, and after the first version with Linux, what people had added comes back by itself.
 pub fn later() {
-    if crate::device::live() { return; } had(); let list = format!("/{AGAIN}"); if !Path::new(&list).exists() { return; }
+    if crate::device::live() { return; } shop(); had(); let list = format!("/{AGAIN}"); if !Path::new(&list).exists() { return; }
     std::thread::spawn(move || { let mut wait = 30; loop {
         std::thread::sleep(Duration::from_secs(wait)); wait = (wait * 2).min(1800); if crate::apt::update().is_err() { continue; } let mut left = vec![];
         for n in text(&list).lines().filter(|n| !n.is_empty()) { let r = if crate::work::market(n) { if crate::drivers::have(n) { continue; } crate::work::fetch(n, &mut |_| {}).map(|_| ()) } else if crate::apt::knows(n) { let _one = crate::work::PACKS.lock().unwrap_or_else(|e| e.into_inner()); crate::apt::install(&[n], &mut |_| {}) } else { crate::apt::tpkg(n) }; if let Err(x) = r { log(&format!("packages: {n}: {x}")); left.push(n.to_string()); } }
