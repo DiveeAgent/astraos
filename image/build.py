@@ -162,6 +162,7 @@ def art():
 
 LOOK = """timeout: 0
 quiet: no
+terse: yes
 verbose: no
 editor_enabled: no
 interface_help_hidden: yes
