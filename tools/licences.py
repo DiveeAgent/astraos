@@ -9,6 +9,10 @@ import json, os, re, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT + "/image")
 
+# what a source says only in words, not in a form that programs read
+WORDS = {"amd64-microcode": "AMD's licence for microcode (redistributable)", "fontconfig": "HPND and MIT", "libxcrypt": "LGPL-2.1-or-later", "orc": "BSD-3-Clause", "python3-defaults": "PSF-2.0", "unzip": "Info-ZIP", "zip": "Info-ZIP"}
+X11 = r"(libx\w+|libice|libsm|libfontenc|libdrm|pixman|x11-xkb-utils|xkeyboard-config|xorg-server|xwayland)$"
+
 def main():
     p = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "build/image/packages.list")
     system = [["linux", "7.3", "GPL-2.0-only WITH Linux-syscall-note", "https://kernel.org", "https://sources.debian.org/src/linux/"]]
@@ -16,6 +20,7 @@ def main():
         n, v, _, home, src, sv, lic = (l.rstrip("\n").split("\t") + [""] * 7)[:7]
         if n == "astraos": continue
         if n == "protontnu": system.append([n, v, lic or "BSD-3-Clause, LGPL-2.1-or-later and others", "https://github.com/tnuproject/protontnu", "https://github.com/tnuproject/protontnu"]); continue
+        lic = lic or WORDS.get(src) or ("MIT" if re.match(X11, src) else "")
         system.append([n, v, lic, home, f"https://sources.debian.org/src/{src}/{sv.split(':')[-1]}/"])
     r = subprocess.run(["cargo", "metadata", "--format-version", "1", "--offline", "--locked"], capture_output=True, text=True, cwd=ROOT)
     if r.returncode: sys.exit("cargo metadata: " + r.stderr.strip()[-400:])
