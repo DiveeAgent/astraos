@@ -178,6 +178,9 @@ def ground():
     out once more, by itself, as it makes its own bundle for updates."""
     import filecmp, mkota
     bare = os.path.join(OUT, "ground"); v = freetnu()
+    # (27.0.8 went out with a kernel that called itself 0.1.0)
+    k = open(KERNEL, "rb").read()
+    if f"FreeTNU version {v} ".encode() not in k: sys.exit(f"the kernel is not of FreeTNU {v}: {re.findall(rb'FreeTNU version [0-9.]+', k)[:1]}")
     subprocess.run([sys.executable, "-c", "import sys, build_rootfs as b; b.STAGE, b.OUT, b.OFFLINE_PKGS = sys.argv[1], '/dev/null', []; b.main()", bare], check=True, stdout=subprocess.DEVNULL,
                    env={**os.environ, "PYTHONPATH": os.path.join(FREETNU, "tools"), "FREETNU_EDITION": "minimal", "FREETNU_ARCH": ARCH, "FREETNU_VERSION": v})
     here = base.STAGE; mkota.STAGE = bare; theirs = mkota.owned(); mkota.STAGE = here
