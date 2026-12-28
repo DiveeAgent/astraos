@@ -6,7 +6,8 @@ use serde_json::{json, Value};
 /// Someone who has come in on this device. Kept where only the person can read.
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
-pub struct Me { pub base: String, pub token: String, pub key: String, pub id: String, pub name: String, pub mail: String, pub device: String }
+pub struct Me { pub base: String, pub token: String, pub key: String, pub id: String, pub name: String, pub mail: String, pub device: String, /// what the server was told this computer is called
+    pub called: String }
 fn good(a: Answer) -> Result<Value, String> { if (200..300).contains(&a.code) { return Ok(a.json()); } let e = a.json()["error"].as_str().unwrap_or("").to_string(); Err(if a.code == 401 { "out".into() } else if a.code == 423 { "device".into() } else if e.is_empty() { format!("The server answers {}", a.code) } else { e }) }
 fn base(b: &str) -> Result<Url, String> { Url::read(b).ok_or_else(|| "The server address is not valid".into()) }
 fn post(b: &str, p: &str, v: &Value) -> Result<Value, String> { good(ask(&base(b)?, "POST", p, &[], Body::Json(v), None)?) }
@@ -20,7 +21,7 @@ pub fn plea(b: &str, v: &Value) -> Result<Value, String> { good(ask(&base(b)?.su
 /// (name, kind) as others will see this device.
 fn device(d: (&str, &str)) -> Value { json!({ "name": d.0, "kind": d.1 }) }
 impl Me {
-    fn of(b: &str, v: &Value, key: &Key) -> Me { let s = |k: &str| v[k].as_str().unwrap_or("").to_string(); Me { base: b.into(), token: s("token"), key: keys::b64(key), id: s("id"), name: s("name"), mail: s("mail"), device: s("device") } }
+    fn of(b: &str, v: &Value, key: &Key) -> Me { let s = |k: &str| v[k].as_str().unwrap_or("").to_string(); Me { base: b.into(), token: s("token"), key: keys::b64(key), id: s("id"), name: s("name"), mail: s("mail"), device: s("device"), called: String::new() } }
     /// A new account. The second is the way back, to be written down.
     pub fn new(b: &str, name: &str, mail: &str, word: &str, d: (&str, &str)) -> Result<(Me, String), String> { let n = keys::new(word); let v = post(b, "/api/id/new", &json!({ "name": name, "mail": mail, "salt": n.salt, "rounds": keys::ROUNDS, "auth": n.auth, "keys": n.keys, "back": n.back, "back_keys": n.back_keys, "device": device(d) }))?; Ok((Me::of(b, &v, &n.key), n.words)) }
     /// Err("code"): the number of the second step is wanted.

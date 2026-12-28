@@ -9,7 +9,7 @@ Le nom astraOS, son logo et nos services en ligne (astraID, le Market, la Musiqu
 Certaines parties ont été faites par d'autres, sous leurs propres licences : les pilotes des systèmes BSD et de Linux, Wine, et bien d'autres. Toutes sont énumérées sur {site}/licences et dans Réglages, sous Général, À propos.
 
 ## Ton ordinateur est activé
-Quand tu configures un nouvel ordinateur, il a besoin d'internet et demande à notre serveur d'être activé. Ensuite, il signale une fois par jour qu'il est toujours là. Un ordinateur sans connexion reste activé trente jours.
+Quand tu te connectes avec ton astraID sur un nouvel ordinateur, ou que tu y crées un compte, il demande à notre serveur d'être activé. Tant que personne ne le fait, il n'est pas activé : tu peux utiliser l'ordinateur, mais pas les astra Services. Une fois activé, il signale une fois par jour qu'il est toujours là. Un ordinateur sans connexion reste activé trente jours.
 
 Il envoie : une clé créée sur l'ordinateur ; les numéros que les fabricants ont donnés à la carte mère et aux cartes réseau, non pas tels quels mais sous forme de sommes irréversibles ; le modèle ; la version d'astraOS. Il n'envoie ni ton nom, ni tes fichiers, ni ce que tu fais, ni où tu es.
 
@@ -30,7 +30,7 @@ Un astraID peut être bloqué par les administrateurs quand il sert à nuire à 
 ## Ce que le système ne te laisse pas faire
 Comme sur un téléphone, une personne qui utilise astraOS n'a pas d'emblée les droits d'administrateur (root) : cela te protège des programmes qui voudraient prendre le contrôle de l'ordinateur. Les apps du Market, pour Linux et pour Windows s'installent sans eux.
 
-Qui veut ces droits peut les prendre, avec le mot de passe de l'ordinateur : avec le Terminal du Market, ou dans Réglages. Ils sont réservés aux experts. Dès lors, tu peux aussi casser le système ou perdre tes fichiers : ce qui en découle est à ta charge.
+Qui veut ces droits peut les prendre, avec le mot de passe de l'ordinateur : dans Réglages, sous Apps. Le Terminal fait partie du système et t'avertit quand tu l'ouvres. Ils sont réservés aux experts. Dès lors, tu peux aussi casser le système ou perdre tes fichiers : ce qui en découle est à ta charge.
 
 Ceux qui écrivent des programmes peuvent demander un astraID développeur, en disant pourquoi. Une personne décide. Il permet d'ouvrir les options développeur sur ses propres ordinateurs. Ces options se referment quand l'astraID n'est plus un astraID développeur.
 

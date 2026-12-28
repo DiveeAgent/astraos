@@ -599,3 +599,15 @@ Gentle
 Playful
 No version was found
 Terminal is for experts only. With it you give commands straight to the system, also as administrator (“sudo”). A wrong command can delete your files or leave astraOS unable to start, and nobody asks you again.
+The Market and the other astra Services stay off until you sign in with your astraID, in Settings.
+This is not a mail address
+There is an account with this address already
+The address or the password is not right
+This number is not right
+New accounts are closed for now
+This account has been stopped
+What is your name?
+This password would be too easy to guess
+Too many tries. Wait a little.
+The connection was lost
+The server is not responding

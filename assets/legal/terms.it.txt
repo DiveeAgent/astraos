@@ -9,7 +9,7 @@ Il nome astraOS, il suo logo e i nostri servizi online (astraID, il Market, Musi
 Alcune parti sono state fatte da altri, con licenze proprie: i driver dei sistemi BSD e di Linux, Wine e molte altre. Sono tutte elencate su {site}/licences e in Impostazioni, alla voce Generali, Informazioni.
 
 ## Il tuo computer viene attivato
-Quando configuri un computer nuovo serve internet: il computer chiede al nostro server di essere attivato. Poi una volta al giorno dice che c'è ancora. Senza connessione resta attivato per trenta giorni.
+Quando su un computer nuovo accedi con il tuo astraID, o crei un account, il computer chiede al nostro server di essere attivato. Finché nessuno lo fa non è attivato: puoi usare il computer, ma non gli astra Services. Una volta attivato, una volta al giorno dice che c'è ancora. Senza connessione resta attivato per trenta giorni.
 
 Invia: una chiave creata sul computer; i numeri che i produttori hanno dato alla scheda madre e alle schede di rete, non così come sono ma come somme che non si possono riportare indietro; il modello; la versione di astraOS. Non invia il tuo nome, i tuoi file, che cosa fai o dove sei.
 
@@ -30,7 +30,7 @@ Un astraID può essere bloccato dagli amministratori quando viene usato per fare
 ## Che cosa il sistema non ti lascia fare
 Come su un telefono, chi usa astraOS di norma non ha i diritti di amministratore (root): questo ti protegge dai programmi che vorrebbero prendere il controllo del computer. Le app del Market, per Linux e per Windows si installano senza.
 
-Chi vuole questi diritti può prenderli, con la password del computer: insieme al Terminale dal Market, oppure in Impostazioni. Sono solo per esperti. Da quel momento puoi anche rompere il sistema o perdere i tuoi file: quello che ne segue è a tuo carico.
+Chi vuole questi diritti può prenderli, con la password del computer: in Impostazioni, alla voce App. Il Terminale fa parte del sistema e ti avvisa quando lo apri. Sono solo per esperti. Da quel momento puoi anche rompere il sistema o perdere i tuoi file: quello che ne segue è a tuo carico.
 
 Chi scrive programmi può chiedere un astraID per sviluppatori, dicendo a che cosa serve. Decide una persona. Con quello si possono aprire le opzioni sviluppatore sui propri computer. Queste opzioni si richiudono quando l'astraID non è più da sviluppatore.
 

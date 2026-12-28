@@ -147,7 +147,7 @@ impl Drop for Stream { fn drop(&mut self) { self.home.streams.lock().unwrap().re
 
 #[cfg(test)]
 mod tests { use super::*;
-    fn me() -> Me { Me { base: "".into(), token: "".into(), key: keys::b64(&[7; 32]), id: "p".into(), name: "".into(), mail: "".into(), device: "".into() } }
+    fn me() -> Me { Me { called: "".into(), base: "".into(), token: "".into(), key: keys::b64(&[7; 32]), id: "p".into(), name: "".into(), mail: "".into(), device: "".into() } }
     #[test] fn names() { assert_eq!(tidy("../a/b.jpg"), "._a_b.jpg".trim_start_matches('.')); assert_eq!(tidy(""), "Phone"); assert!(near(&"192.168.1.4".parse().unwrap()) && !near(&"8.8.8.8".parse().unwrap()) && !near(&"127.0.0.1".parse().unwrap())); }
     /// A phone with several addresses: it takes one line and closes the others. Whichever it takes, it is the one we hear.
     #[test] fn the_line_on_which_the_phone_speaks() { for keep in 0..3 { let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap(); let a = l.local_addr().unwrap(); let t = std::thread::spawn(move || { let mut c: Vec<TcpStream> = (0..3).map(|_| { let mut c = l.accept().unwrap().0; let mut b = [0; 5]; c.read_exact(&mut b).unwrap(); assert_eq!(&b, b"hello"); c }).collect(); drop(l); let mut c = c.swap_remove(keep); std::thread::sleep(Duration::from_millis(60)); c.write_all(b"photo").unwrap(); });

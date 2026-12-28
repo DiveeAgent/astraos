@@ -38,7 +38,7 @@ fn hub(root: &std::path::Path) -> std::io::Result<()> {
 fn main() {
     if unsafe { libc::geteuid() } != 0 { eprintln!("astrad: only for the system itself"); std::process::exit(1); }
     // `astrad do WHAT JSON`: one thing, by hand
-    let v: Vec<String> = std::env::args().collect(); if v.len() == 3 && v[1] == "--keep-terminal" { if let Err(e) = people::keep_terminal(v[2].as_ref()) { log(&format!("Terminal: {e}")); std::process::exit(1); } return; }
+    let v: Vec<String> = std::env::args().collect();
     if v.len() > 2 && v[1] == "do" { let w = v.get(3).and_then(|t| serde_json::from_str(t).ok()).unwrap_or_default(); match work::work(&v[2], &w, &sock::Peer { pid: std::process::id() as i32, uid: 0, gid: 0 }, &mut |x| eprintln!("{x}")) { Ok(x) => println!("{x}"), Err(e) => { eprintln!("astrad: {e}"); std::process::exit(1); } } return; }
     unsafe { libc::signal(libc::SIGPIPE, libc::SIG_IGN); libc::signal(libc::SIGTERM, stop as extern "C" fn(i32) as usize); libc::signal(libc::SIGINT, stop as extern "C" fn(i32) as usize); }
     if device::live() { let _ = std::fs::write("/run/astra-live", ""); } if let Err(e) = sock::listen() { log(&format!("socket: {e}")); } if let Err(e) = hub("/var/lib/flatpak".as_ref()) { log(&format!("flatpak: {e}")); } device::watch(); if !device::live() { std::thread::spawn(work::cards); drivers::begin(); } web::keep(); install::later(); session::run();

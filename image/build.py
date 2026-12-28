@@ -132,9 +132,7 @@ def dress(test):
     chooser(b + "/startup.efi")
     write("System/Library/Astra/boot/limine.conf", limine("root=PARTUUID=@ROOT@ " + OPTIONS, ["start.splash"]))
     apps = path("System/Applications"); os.makedirs(apps, exist_ok=True)
-    for f in ours:
-        # (Terminal is only for those who fetch it from the Market)
-        if os.path.basename(f) != "Terminal.apkg": shutil.copyfile(f, os.path.join(apps, os.path.basename(f)))
+    for f in ours: shutil.copyfile(f, os.path.join(apps, os.path.basename(f)))
     sys.path.insert(0, HERE); import icons; icons.put(ROOT + "/assets/icons/png", path("usr/share/icons/Astra"))
     if os.path.isdir(HERE + "/root"): shutil.copytree(HERE + "/root", STAGE, dirs_exist_ok=True, symlinks=True)
     # who we are
@@ -293,10 +291,6 @@ if grep -q -e '{SOURCE.split("github.com/")[-1]}' -e '://bank[.]' /etc/tnu-updat
     cat > /etc/tnu-update.conf <<'END'
 {GROUND}END
     rm -f /etc/tnu-update/keys/astraos.pub /var/tnu-update/incoming/*
-fi
-# since then Terminal comes from the Market. Whoever could use it keeps it
-if [ -e /System/Applications/Terminal.apkg ]; then
-    /System/Core/astrad --keep-terminal /System/Applications/Terminal.apkg && rm -rf /System/Applications/Terminal.apkg
 fi
 """.encode(), 0o755)
         mkota.add_system(t, now, mkota.owned())

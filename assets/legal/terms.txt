@@ -9,7 +9,7 @@ The name astraOS, its logo and our online services (astraID, the Market, Music i
 Some parts were made by others, under licences of their own: the drivers from the BSD systems and from Linux, Wine, and many more. All of them are listed on {site}/licences and in Settings, under General, About.
 
 ## Your computer is activated
-When you set up a new computer it needs the internet, and asks our server to be activated. After that it says once a day that it is still there. A computer without a connection stays activated for thirty days.
+When you sign in with your astraID on a new computer, or make an account there, it asks our server to be activated. Until somebody does, it is not activated: you can use the computer, but not the astra Services. Once it is activated it says once a day that it is still there. A computer without a connection stays activated for thirty days.
 
 It sends: a key that was made on the computer; the numbers that the makers gave to the board and to the network cards, not as they are but as sums that cannot be turned back; the model; the version of astraOS. It does not send your name, your files, what you do or where you are.
 
@@ -30,7 +30,7 @@ An astraID can be stopped by the administrators when it is used to harm others, 
 ## What the system does not let you do
 As on a phone, whoever uses astraOS does not have the rights of the administrator (root) by default: this protects you from programs that would take over the computer. Apps from the Market, for Linux and for Windows are installed without them.
 
-Whoever wants these rights can take them, with the password of the computer: together with the Terminal from the Market, or in Settings. They are for experts only. From then on you can also break the system or lose your files: what follows from that is up to you.
+Whoever wants these rights can take them, with the password of the computer: in Settings, under Apps. The Terminal is part of the system and warns you when it is opened. They are for experts only. From then on you can also break the system or lose your files: what follows from that is up to you.
 
 Whoever writes programs can ask for an astraID for developers, saying what for. A person decides. With it the developer options can be opened on your own computers. These options close again when the astraID is no longer one for developers.
 

@@ -1,19 +1,8 @@
 // Installing, updating and removing. Each of the three kinds has its own way.
 
-// ---- whoever wants an app has an astraID here; what is for experts says so first
-let EXPERT = [terminal: "Terminal is for experts only. With it you give commands straight to the system, also as administrator (“sudo”). A wrong command can delete your files or leave astraOS unable to start, and nobody asks you again."]
-state wants = none
-func want(a) {
-    if (try link("look") ?? none)?.me == none { wants = [kind: "id"]; return }
-    if EXPERT[a.id] == none { get(a); return }
-    let r = try board.root("admin.look", [:]) ?? [:]; wants = [kind: "expert", app: a, own: r.ask, v: "", wrong: "", busy: false]
-}
-/// The password is right: now it is fetched, and with it come the rights of the administrator.
-func sure() {
-    let q = wants; if q.busy or q.v.empty { return }; q.busy = true; q.wrong = ""
-    try { board.root("admin.sure", [word: q.v]) } catch e { q.busy = false; q.v = ""; q.wrong = why(e); return }
-    wants = none; get(q.app); if jobs[q.app.id]?.wrong == none { try { board.root("admin", [on: true, word: q.v]) } catch e { alert("Something went wrong", e) } }
-}
+// ---- whoever wants an app has an astraID here
+state wants = false
+func want(a) { if (try link("look") ?? none)?.me == none { wants = true } else { get(a) } }
 
 func job(id, part, text = "") { jobs[id] = [part: part, text: text] }
 func done_(a, wrong_ = none) { if wrong_ != none { jobs[a.id] = [wrong: wrong_] } else { jobs[a.id] = none }; board.ask("refresh"); have_() }

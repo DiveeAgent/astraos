@@ -9,7 +9,7 @@ El nombre astraOS, su logotipo y nuestros servicios en línea (astraID, el Marke
 Algunas partes las han hecho otros, con sus propias licencias: los controladores de los sistemas BSD y de Linux, Wine y muchas más. Todas están en {site}/licences y en Ajustes, en General, Acerca de.
 
 ## Tu ordenador se activa
-Cuando configuras un ordenador nuevo necesita internet y pide a nuestro servidor que lo active. Después avisa una vez al día de que sigue ahí. Un ordenador sin conexión sigue activado durante treinta días.
+Cuando inicias sesión con tu astraID en un ordenador nuevo, o creas allí una cuenta, el ordenador pide a nuestro servidor que lo active. Mientras nadie lo haga no está activado: puedes usar el ordenador, pero no los astra Services. Una vez activado, avisa una vez al día de que sigue ahí. Un ordenador sin conexión sigue activado durante treinta días.
 
 Envía: una clave creada en el ordenador; los números que los fabricantes dieron a la placa y a las tarjetas de red, no tal cual, sino como sumas que no se pueden invertir; el modelo; la versión de astraOS. No envía tu nombre, tus archivos, lo que haces ni dónde estás.
 
@@ -30,7 +30,7 @@ Los administradores pueden bloquear un astraID cuando se usa para hacer daño a 
 ## Qué no te deja hacer el sistema
 Como en un teléfono, quien usa astraOS no tiene de entrada permisos de administrador (root): esto te protege de los programas que querrían hacerse con el ordenador. Las apps del Market, de Linux y de Windows se instalan sin ellos.
 
-Quien quiera estos permisos puede obtenerlos, con la contraseña del ordenador: junto con el Terminal del Market o en Ajustes. Son solo para expertos. Desde entonces también puedes estropear el sistema o perder tus archivos: lo que resulte de ello corre de tu cuenta.
+Quien quiera estos permisos puede obtenerlos, con la contraseña del ordenador: en Ajustes, en Apps. El Terminal forma parte del sistema y te avisa al abrirlo. Son solo para expertos. Desde entonces también puedes estropear el sistema o perder tus archivos: lo que resulte de ello corre de tu cuenta.
 
 Quien escribe programas puede solicitar un astraID de desarrollador, diciendo para qué. Decide una persona. Con él se pueden abrir las opciones de desarrollador en los propios ordenadores. Estas opciones se cierran de nuevo cuando el astraID deja de ser de desarrollador.
 

@@ -9,7 +9,7 @@ Der Name astraOS, sein Logo und unsere Online-Dienste (astraID, der Market, Musi
 Einige Teile wurden von anderen gemacht, unter eigenen Lizenzen: die Treiber aus den BSD-Systemen und aus Linux, Wine und vieles mehr. Alle stehen auf {site}/licences und in den Einstellungen unter Allgemein, Über.
 
 ## Dein Computer wird aktiviert
-Wenn du einen neuen Computer einrichtest, braucht er das Internet und bittet unseren Server um die Aktivierung. Danach meldet er sich einmal am Tag. Ein Computer ohne Verbindung bleibt dreißig Tage aktiviert.
+Wenn du dich auf einem neuen Computer mit deiner astraID anmeldest oder dort einen Account anlegst, bittet er unseren Server um die Aktivierung. Solange das niemand tut, ist er nicht aktiviert: Du kannst den Computer benutzen, aber nicht die astra-Dienste. Ist er aktiviert, meldet er sich einmal am Tag. Ein Computer ohne Verbindung bleibt dreißig Tage aktiviert.
 
 Er sendet: einen Schlüssel, der auf dem Computer gemacht wurde; die Nummern, die die Hersteller der Hauptplatine und den Netzwerkkarten gegeben haben, nicht wie sie sind, sondern als Summen, die sich nicht zurückrechnen lassen; das Modell; die Version von astraOS. Er sendet nicht deinen Namen, deine Dateien, was du tust oder wo du bist.
 
@@ -30,7 +30,7 @@ Eine astraID kann von den Administratoren gesperrt werden, wenn sie benutzt wird
 ## Was dich das System nicht tun lässt
 Wie auf einem Telefon hat, wer astraOS benutzt, von sich aus nicht die Rechte des Administrators (root): Das schützt dich vor Programmen, die den Computer übernehmen wollen. Apps aus dem Market, für Linux und für Windows werden ohne sie installiert.
 
-Wer diese Rechte will, kann sie sich mit dem Passwort des Computers nehmen: zusammen mit dem Terminal aus dem Market oder in den Einstellungen. Sie sind nur für Experten. Von da an kannst du das System auch kaputt machen oder deine Dateien verlieren: Was daraus folgt, liegt bei dir.
+Wer diese Rechte will, kann sie sich mit dem Passwort des Computers nehmen: in den Einstellungen unter Apps. Das Terminal ist Teil des Systems und warnt dich beim Öffnen. Sie sind nur für Experten. Von da an kannst du das System auch kaputt machen oder deine Dateien verlieren: Was daraus folgt, liegt bei dir.
 
 Wer Programme schreibt, kann eine astraID für Entwickler beantragen und sagen, wofür. Ein Mensch entscheidet. Mit ihr lassen sich auf den eigenen Computern die Entwickleroptionen öffnen. Diese Optionen schließen sich wieder, wenn die astraID keine mehr für Entwickler ist.
 

@@ -30,7 +30,10 @@ impl Board {
     /// Ask astrad about the activation: what it knows ("device"), or anew.
     pub fn device_ask(&mut self, what: &'static str) { let tx = self.host.tx.clone(); let demo = self.host.demo; self.host.job(move || { let r = if demo { crate::host::demo_device() } else { crate::host::root(what, Value::Null) }; let _ = tx.send((0, 9, r)); crate::wake(); }); }
     pub fn device_is(&mut self, v: Value) {
-        let old = std::mem::replace(&mut self.device, v); let d = &self.device; if d["state"] == "refused" && old["state"] == "active" { let (a, b) = (crate::lang::t("This computer was refused"), crate::lang::t(crate::setup::why(d["why"].as_str().unwrap_or("")))); self.notify_own("shield-warning.fill", &a, &b); }
+        let old = std::mem::replace(&mut self.device, v); let d = &self.device; let known = old["state"].is_string();
+        // (somebody has come in with their astraID, and with that the computer was activated: what waited for it goes on)
+        if d["state"] == "active" && known && old["state"] != "active" { let _ = self.link.ask(0, 5, "wake", Value::Null); if old["state"] == "" { let (a, b) = (crate::lang::t("Your computer is activated"), crate::lang::t("The Market, astraID and all other astra Services are ready for you.")); self.notify_own("seal-check.fill", &a, &b); } }
+        let d = &self.device; if d["state"] == "refused" && known && old["state"] != "refused" { let (a, b) = (crate::lang::t("This computer was refused"), crate::lang::t(crate::setup::why(d["why"].as_str().unwrap_or("")))); self.notify_own("shield-warning.fill", &a, &b); }
         // (the options close when the astraID is no longer one for developers)
         if self.conf.developer && self.device["developer"] == false { self.conf.developer = false; self.conf.save(); self.apply("developer"); self.apps.forget(); self.apps.refresh(false, &self.conf.lang); } self.stale = true;
     }

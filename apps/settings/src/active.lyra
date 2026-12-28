@@ -9,10 +9,11 @@ let WHY = [
 ]
 func look_() { looks_ = true; try { device = board.ask("device", [do: "check"]) } catch e { alert("The server cannot be reached", e) }; looks_ = false }
 component active() { leaf("Activation", "general") {
+    let new = id.me == none and device.state != "active" and device.state != "refused" and device.state != "old"
     let no = device.state == "refused"; let yes = device.state == "active"
     group { row(gap: 14) { symbol(yes ? "seal-check" : no ? "shield-warning" : "cloud-slash", 34).color(yes ? .green : no ? .orange : .text2)
-        column(gap: 3) { text(yes ? "This computer is activated" : no ? "This computer was refused" : "This computer is not activated yet", 17).weight(600); text(yes ? "astraID, the Market and all other astra Services work." : no ? (WHY[device.why] ?? "The server did not accept this computer.") : "Activation completes automatically when the server can be reached.", 12.5).color(.text2) }.fillWidth()
-        if looks_ { ring(none, 20) } else { button("Check again") { look_() } }
+        column(gap: 3) { text(yes ? "This computer is activated" : no ? "This computer was refused" : "This computer is not activated yet", 17).weight(600); text(yes ? "astraID, the Market and all other astra Services work." : no ? (WHY[device.why] ?? "The server did not accept this computer.") : new ? "Sign in with your astraID to activate it. Until then the Market and the other astra Services stay off." : "Activation completes automatically when the server can be reached.", 12.5).color(.text2) }.fillWidth()
+        if looks_ { ring(none, 20) } else if new { button("Sign In…", style: .main) { page = "id" } } else { button("Check again") { look_() } }
     }.padding(14) }
     if no {
         group { setting("Until", symbol: "calendar-blank.fill", color: hue.red) { small(when(device.until, as: "d MMMM yyyy")) }; setting("Unavailable services", symbol: "cloud-slash.fill", color: hue.grey, sub: "astraID, the Market, cloud music and PetalDrop. Your files, apps and system updates are not affected.") }
@@ -26,7 +27,7 @@ component active() { leaf("Activation", "general") {
             }.padding(14) }
         } }
     }
-    group { if (device.checked ?? 0) > 0 { setting("Last checked", symbol: "clock.fill", color: hue.blue) { small(ago(device.checked)) } }; setting("Computer ID", symbol: "fingerprint.bold", color: hue.indigo, sub: "Derived from the hardware and a unique key. It contains no personal information.") { small(device.id ?? "").mono() } }
+    group { if (device.checked ?? 0) > 0 { setting("Last checked", symbol: "clock.fill", color: hue.blue) { small(ago(device.checked)) } }; if (device.id ?? "") != "" { setting("Computer ID", symbol: "fingerprint.bold", color: hue.indigo, sub: "Derived from the hardware and a unique key. It contains no personal information.") { small(device.id).mono() } } }
     small("astraOS is activated once per computer and verified once a day. Without a connection, activation remains valid for 30 days.").padding(4, 0)
 } }
 
@@ -40,7 +41,7 @@ component developer() { leaf("Developer options", "apps") {
     else if m?.state == "yes" {
         group { setting("Developer options", symbol: "terminal-window.fill", color: hue.ink, sub: "On this computer") { if looks_ { ring(none, 18) }; toggle(conf.developer) { v in turnDev(v) } } }
         if conf.developer {
-            group { setting("Terminal", symbol: "terminal-window.fill", color: hue.ink, onTap: { if (try board.ask("apps") ?? []).some({ it.id == "terminal" }) { board.launch("terminal", []) } else { board.launch("market", ["app:terminal"]) } }) { symbol("caret-right", 14).color(.text3) }; setting("Astra Code", symbol: "brackets-curly.bold", color: hue.blue, onTap: { board.launch("code", []) }) { symbol("caret-right", 14).color(.text3) } }
+            group { setting("Terminal", symbol: "terminal-window.fill", color: hue.ink, onTap: { board.launch("terminal", []) }) { symbol("caret-right", 14).color(.text3) }; setting("Astra Code", symbol: "brackets-curly.bold", color: hue.blue, onTap: { board.launch("code", []) }) { symbol("caret-right", 14).color(.text3) } }
             group("Linux Apps") { packages() }
             small("Use “sudo” in Terminal to run commands as administrator. Your password is required.").padding(4, 0)
         }

@@ -8,7 +8,7 @@ let KEPT = [
 ]
 func link(do_, with = none) { return board.ask("id", [do: do_, with: with]) }
 func idLook() { id = try link("look") ?? [:] }
-func things_() { try { let me = link("call", [path: "/api/id/me"]); let d = link("call", [path: "/api/id/devices"]); things = [me: me, devices: d] } catch e { things = things ?? [error: e] } }
+func things_() { try { let me = link("call", [path: "/api/id/me"]); let d = link("call", [path: "/api/id/devices"]); things = [me: me, devices: d] } catch e { things = things ?? [error: e == "device" ? "This computer is not activated yet" : e] } }
 func ago(x) { let s = now() - x; return s < 90 ? t("just now") : s < 3600 ? t("{} minutes ago", (s / 60).round()) : s < 86400 ? t("{} hours ago", (s / 3600).round()) : when(x, as: "d MMM") }
 func gb(n) { return n >= 1000000000 ? (n / 1000000000).round(1) + " GB" : n >= 1000000 ? (n / 1000000).round() + " MB" : (n / 1000).round() + " KB" }
 func kept(k) { return (id.kinds ?? [:])[k] ?? [:] }
@@ -39,6 +39,7 @@ component entrance() {
 }
 component mine() {
     column(gap: 6, align: .center) { avatar(faceOf(), 84).tip("Change the picture").onTap { page = "account" }.press(0.94); text(id.me.name, 20).weight(600); small(id.me.mail) }.fillWidth().padding(4)
+    if device.state != none and device.state != "active" { group { setting(device.state == "refused" ? "This computer was refused" : "This computer is not activated yet", symbol: "shield-warning.fill", color: hue.orange, sub: "Until it is, nothing is synced here.") { if looks_ { ring(none, 18) } else { button("Activation…") { page = "active" } } } } }
     for k in KEPT.filter({ (kept(it.id).ask ?? 0) > 0 }) {
         group { row(gap: 14) { appIcon(k.id, 44); column(gap: 3) { text(t("{} are missing here", kept(k.id).ask), 14.5).weight(600); text("Nothing has been deleted on your other devices yet.", 12.5).color(.text2) }.fillWidth(); button("Restore", style: .main) { link("again", k.id) }; button("Delete everywhere", style: .red) { if confirm("Delete them on all your devices?", "This cannot be undone.", yes: "Delete", red: true) { link("sure", k.id) } } }.padding(14) }.id("ask" + k.id)
     }
@@ -54,6 +55,8 @@ component mine() {
         setting("Sign out", symbol: "sign-out.bold", color: hue.red, sub: "Data on this computer is kept") { button("Sign out…") { if confirm("Sign out of astraID?", "Data on this computer is kept but no longer synced with your other devices.", yes: "Sign out") { link("leave"); things = none; idLook() } } }
     }
 }
+/// Somebody has come in: with that this computer is activated, if it was not.
+func came() { idLook(); device = try board.ask("device") ?? device; if device.state != "active" { look_() }; if device.state == "active" { things_() } }
 component cardSheet() {
     let f = card; let end = { card = none }
     let go = {
@@ -64,10 +67,10 @@ component cardSheet() {
         f.busy = true
         try {
             match f.kind {
-                "in" { link("enter", [mail: f.mail.trim(), word: f.word, code: f.code ?? ""]); card = none; idLook(); things_() }
+                "in" { link("enter", [mail: f.mail.trim(), word: f.word, code: f.code ?? ""]); card = none; came() }
                 "new" { let r = link("new", [name: f.name.trim(), mail: f.mail.trim(), word: f.word]); card = [kind: "words", words: r.words] }
                 "back" { link("back", [mail: f.mail.trim(), words: f.words, word: f.word]); card = [kind: "in", mail: f.mail, word: "", said: "Your password was changed. Sign in with the new one."] }
-                "words" { link("begin"); card = none; idLook(); things_() }
+                "words" { link("begin"); card = none; came() }
             }
         } catch e { f.busy = false; if e in ["code", "mail"] { f.code = ""; f.asked = true; f.post = e == "mail"; if f.post { return }; if f.code != "" { f.wrong = "Incorrect number." } } else { f.wrong = e } }
     }

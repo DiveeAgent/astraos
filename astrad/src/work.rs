@@ -54,9 +54,9 @@ pub fn work(what: &str, w: &Value, p: &Peer, say: &mut dyn FnMut(Value)) -> Out 
         "parts" => { if !setup && !rescue && !crate::device::live() && p.uid != 0 { return Err("not now".into()); } Ok(crate::parts::look()) }
         "device" => Ok(crate::device::look()), "device.check" => { crate::device::check()?; Ok(crate::device::look()) }
         // the rights of the administrator. What is asked for is the password of whoever has set the computer up
-        "admin" | "admin.sure" | "admin.look" => {
+        "admin" | "admin.look" => {
             if setup || rescue { return Err("not now".into()); } let u = person(p)?; let a = people::load(); let owner = people::owner(&a, &u); if what == "admin.look" { return Ok(json!({ "on": people::wheel(&u), "ask": if owner == u { Value::Null } else { a.all[0].name.clone().into() } })); }
-            let on = w["on"] == true; let who = if on || what == "admin.sure" { &owner } else { &u }; if !people::check(who, &s("word")) { return Err("Incorrect password".into()); } if what == "admin" { log(&format!("rights of the administrator: {u}: {on}")); crate::device::admin(&u, on)?; } Ok(Value::Null)
+            let on = w["on"] == true; let who = if on { &owner } else { &u }; if !people::check(who, &s("word")) { return Err("Incorrect password".into()); } log(&format!("rights of the administrator: {u}: {on}")); crate::device::admin(&u, on)?; Ok(Value::Null)
         }
         "developer" => { let u = sure(p, w)?; if w["on"] != true { crate::device::open(None)?; return Ok(Value::Null); } if crate::device::check()?.dev.is_empty() { return Err("Your astraID does not have developer access".into()); } log(&format!("developer options: {u}")); crate::device::open(Some(&u))?; Ok(Value::Null) }
         // what the Market has from the system itself: only what its list names, so

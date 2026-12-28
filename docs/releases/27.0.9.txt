@@ -1,0 +1,6 @@
+The first setup asks you to sign in with your astraID, or to create one, before the computer is activated. Activation only starts after that. If you choose "Do it later" the computer is not activated and the astra Services (Market, astraID, PetalDrop over the internet) stay off; as soon as you sign in, in Settings or in the Market, it is activated by itself, if the server accepts it.
+Terminal is part of the system again, on every computer. When it is opened it says that it is for experts only, with "Cancel", "Continue" and "Don't show again". Administrator rights are still turned on in Settings › Apps, with the password of the computer.
+If a computer stopped twice shortly after it was started, the next starts left out the network cards, so that there was no Wi-Fi and nothing said why. That no longer happens, and a start that leaves something out says so and offers an ordinary one.
+A graphics driver that was left off after a trial can be switched on again.
+The desktop does less work when programs draw: scrolling a page in the browser costs a fifth of the drawing it did.
+Messages of the server are shown in your language.

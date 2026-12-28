@@ -9,7 +9,7 @@ O nome astraOS, o seu logótipo e os nossos serviços online (astraID, o Market,
 Algumas partes foram feitas por outros, com licenças próprias: os controladores dos sistemas BSD e do Linux, o Wine e muitas mais. Estão todas em {site}/licences e em Ajustes, em Geral, Acerca.
 
 ## O teu computador é ativado
-Quando configuras um computador novo ele precisa de internet e pede ao nosso servidor para ser ativado. Depois diz uma vez por dia que ainda existe. Um computador sem ligação continua ativado durante trinta dias.
+Quando inicias sessão com o teu astraID num computador novo, ou crias lá uma conta, ele pede ao nosso servidor para ser ativado. Enquanto ninguém o fizer não está ativado: podes usar o computador, mas não os astra Services. Depois de ativado, diz uma vez por dia que ainda existe. Um computador sem ligação continua ativado durante trinta dias.
 
 Envia: uma chave criada no computador; os números que os fabricantes deram à placa e às placas de rede, não como são, mas como somas que não se podem inverter; o modelo; a versão do astraOS. Não envia o teu nome, os teus ficheiros, o que fazes nem onde estás.
 
@@ -30,7 +30,7 @@ Um astraID pode ser bloqueado pelos administradores quando é usado para fazer m
 ## O que o sistema não te deixa fazer
 Como num telefone, quem usa o astraOS não tem à partida direitos de administrador (root): isto protege-te de programas que quisessem tomar conta do computador. As apps do Market, para Linux e para Windows instalam-se sem eles.
 
-Quem quiser estes direitos pode obtê-los, com a palavra-passe do computador: com o Terminal do Market ou nos Ajustes. São só para especialistas. A partir daí também podes estragar o sistema ou perder os teus ficheiros: o que daí resultar é contigo.
+Quem quiser estes direitos pode obtê-los, com a palavra-passe do computador: nos Ajustes, em Apps. O Terminal faz parte do sistema e avisa-te quando o abres. São só para especialistas. A partir daí também podes estragar o sistema ou perder os teus ficheiros: o que daí resultar é contigo.
 
 Quem escreve programas pode pedir um astraID de programador, dizendo para quê. Uma pessoa decide. Com ele podem abrir-se as opções de programador nos próprios computadores. Estas opções voltam a fechar-se quando o astraID deixa de ser de programador.
 
