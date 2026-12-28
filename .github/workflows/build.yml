@@ -57,9 +57,9 @@ jobs:
           # (what the kernel calls itself: v0.6.1 or base-0.6.1-1)
           FREETNU_VERSION=$(echo "${{ steps.v.outputs.tag }}" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1); test -n "$FREETNU_VERSION"; export FREETNU_VERSION
           case ${{ matrix.arch }} in
-            x86_64) make -C freetnu third_party/limine/limine kernel userland kmods;;
+            x86_64) make -C freetnu limine kernel userland kmods;;
             # (as `make iso-arm` does there, without an image of FreeTNU itself)
-            aarch64) make -C freetnu third_party/limine/limine; freetnu/tools/karm.sh; (cd freetnu/userland && cargo build --release --target aarch64-unknown-none);;
+            aarch64) make -C freetnu limine; freetnu/tools/karm.sh; (cd freetnu/userland && cargo build --release --target aarch64-unknown-none);;
           esac
           # (what the image is made from; the rest of the build stays behind)
           tar --zstd -cf freetnu.tar.zst --exclude=.git --exclude='*/target/*/release/deps' --exclude='*/target/*/release/build' --exclude='*/target/*/release/.fingerprint' --exclude='*/target/release' --exclude=drm-obj --exclude=nvidia-obj --exclude=wlan-obj freetnu
@@ -127,11 +127,6 @@ jobs:
       - name: The image
         id: image
         run: |
-          if [ "$ASTRA_ARCH" = x86_64 ]; then
-            # (for the ISO only, see image/build.py)
-            mkdir limine; curl -fsSL --retry 5 -o limine.tar.xz https://github.com/limine-bootloader/limine/releases/download/v12.12.0/limine-binary.tar.xz
-            echo "112c67884dcd7c9d3c2305fa039776915ac1bd7d3eb971cb3e744ebb9218ad30  limine.tar.xz" | sha256sum -c; tar xf limine.tar.xz -C limine --strip-components=1; make -C limine >/dev/null; export ASTRA_LIMINE="$PWD/limine"
-          fi
           python3 image/build.py --iso --bundle; rm -f keys/astraos-apps.key
           mkdir -p out; mv build/image*/"$FILE.iso" build/image*/"$FILE.tnuup" out/; (cd out && sha256sum astraOS-* > "SHA256SUMS-$ASTRA_ARCH" && cat SHA256SUMS-* && ls -la)
       - name: Does it start?

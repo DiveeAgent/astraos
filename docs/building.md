@@ -20,7 +20,7 @@ Needs Linux or macOS with Python 3, Rust, `xorriso`, `clang`, `lld`, `llvm`, and
 
    ```sh
    git clone --recurse-submodules -b "$(cat image/freetnu.txt)" https://github.com/tnuproject/freetnu
-   make -C freetnu third_party/limine/limine kernel userland kmods
+   make -C freetnu limine kernel userland kmods
    ```
 
 2. **Packages** by others (drivers, Wine, the engine of the browser…) from [universev2](https://github.com/tnuproject/universev2). `image/packages.txt` names them.
