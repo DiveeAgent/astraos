@@ -37,7 +37,7 @@ network-manager wpasupplicant bluez bluez-obexd upower power-profiles-daemon udi
 e2fsprogs dosfstools exfatprogs ntfs-3g btrfs-progs xfsprogs cryptsetup-bin zip unzip 7zip xz-utils bzip2 squashfs-tools
 
 # the engine of our browser (dressed by apps/browser/src)
-firefox-esr
+firefox-esr firefox-esr-l10n-it firefox-esr-l10n-es-es firefox-esr-l10n-fr firefox-esr-l10n-de firefox-esr-l10n-pt-pt firefox-esr-l10n-pt-br
 
 # programs for Linux: letters, the looks of their windows, containers
 fonts-noto-core fonts-noto-color-emoji fonts-dejavu-core fontconfig adwaita-icon-theme gsettings-desktop-schemas libglib2.0-bin
