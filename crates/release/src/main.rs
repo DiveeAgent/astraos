@@ -2,10 +2,12 @@
 //!
 //!   astra-release key                     a new key (once in the life of the system)
 //!   astra-release make --version 27.0 --bundle FILE [--iso FILE or SIZE:SHA256] [--notes TEXT or FILE]
-//!                      [--channel stable] [--variant NAME] [--build ID] [--arch aarch64] --out FOLDER
+//!                      [--channel linux] [--variant NAME] [--build ID] [--arch aarch64] --out FOLDER
 //!
 //! --arch aarch64: the version for 64-bit ARM. Its files have -aarch64 in their
-//! names, and computers of that kind ask for stable-aarch64.manifest.
+//! names, and computers of that kind ask for linux-aarch64.manifest.
+//! --channel stable: what an astraOS from before 27.1 asks for, whose kernel was
+//! FreeTNU. Its bundle (.tnuup) makes it one on Linux.
 //!
 //! The key is in keys/astraos-ota.key (or in ASTRA_OTA_KEY) and never leaves
 //! this computer (tools/sign.sh), or is a secret of the workflow that builds
@@ -32,9 +34,9 @@ fn main() {
         }
         Some("make") => {
             let k = key(); let pubs = std::fs::read_to_string(PUB).unwrap_or_default(); if std::env::var("ASTRA_OTA_KEY").is_err() && !pubs.contains(&hex(k.verifying_key().as_bytes())) { die(format!("this key does not belong to {PUB}: computers would refuse the version")); }
-            let out = PathBuf::from(must("--out")); std::fs::create_dir_all(&out).unwrap_or_else(|e| die(e)); let v = must("--version"); let ch = get("--channel").unwrap_or("stable".into()); let var = get("--variant").unwrap_or_default(); let arch = get("--arch").unwrap_or("x86_64".into()); let tail = match arch.as_str() { "x86_64" => "", "aarch64" => "-aarch64", a => die(format!("--arch {a}?")) }; let line = if var.is_empty() { format!("{ch}{tail}") } else { format!("{ch}{tail}-{var}") };
+            let out = PathBuf::from(must("--out")); std::fs::create_dir_all(&out).unwrap_or_else(|e| die(e)); let v = must("--version"); let ch = get("--channel").unwrap_or("linux".into()); let var = get("--variant").unwrap_or_default(); let arch = get("--arch").unwrap_or("x86_64".into()); let tail = match arch.as_str() { "x86_64" => "", "aarch64" => "-aarch64", a => die(format!("--arch {a}?")) }; let line = if var.is_empty() { format!("{ch}{tail}") } else { format!("{ch}{tail}-{var}") };
             let put = |from: String, name: String| -> (String, u64, String) { let to = out.join(&name); let id = |p: &Path| { use std::os::unix::fs::MetadataExt; std::fs::metadata(p).ok().map(|m| (m.dev(), m.ino())) }; if id(Path::new(&from)) != id(&to) { let _ = std::fs::remove_file(&to); std::fs::copy(&from, &to).unwrap_or_else(|e| die(format!("{from}: {e}"))); } let (n, s) = sum(&to); if n < 1 << 20 { die(format!("{name} has only {n} bytes")); } (name, n, s) };
-            let b = put(must("--bundle"), format!("astraOS-{v}{tail}.tnuup")); let mut m = format!("Version: {v}\nCodename: {}\nReleased: {}\nChannel: {ch}\nBuild: {}\n", get("--codename").unwrap_or_default(), today(), get("--build").unwrap_or_default()); if !tail.is_empty() { m += &format!("Architecture: {arch}\n"); } if !var.is_empty() { m += &format!("Variant: {var}\n"); } m += &format!("Bundle: {}\nSize: {}\nSHA256: {}\n", b.0, b.1, b.2);
+            let b = must("--bundle"); let end = Path::new(&b).extension().map(|e| e.to_string_lossy().to_string()).filter(|e| e == "tnuup" || e == "astraup").unwrap_or_else(|| die("a bundle ends in .astraup, or .tnuup for the astraOS of before")); let b = put(b, format!("astraOS-{v}{tail}.{end}")); let mut m = format!("Version: {v}\nCodename: {}\nReleased: {}\nChannel: {ch}\nBuild: {}\n", get("--codename").unwrap_or_default(), today(), get("--build").unwrap_or_default()); if !tail.is_empty() { m += &format!("Architecture: {arch}\n"); } if !var.is_empty() { m += &format!("Variant: {var}\n"); } m += &format!("Bundle: {}\nSize: {}\nSHA256: {}\n", b.0, b.1, b.2);
             if let Some(i) = get("--iso") { let i = match known(&i) { Some((n, s)) => (format!("astraOS-{v}{tail}.iso"), n, s), None => put(i, format!("astraOS-{v}{tail}.iso")) }; m += &format!("ISO: {}\nISO-Size: {}\nISO-SHA256: {}\n", i.0, i.1, i.2); } m += &format!("Notes: {}\n", notes(&get("--notes").unwrap_or(format!("astraOS {v}"))));
             std::fs::write(out.join(format!("{line}.manifest")), &m).unwrap_or_else(|e| die(e)); std::fs::write(out.join(format!("{line}.manifest.sig")), format!("{}\n", hex(&k.sign(m.as_bytes()).to_bytes()))).unwrap_or_else(|e| die(e)); print!("{m}");
         }

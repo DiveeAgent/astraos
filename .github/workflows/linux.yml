@@ -64,15 +64,15 @@ jobs:
           case $ASTRA_ARCH in x86_64) q="qemu-system-x86 ovmf";; aarch64) q="qemu-system-arm qemu-efi-aarch64 ipxe-qemu";; esac
           sudo apt-get install -yq --no-install-recommends xorriso zstd musl-tools $q >/dev/null
           rustup toolchain install $RUST --profile minimal && rustup default $RUST; cargo fetch --locked; chmod +x build/miria/*/*; find build -maxdepth 3
-      - run: cargo test -q --release --locked -p init -p astrad -p disks -p tpkg
+      - run: cargo test -q --release --locked -p init -p astrad -p disks -p tpkg -p update -p move
       - name: Our programs
         run: |
           cargo build --release --locked -p lyra -p release
-          tools/build.sh -p astrad -p lyra -p guest -p link -p init -p tpkg; tools/build.sh desktop; ls -la target/$ASTRA_ARCH-unknown-linux-*/release | grep -v '\.d$'
+          tools/build.sh -p astrad -p lyra -p guest -p link -p init -p tpkg -p update -p move; tools/build.sh desktop; ls -la target/$ASTRA_ARCH-unknown-linux-*/release | grep -v '\.d$'
       - name: The image
         env: { LEVEL: "6" }
         run: |
-          tools/image.sh test; o=$(ls -d build/image*); mkdir out; mv $o/astraOS-*.iso $o/packages.list $o/*.deb out/; cp $o/apt.log out/ || true; ls -la out; df -h . | tail -1
+          tools/image.sh test; o=$(ls -d build/image*); mkdir out; mv $o/astraOS-*.iso $o/astraOS-*.astraup $o/astraOS-*.tnuup $o/packages.list out/; cp $o/apt.log out/ || true; ls -la out; df -h . | tail -1
       - name: Does it start?
         if: ${{ matrix.arch == 'x86_64' }}
         run: |

@@ -10,3 +10,4 @@ docker run --rm --privileged -e LEVEL -v "$PWD:/w" debian:trixie sh /w/image/deb
 [ -z "$(command -v sudo)" ] || sudo chown "$(id -u):$(id -g)" $o/root.sqfs $o/vmlinuz $o/initrd.img $o/packages.list
 [ "$1" != test ] || case $A in x86_64) more="console=ttyS0";; *) more="console=ttyAMA0";; esac
 python3 image/build.py iso --options "$more"
+python3 image/build.py bundle; python3 image/build.py move

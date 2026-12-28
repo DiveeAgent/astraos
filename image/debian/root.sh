@@ -32,5 +32,5 @@ in_ dpkg-query -W -f '${Package}\t${Version}\t${Installed-Size}\n' > "$out/packa
 cp "$r"/boot/vmlinuz-* "$out/vmlinuz"; cp "$r"/boot/initrd.img-* "$out/initrd.img"
 in_ apt-get clean; rm -rf "$r"/var/lib/apt/lists/* "$r"/var/cache/apt/*.bin "$r"/var/cache/debconf/*-old "$r"/var/log/*.log "$r"/var/log/apt "$r"/var/cache/man "$r"/tmp/* "$r"/root/.cache
 mountpoint -q "$r/run" && umount "$r/run"; umount -l "$r/dev" "$r/sys" "$r/proc"
-du -xsm "$r" | cut -f1; rm -f "$out/root.sqfs"; mksquashfs "$r" "$out/root.sqfs" -noappend -comp zstd -Xcompression-level "${LEVEL:-19}" -b 512K -quiet -no-progress
+du -xsm "$r" | cut -f1 | tee "$out/root.size"; rm -f "$out/root.sqfs"; mksquashfs "$r" "$out/root.sqfs" -noappend -comp zstd -Xcompression-level "${LEVEL:-19}" -b 512K -quiet -no-progress
 ls -la "$out"

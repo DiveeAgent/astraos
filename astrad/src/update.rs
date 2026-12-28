@@ -74,28 +74,28 @@ fn of_tag(t: &str) -> Option<&str> { let n = t.strip_prefix('v')?; let (n, more)
 /// The versions among what the project has published that this kind of computer can be given, newest first.
 fn given(all: &Value, list: &str, end: &str, here: &str) -> Vec<Value> {
     let mut v: Vec<Value> = all.as_array().into_iter().flatten().filter(|r| r["draft"] != true && r["prerelease"] != true).filter_map(|r| {
-        let n = of_tag(r["tag_name"].as_str()?)?; let files = r["assets"].as_array()?; let has = |x: &str| files.iter().find(|a| a["name"] == x); has(list)?; has(&format!("{list}.sig"))?; let b = has(&format!("astraOS-{n}{end}.tnuup"))?;
+        let n = of_tag(r["tag_name"].as_str()?)?; let files = r["assets"].as_array()?; let has = |x: &str| files.iter().find(|a| a["name"] == x); has(list)?; has(&format!("{list}.sig"))?; let b = has(&format!("astraOS-{n}{end}.astraup"))?;
         Some(json!({ "version": n, "tag": r["tag_name"], "date": r["published_at"].as_str().map(|d| d.chars().take(10).collect::<String>()), "size": b["size"], "here": n == here }))
     }).collect(); v.sort_by_key(|x| std::cmp::Reverse(nums(x["version"].as_str().unwrap_or("")))); v
 }
 /// Every version there is. Which one is believed is decided by its signature, not by this list.
 pub fn versions() -> Out {
     let (all, _) = places(&conf("Server")).ok_or("The list of versions cannot be loaded.")?; let b = curl(&["-A", "astraOS", "-H", "Accept: application/vnd.github+json", &all]).map_err(|_| "The list of versions cannot be loaded.")?;
-    Ok(given(&serde_json::from_slice(&b).unwrap_or_default(), &format!("stable{SUFFIX}.manifest"), SUFFIX, &here()).into())
+    Ok(given(&serde_json::from_slice(&b).unwrap_or_default(), &format!("linux{SUFFIX}.manifest"), SUFFIX, &here()).into())
 }
 
 /// The bundle that `news` names, next to its signed list, where astra-update looks for it.
 /// `one`: this version, whichever is the newest.
 fn fetch(news: &Value, again: bool, one: Option<&str>, say: &mut dyn FnMut(Value)) -> Result<(), String> {
     *FILE.lock().unwrap() = None;
-    let base = match one { Some(v) => { let (_, at) = places(&conf("Server")).filter(|_| numbered(v)).ok_or("The server does not have this version any more")?; let l = versions().unwrap_or_default(); let tag = l.as_array().and_then(|l| l.iter().find(|x| x["version"] == v)?["tag"].as_str()).map_or(format!("v{v}"), String::from); format!("{at}{tag}") }, None => conf("Server").trim_end_matches('/').to_string() }; let ch = Some(conf("Channel")).filter(|c| !c.is_empty()).unwrap_or("stable".into()); if base.is_empty() { return Ok(()); }
+    let base = match one { Some(v) => { let (_, at) = places(&conf("Server")).filter(|_| numbered(v)).ok_or("The server does not have this version any more")?; let l = versions().unwrap_or_default(); let tag = l.as_array().and_then(|l| l.iter().find(|x| x["version"] == v)?["tag"].as_str()).map_or(format!("v{v}"), String::from); format!("{at}{tag}") }, None => conf("Server").trim_end_matches('/').to_string() }; let ch = Some(conf("Channel")).filter(|c| !c.is_empty()).unwrap_or("linux".into()); if base.is_empty() { return Ok(()); }
     let ch = format!("{ch}{SUFFIX}"); let man = curl(&[&format!("{base}/{ch}.manifest")])?; let sig = curl(&[&format!("{base}/{ch}.manifest.sig")])?; let t = String::from_utf8_lossy(&man).to_string(); let name = field(&t, "Bundle"); let all: u64 = field(&t, "Size").parse().unwrap_or(0);
     // (anything else: astra-update knows what to do)
-    if all == 0 || name.contains('/') || !name.ends_with(".tnuup") || !again && news["version"].as_str() != Some(&field(&t, "Version")) { return Ok(()); }
+    if all == 0 || name.contains('/') || !name.ends_with(".astraup") || !again && news["version"].as_str() != Some(&field(&t, "Version")) { return Ok(()); }
     if one.is_some_and(|v| v != field(&t, "Version")) { return Err("The server does not have this version any more".into()); }
     if again && one.is_none() && nums(&field(&t, "Version")) < nums(&here()) { return Err("The server has an older version than the one installed".into()); }
     let dir = PathBuf::from(DIR); std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?; let to = dir.join(&name); let part = dir.join(format!("{name}.part")); *FILE.lock().unwrap() = Some(to.display().to_string()); if size(&to) == all && dir.join(format!("{name}.manifest")).exists() { return Ok(()); }
-    for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() { let n = e.file_name().to_string_lossy().to_string(); if n.ends_with(".tnuup.part") && e.path() != part { let _ = std::fs::remove_file(e.path()); } }
+    for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() { let n = e.file_name().to_string_lossy().to_string(); if n.ends_with(".astraup.part") && e.path() != part { let _ = std::fs::remove_file(e.path()); } }
     let mut last = u64::MAX; let t0 = Instant::now(); let mut told = Instant::now(); let from = size(&part);
     let here = format!("{base}/{name}"); let mut from_ = copy(&conf("Mirror"), &name, all).map_or(vec![here.clone()], |c| vec![c, here.clone()]); if from_.len() > 1 { crate::log(&format!("update: from {}", from_[0])); } let want = field(&t, "SHA256").to_lowercase();
     let mut now = |n: u64| { if n == last && told.elapsed().as_secs() < 2 { return; } last = n; told = Instant::now(); let v = (n.saturating_sub(from)) as f64 / t0.elapsed().as_secs_f64().max(0.5); at(json!({ "step": "bring", "got": n, "size": all, "part": n as f64 / all as f64, "left": if v > 1000.0 { json!((all - n) as f64 / v) } else { Value::Null } }), say); };
@@ -124,8 +124,8 @@ mod tests {
         let (a, b) = places("https://github.com/some/thing/releases/latest/download/").unwrap(); assert_eq!((a.as_str(), b.as_str()), ("https://api.github.com/repos/some/thing/releases?per_page=100", "https://github.com/some/thing/releases/download/")); assert!(places("https://example.org/up").is_none() && places("https://github.com/some/releases/latest/download").is_none());
         assert_eq!((of_tag("v27.0.8-2"), of_tag("v27.0.8"), of_tag("v27.0.8-beta"), of_tag("v27.0.8-"), of_tag("words-1")), (Some("27.0.8"), Some("27.0.8"), None, None, None)); assert!(numbered("27.0.6") && !numbered("27.0.6/../x") && !numbered("") && !numbered("27..1"));
         let f = |n: &str| json!({ "name": n, "size": 7 }); let rel = |v: &str, l: Vec<Value>| json!({ "tag_name": v, "published_at": "2026-12-27T11:22:35Z", "assets": l });
-        let all = json!([rel("v27.0.3", vec![f("astraOS-27.0.3.tnuup"), f("stable.manifest"), f("stable.manifest.sig")]), rel("v27.0.10", vec![f("astraOS-27.0.10.tnuup"), f("astraOS-27.0.10-aarch64.tnuup"), f("stable.manifest"), f("stable.manifest.sig"), f("stable-aarch64.manifest"), f("stable-aarch64.manifest.sig")]), rel("words-1", vec![]), rel("v27.0.2", vec![f("astraOS-27.0.2.tnuup"), f("stable.manifest")])]);
-        let v = given(&all, "stable.manifest", "", "27.0.3"); assert_eq!(v.iter().map(|x| x["version"].as_str().unwrap()).collect::<Vec<_>>(), ["27.0.10", "27.0.3"]); assert!(v[1]["here"] == true && v[0]["date"] == "2026-12-27"); assert_eq!(given(&all, "stable-aarch64.manifest", "-aarch64", "").len(), 1);
+        let all = json!([rel("v27.0.3", vec![f("astraOS-27.0.3.astraup"), f("linux.manifest"), f("linux.manifest.sig")]), rel("v27.0.10", vec![f("astraOS-27.0.10.astraup"), f("astraOS-27.0.10-aarch64.astraup"), f("linux.manifest"), f("linux.manifest.sig"), f("linux-aarch64.manifest"), f("linux-aarch64.manifest.sig")]), rel("words-1", vec![]), rel("v27.0.2", vec![f("astraOS-27.0.2.astraup"), f("linux.manifest")])]);
+        let v = given(&all, "linux.manifest", "", "27.0.3"); assert_eq!(v.iter().map(|x| x["version"].as_str().unwrap()).collect::<Vec<_>>(), ["27.0.10", "27.0.3"]); assert!(v[1]["here"] == true && v[0]["date"] == "2026-12-27"); assert_eq!(given(&all, "linux-aarch64.manifest", "-aarch64", "").len(), 1);
     }
     #[test] fn older() { assert!(nums("27.2.1") < nums("27.3") && nums("27.9") < nums("27.10") && nums("27.3") == nums("27.3-beta")); }
     use std::io::{Read, Write};

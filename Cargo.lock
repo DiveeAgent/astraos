@@ -1341,6 +1341,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "move"
+version = "27.0.9"
+dependencies = [
+ "disks",
+ "libc",
+ "sha2",
+]
+
+[[package]]
 name = "moxcms"
 version = "0.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2808,6 +2817,17 @@ checksum = "fc1de2c688dc15305988b563c3854064043356019f97a4b46276fe734c4f07ea"
 dependencies = [
  "crypto-common",
  "subtle",
+]
+
+[[package]]
+name = "update"
+version = "27.0.9"
+dependencies = [
+ "ed25519-dalek",
+ "init",
+ "libc",
+ "sha2",
+ "tar",
 ]
 
 [[package]]

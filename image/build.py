@@ -91,7 +91,6 @@ def deb():
     an update brings; what it depends on comes from Debian."""
     ours = pack_apps(); shutil.rmtree(STAGE, ignore_errors=True)
     for n, d in [("sysboard", DESKTOP), ("astrad", OURS), ("astra-link", OURS), ("astra-run", OURS), ("astra-guest", OURS), ("astra-init", OURS), ("astra-update", OURS)]:
-        if n == "astra-update" and not os.path.exists(f"{d}/{n}"): continue
         if not os.path.exists(f"{d}/{n}"): sys.exit(f"{d}/{n} is not built: tools/build.sh")
         write(f"System/Core/{n}", open(f"{d}/{n}", "rb").read(), 0o755)
     # what Miria thinks and listens with (tools/miria.sh)
@@ -201,6 +200,37 @@ def iso(more):
     n = os.path.getsize(out); print(f"{out} ({n >> 20} MiB)")
     if n >= 2 << 30: sys.exit("GitHub takes no file of 2 GiB or more")
 
+def notes():
+    f = f"{ROOT}/docs/releases/{VERSION}.txt"; return open(f).read().strip().replace("\n", "\\n") if os.path.exists(f) else f"astraOS {VERSION}"
+
+def bundle(more):
+    """What astra-update takes (crates/update): our package, and others of ours
+    that have changed (--with). The rest comes from Debian while it is laid out."""
+    out = os.path.join(OUT, f"astraOS-{VERSION}{SUFFIX}.astraup")
+    with tarfile.open(out, "w", format=tarfile.GNU_FORMAT) as t:
+        for f in [f"{OUT}/astraos_{VERSION}_{DEB}.deb", *more]: t.add(f, os.path.basename(f), filter=lambda i: (setattr(i, "uid", 0), setattr(i, "gid", 0), setattr(i, "uname", "root"), setattr(i, "gname", "root"), i)[-1])
+    print(f"{out} ({os.path.getsize(out) >> 20} MiB)")
+
+def move():
+    """What the astraOS of before takes, whose kernel was FreeTNU: a small bundle
+    in the form its updater knows, with a program that fetches the image of this
+    version and gets the disk ready for it (crates/move)."""
+    import gzip
+    iso = os.path.join(OUT, f"astraOS-{VERSION}{SUFFIX}.iso"); h = hashlib.sha256(); f = open(iso, "rb")
+    while b := f.read(1 << 22): h.update(b)
+    tag = os.environ.get("ASTRA_TAG") or "v" + VERSION; room = int(open(OUT + "/root.size").read()) << 20
+    what = "".join(f"{k}={v}\n" for k, v in [("version", VERSION), ("file", os.path.basename(iso)), ("size", os.path.getsize(iso)), ("sum", h.hexdigest()), ("room", room)] + [("from", u) for u in (os.environ["ASTRA_FROM"].split() if "ASTRA_FROM" in os.environ else [MIRROR, f"{SOURCE}/releases/download/{tag}", f"{SOURCE}/releases/latest/download"])])
+    # (this once there is a choice, for three seconds: astra-move writes what was started before under it)
+    look = LOOK.replace("timeout: 0", "timeout: 3").replace("interface_branding:", "interface_branding: astraOS").replace("term_foreground: 000000", "term_foreground: aaaaaa").replace("term_foreground_bright: 000000", "term_foreground_bright: ffffff").replace(";000000\nterm_palette_bright", ";aaaaaa\nterm_palette_bright")
+    look += f"\n/astraOS\n    protocol: linux\n    path: boot():/boot/astra/vmlinuz\n    module_path: boot():/boot/astra/initrd.img\n    cmdline: root=PARTUUID=@ROOT@ ro {OPTIONS}\n"
+    now = int(time.time()); out = os.path.join(OUT, f"astraOS-{VERSION}{SUFFIX}.tnuup")
+    with gzip.open(out, "wb", compresslevel=9) as z, tarfile.open(fileobj=z, mode="w|", format=tarfile.GNU_FORMAT) as t:
+        def put(name, data, mode=0o644): i = tarfile.TarInfo(name); i.size = len(data); i.mode = mode; i.mtime = now; t.addfile(i, io.BytesIO(data if isinstance(data, bytes) else data.encode()))
+        put("UPDATE/manifest", f"Version: {VERSION}\nCodename: \nReleased: {time.strftime('%Y-%m-%d', time.gmtime(now))}\n{'' if PC else f'Architecture: {ARCH}' + chr(10)}Notes: {notes()}\n")
+        put("UPDATE/post-update", "exec /System/Core/astra-move $PPID\n", 0o755)
+        put("system/System/Core/astra-move", open(OURS + "/astra-move", "rb").read(), 0o755); put("system/System/Library/Astra/move/what", what); put("system/System/Library/Astra/move/limine.conf", look)
+    print(what + f"{out} ({os.path.getsize(out) >> 10} KiB)")
+
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(); ap.add_argument("what", choices=["deb", "iso", "packages", "version"]); ap.add_argument("--options", default=""); a = ap.parse_args(); os.makedirs(OUT, exist_ok=True)
-    {"deb": deb, "iso": lambda: iso(a.options), "packages": lambda: print(" ".join(packages())), "version": lambda: print(VERSION)}[a.what]()
+    ap = argparse.ArgumentParser(); ap.add_argument("what", choices=["deb", "iso", "bundle", "move", "packages", "version"]); ap.add_argument("--options", default=""); ap.add_argument("--with", dest="more", nargs="*", default=[]); a = ap.parse_args(); os.makedirs(OUT, exist_ok=True)
+    {"deb": deb, "iso": lambda: iso(a.options), "bundle": lambda: bundle(a.more), "move": move, "packages": lambda: print(" ".join(packages())), "version": lambda: print(VERSION)}[a.what]()

@@ -109,13 +109,13 @@ fn word(r: &Path, n: usize) -> &'static str {
 /// What an update has laid down in /.astra-next becomes the system; what was
 /// there lies in /.astra-old, from where it can come back (the file "back" in it).
 pub fn moves(root: &str) -> i32 {
-    let r = Path::new(root); let (next, new, old) = (r.join(".astra-next"), r.join(".astra-new"), r.join(".astra-old")); let back = old.join("back").exists(); if !next.join("root.sqfs").exists() && !next.join("whole").exists() && !back { return 0; }
+    let r = Path::new(root); let (next, new, old) = (r.join(".astra-next"), r.join(".astra-new"), r.join(".astra-old")); let back = old.join("back").exists(); let iso = names(&next).into_iter().map(|n| next.join(n)).find(|p| p.extension().is_some_and(|e| e == "iso")); let file = iso.clone().unwrap_or(next.join("root.sqfs")); if !file.exists() && !next.join("whole").exists() && !back { return 0; }
     splash::tell("calm"); if let Err(e) = mount("", root, "", libc::MS_REMOUNT as _, "") { say(&format!("the disk cannot be written: {e}")); return 1; }
     if back { splash::tell(&format!("text {}", word(r, 1))); return match undo(r) { Ok(()) => { sync(); say("the previous version is back"); unsafe { libc::reboot(libc::RB_AUTOBOOT); } 0 } Err(e) => { say(&e); 1 } }; }
     splash::tell(&format!("text {}", word(r, 0)));
     let r_ = (|| -> Res<()> {
         if !next.join("whole").exists() {
-            let at = "/run/astra/next"; over(&next.join("root.sqfs"), at, "squashfs")?; gone(&old); lay(Path::new(at), r, &mut |k| splash::tell(&(5 + (k * 81.0) as u32).to_string()))?; umount(at, true); sync(); put(&next.join("whole"), "", 0o644)?; let _ = fs::remove_file(next.join("root.sqfs")); sync();
+            let at = "/run/astra/next"; let disc = "/run/astra/disc"; if iso.is_some() { over(&file, disc, "iso9660")?; over(&Path::new(disc).join(FILE), at, "squashfs")?; } else { over(&file, at, "squashfs")?; } gone(&old); lay(Path::new(at), r, &mut |k| splash::tell(&(5 + (k * 81.0) as u32).to_string()))?; umount(at, true); umount(disc, true); sync(); put(&next.join("whole"), "", 0o644)?; let _ = fs::remove_file(&file); sync();
         }
         splash::tell("92"); exchange(r)?;
         gone(&new); gone(&next); let _ = fs::write(r.join("var/lib/astra/moved"), text("/proc/uptime")); sync(); Ok(())
@@ -136,7 +136,7 @@ pub fn exchange(r: &Path) -> Res<()> {
     change(&new.join("boot"), &r.join("boot"), &old.join("boot"))?;
     for k in KEPT { let (a, b) = (old.join("var").join(k), r.join("var").join(k)); if a.symlink_metadata().is_ok() { gone(&b); if let Some(d) = b.parent() { let _ = fs::create_dir_all(d); } fs::rename(&a, &b).map_err(bad("keeping"))?; } } for n in names(&old) { if !NOT.contains(&n.as_str()) || r.join(&n).symlink_metadata().is_ok() { continue; } let _ = fs::rename(old.join(&n), r.join(&n)); }
     // what lay at the top of the old system and has no place in the new one
-    for n in names(r) { if ["bin", "sbin", "lib", "lib64", "etc", "usr", "var", "System", "boot"].contains(&n.as_str()) || NOT.contains(&n.as_str()) || n.starts_with(".astra") || r.join(&n).is_symlink() { continue; } if ["apps", "libexec", "rescue"].contains(&n.as_str()) { let _ = fs::rename(r.join(&n), old.join(&n)); } } gone(&new);
+    for n in names(r) { if n == ".snapshots" { let _ = fs::rename(r.join(&n), old.join(&n)); continue; } if ["bin", "sbin", "lib", "lib64", "etc", "usr", "var", "System", "boot"].contains(&n.as_str()) || NOT.contains(&n.as_str()) || n.starts_with(".astra") || r.join(&n).is_symlink() { continue; } if ["apps", "libexec", "rescue"].contains(&n.as_str()) { let _ = fs::rename(r.join(&n), old.join(&n)); } } gone(&new);
     if !old.join("info").exists() { let v = text(old.join("etc/os-release")); let v = v.lines().find_map(|l| l.strip_prefix("VERSION_ID=")).unwrap_or("").trim_matches('"').to_string(); put(&old.join("info"), &format!("version={v}\n"), 0o644)?; } sync(); Ok(())
 }
 /// What it was, in case somebody wants it back: all of the system that an update
@@ -144,7 +144,7 @@ pub fn exchange(r: &Path) -> Res<()> {
 /// name (packages put new files in place of old ones, they do not write into them).
 pub fn remember(r: &Path, version: &str) -> Res<()> {
     let old = r.join(".astra-old"); let half = r.join(".astra-half"); gone(&half); fs::create_dir_all(&half).map_err(bad("remembering"))?; for n in ["usr", "System"] { twin(&r.join(n), &half.join(n)).map_err(bad("remembering"))?; }
-    let not = |p: &Path| { let p = p.to_string_lossy(); KEPT.iter().any(|k| p == *k) || ["cache", "tmp", "log", "lib/astra", "lib/systemd/coredump", "lib/tpkg"].contains(&&*p) }; let no = |_: &Path| false; for (n, f) in [("etc", &no as &dyn Fn(&Path) -> bool), ("boot", &|p: &Path| p == Path::new("efi")), ("var", &not)] { tree::Copy::new(&mut |_| {}, f).all(&r.join(n), &half.join(n)).map_err(bad("remembering"))?; } for (n, m) in [("cache", 0o755), ("log", 0o755), ("tmp", 0o1777)] { use std::os::unix::fs::PermissionsExt; let d = half.join("var").join(n); fs::create_dir_all(&d).and_then(|_| fs::set_permissions(&d, fs::Permissions::from_mode(m))).map_err(bad("remembering"))?; }
+    let not = |p: &Path| { let p = p.to_string_lossy(); KEPT.iter().any(|k| p == *k) || ["cache", "tmp", "log", "lib/astra", "lib/systemd/coredump", "tpkg", "astra-update"].contains(&&*p) }; let no = |_: &Path| false; for (n, f) in [("etc", &no as &dyn Fn(&Path) -> bool), ("boot", &|p: &Path| p == Path::new("efi")), ("var", &not)] { tree::Copy::new(&mut |_| {}, f).all(&r.join(n), &half.join(n)).map_err(bad("remembering"))?; } for (n, m) in [("cache", 0o755), ("log", 0o755), ("tmp", 0o1777)] { use std::os::unix::fs::PermissionsExt; let d = half.join("var").join(n); fs::create_dir_all(&d).and_then(|_| fs::set_permissions(&d, fs::Permissions::from_mode(m))).map_err(bad("remembering"))?; }
     put(&half.join("info"), &format!("version={version}\n"), 0o644)?; sync(); gone(&old); fs::rename(&half, &old).map_err(bad("remembering"))
 }
 fn twin(a: &Path, b: &Path) -> std::io::Result<()> { use std::os::unix::fs::{MetadataExt, PermissionsExt}; let m = a.symlink_metadata()?; fs::create_dir(b)?; for f in fs::read_dir(a)?.flatten() { let t = f.file_type()?; if t.is_dir() { twin(&f.path(), &b.join(f.file_name()))?; } else { fs::hard_link(f.path(), b.join(f.file_name()))?; } } std::os::unix::fs::lchown(b, Some(m.uid()), Some(m.gid()))?; fs::set_permissions(b, fs::Permissions::from_mode(m.mode() & 0o7777)) }
@@ -161,6 +161,8 @@ fn settle(r: &Path, new: &Path) -> Res<()> {
 /// The way back: the old tree takes its places again.
 fn undo(r: &Path) -> Res<()> {
     let old = r.join(".astra-old"); let _ = fs::remove_file(old.join("back")); for k in KEPT { let (a, b) = (r.join("var").join(k), old.join("var").join(k)); if a.symlink_metadata().is_ok() && old.join("var").is_dir() { gone(&b); if let Some(d) = b.parent() { let _ = fs::create_dir_all(d); } let _ = fs::rename(&a, &b); } }
+    // (what an update of Linux to Linux has not remembered, because it changes nothing in it)
+    if old.join("usr/bin/dpkg").exists() { for k in ["tpkg", "astra-update", "cache", "log"] { let (a, b) = (r.join("var").join(k), old.join("var").join(k)); if a.symlink_metadata().is_ok() { gone(&b); let _ = fs::rename(&a, &b); } } }
     for n in names(&old).iter().filter(|n| *n != "info") { change(&old.join(n), &r.join(n), &r.join(".astra-away").join(n))?; } gone(&old); gone(&r.join(".astra-away")); if r.join("sbin/bootd").exists() { crate::boot::before(r); Ok(()) } else { crate::boot::lay(r) }
 }
 pub fn here() -> bool { mounts().iter().any(|m| m.1 == "/" && m.2 == "overlay") }

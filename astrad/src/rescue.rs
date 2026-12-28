@@ -36,13 +36,13 @@ fn end(n: Option<Next>) { *now().next.lock().unwrap() = n; let p = now().board.l
 /// Whoever used the computer last: the tool speaks their language, and their keyboard is the one here.
 pub fn last() -> Value { let a = people::load(); let u = a.all.iter().find(|p| p.user == a.last).or(a.all.first()).map(|p| p.user.clone()).unwrap_or_default(); people::pw(&u).and_then(|p| std::fs::read(format!("{}/.config/astra/settings.json", p.home)).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null) }
 
-/// The version before the last update, as astra-update has kept it.
-fn before(dir: &Path) -> Option<String> {
-    let mut l: Vec<(u32, String)> = std::fs::read_dir(dir).ok()?.flatten().filter_map(|e| { let t = std::fs::read_to_string(e.path().join("info")).ok()?; let g = |k: &str| t.lines().find_map(|l| l.strip_prefix(k)).map(|v| v.trim().to_string()); if g("type=")? != "pre-update" { return None; } Some((e.file_name().to_str()?.parse().ok()?, g("description=")?.strip_prefix("before update ")?.split(" -> ").next()?.to_string())) }).collect(); l.sort(); l.pop().map(|x| x.1)
-}
+/// The version before the last update, as astra-update has kept it (crates/init/src/early.rs).
+fn before(old: &Path) -> Option<String> { let v = std::fs::read_to_string(old.join("info")).ok()?.lines().find_map(|l| l.strip_prefix("version=")).unwrap_or("").trim().to_string(); (!v.is_empty() && old.join("usr").is_dir()).then_some(v) }
+/// It is kept for two weeks: then its room is worth more than the way back.
+pub fn forget() { let old = Path::new("/.astra-old"); if old.join("back").exists() || !std::fs::metadata(old.join("info")).and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|d| d.as_secs() > 14 * 86400)) { return; } log("the version of before is not kept any more"); let away = Path::new("/.astra-gone"); let _ = std::fs::rename(old, away); let _ = Command::new("nice").args(["-n", "19", "ionice", "-c", "3", "rm", "-rf", "--one-file-system", "/.astra-gone"]).stdin(Stdio::null()).status(); }
 pub fn work(what: &str, w: &Value, say: &mut dyn FnMut(Value)) -> Result<Value, String> {
     match what {
-        "rescue.state" => Ok(json!({ "before": before(Path::new("/.snapshots")), "version": std::fs::read_to_string("/etc/os-release").unwrap_or_default().lines().find_map(|l| l.strip_prefix("VERSION_ID=")).map(|v| v.trim_matches('"').to_string()), "people": people::load().all.iter().map(|p| p.name.clone()).collect::<Vec<_>>() })),
+        "rescue.state" => Ok(json!({ "before": before(Path::new("/.astra-old")), "version": std::fs::read_to_string("/etc/os-release").unwrap_or_default().lines().find_map(|l| l.strip_prefix("VERSION_ID=")).map(|v| v.trim_matches('"').to_string()), "people": people::load().all.iter().map(|p| p.name.clone()).collect::<Vec<_>>() })),
         "rescue.leave" => { log("recovery: left"); now().rescue.store(false, SeqCst); let a = people::load(); end(a.all.iter().find(|p| p.user == a.last).or(a.all.first()).map(|p| Next { user: p.user.clone(), open: false })); Ok(Value::Null) }
         "rescue.reset" => reset(w["word"].as_str().unwrap_or(""), say),
         _ => Err(format!("{what}: unknown")),
@@ -60,6 +60,5 @@ fn reset(word: &str, say: &mut dyn FnMut(Value)) -> Result<Value, String> {
 }
 #[cfg(test)]
 #[test] fn the_version_before() {
-    let d = std::env::temp_dir().join(format!("astrad-snap-{}", std::process::id())); let put = |n: &str, t: &str| { std::fs::create_dir_all(d.join(n)).unwrap(); std::fs::write(d.join(n).join("info"), t).unwrap(); };
-    assert_eq!(before(&d), None); put("9", "name=a\ntype=pre-update\ndescription=before update 27.1 -> 27.2\n"); put("10", "name=b\ntype=pre-update\ndescription=before update 27.2 -> 27.3\n"); put("11", "name=mine\ntype=manual\ndescription=x\n"); assert_eq!(before(&d).as_deref(), Some("27.2")); std::fs::remove_dir_all(&d).unwrap();
+    let d = std::env::temp_dir().join(format!("astrad-old-{}", std::process::id())); std::fs::create_dir_all(&d).unwrap(); assert_eq!(before(&d), None); std::fs::write(d.join("info"), "version=27.1\n").unwrap(); assert_eq!(before(&d), None); std::fs::create_dir_all(d.join("usr")).unwrap(); assert_eq!(before(&d).as_deref(), Some("27.1")); std::fs::remove_dir_all(&d).unwrap();
 }
