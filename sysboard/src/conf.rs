@@ -18,7 +18,8 @@ pub struct Conf {
     pub layouts: Vec<String>, pub h24: bool, pub city: String, pub place: [f64; 2],
     /// the resolution ("2560x1440@120"); nothing: the best that the screen has, whichever is connected
     pub mode: String,
-    pub focus: bool, pub night: bool, pub night_warm: f32, pub sound_ui: bool, pub natural: bool, pub tap_click: bool, pub right_corner: bool, pub mouse_speed: f32, /// the screen goes dark after so many seconds, and the computer sleeps (0: never)
+    /// more light on a screen that has HDR, and how bright the white of windows is there
+    pub hdr: bool, pub hdr_white: f32, pub focus: bool, pub night: bool, pub night_warm: f32, pub sound_ui: bool, pub natural: bool, pub tap_click: bool, pub right_corner: bool, pub mouse_speed: f32, /// the screen goes dark after so many seconds, and the computer sleeps (0: never)
     pub screen_battery: u32, pub screen_plugged: u32, pub sleep_battery: u32, pub sleep_plugged: u32, /// the password, so many seconds after that (-1: never)
     /// a finger on the reader unlocks as well
     pub finger: bool,
@@ -56,7 +57,7 @@ impl Default for Conf {
         Conf { shade: Shade::Dark, accent: "#ff0084".into(), icons: "own".into(), wallpaper: "wallpaper".into(), solid: false, calm: false, speed: 1.0, bubbles: 1.0, scale: 0.0,
             dock: s(&["files", "browser", "mail", "mechat", "photos", "music", "calendar", "notes", "weather", "market", "settings"]), dock_size: 56.0, dock_zoom: 0.55, dock_hide: false, dock_way: "flow".into(), login: vec![], widgets: s(&["weather-small", "calendar"]), bar_percent: false,
             lang: "en".into(), region: "US".into(), zone: "America/New_York".into(), keys: "us".into(), layouts: vec![], h24: false, city: "New York".into(), place: [40.71, -74.01],
-            mode: String::new(), focus: false, night: false, night_warm: 0.5, sound_ui: true, natural: true, tap_click: true, right_corner: true, mouse_speed: 0.5, screen_battery: 300, screen_plugged: 600, sleep_battery: 900, sleep_plugged: 0, finger: true, lock_wait: 0, lid_battery: "sleep".into(), lid_plugged: "sleep".into(), power_key: "ask".into(), saver: "flow".into(), saver_after: 300,
+            mode: String::new(), hdr: false, hdr_white: crate::hdr::WHITE, focus: false, night: false, night_warm: 0.5, sound_ui: true, natural: true, tap_click: true, right_corner: true, mouse_speed: 0.5, screen_battery: 300, screen_plugged: 600, sleep_battery: 900, sleep_plugged: 0, finger: true, lock_wait: 0, lid_battery: "sleep".into(), lid_plugged: "sleep".into(), power_key: "ask".into(), saver: "flow".into(), saver_after: 300,
             miria: true, miria_model: "medium".into(), miria_voice: true, miria_web: true, dictation: true, search: "https://www.google.com/search?q=".into(),
             petal: "always".into(), hand: false, clip_share: false, developer: false, updates_auto: true, updates_wait: 0.0, done: false, face: String::new(), told: vec![], quiet_apps: vec![], launched: vec![], corners: Default::default(), signs: vec![], desk_icons: true, desk_sort: "none".into(), desk_piles: false, openers: Default::default(),
             zoom: true, pointer: 1.0, shake: true, filter: String::new(), filter_how: 1.0, sticky: false, flash: false, loud: false, usage: true, limits: Default::default(),

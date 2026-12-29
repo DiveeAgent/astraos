@@ -55,13 +55,13 @@ impl Board {
     pub fn hand_says(&mut self, from: &str, v: &Value) {
         if let Some(now) = v["now"].as_bool() {
             if !now { if self.hand.who == from { self.hand.who.clear(); self.hand.let_go(); self.hand_shut(); crate::wake(); } return; }
-            self.hand.who = from.into(); self.hand.asks.0.clear(); if !self.free() { self.hand_end("locked"); return; } let n = self.phone_name(from); self.hand_note(tf("{} controls this computer", &n), t("Pointer and keyboard are on the phone."), vec![Item { title: t("Stop"), act: 3, ..Default::default() }], 5.0); return;
+            self.hand.who = from.into(); self.hand.asks.0.clear(); if !self.free() { self.hand_end("locked"); return; } let n = self.phone_name(from); self.hand_note(n, t("Controls this computer: pointer and keyboard are on the phone."), vec![Item { title: t("Stop"), act: 3, ..Default::default() }], 5.0); return;
         }
         if v["on"] != true { if self.hand.asks.0 == from { self.hand.asks.0.clear(); self.hand_shut(); } return; }
         if !self.free() { self.link_do("phone.hand", json!({ "to": from, "on": false, "why": "locked" })); return; }
         if self.conf.hand { self.link_do("phone.hand", json!({ "to": from, "on": true })); return; }
         self.hand.asks = (from.into(), self.now + 60.0); let n = self.phone_name(from); let b = |s: &str, on: bool, act: u32| Item { title: t(s), on, act, ..Default::default() };
-        self.hand_note(tf("{} wants to control this computer", &n), t("It will move the pointer and write here, until you stop it."), vec![b("Don't Allow", false, 2), b("Allow", true, 1)], 60.0); crate::sound::play("note");
+        self.hand_note(n, t("Wants to control this computer: it will move the pointer and write here, until you stop it."), vec![b("Don't Allow", false, 2), b("Allow", true, 1)], 60.0); crate::sound::play("note");
     }
     /// A button of that notice.
     pub fn hand_tap(&mut self, act: u32) {
