@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -99,7 +100,7 @@ private fun reached(r: Room, m: Msg): String { if (m.state == "sending") { val l
 private val again = mutableStateMapOf<String, Int>()
 fun replay(k: Talk, m: Msg) { if (m.effect in Hub.FULL) Hub.fete(k, m) else again[m.id] = (again[m.id] ?: 0) + 1 }
 /** How it comes in: every bubble springs up from its corner; some with a bang. */
-private fun Modifier.entered(m: Msg, mine: Boolean): Modifier = androidx.compose.ui.composed { val n = again[m.id] ?: 0; val fresh = n > 0 || System.currentTimeMillis() - m.born < 900; val a = remember(m.id, n) { Animatable(if (fresh) 0f else 1f) }; val fx = if (Hub.flag("effects")) m.effect else ""
+private fun Modifier.entered(m: Msg, mine: Boolean): Modifier = composed { val n = again[m.id] ?: 0; val fresh = n > 0 || System.currentTimeMillis() - m.born < 900; val a = remember(m.id, n) { Animatable(if (fresh) 0f else 1f) }; val fx = if (Hub.flag("effects")) m.effect else ""
     LaunchedEffect(m.id, n) { if (a.value < 1f) a.animateTo(1f, when (fx) { "slam" -> tween(520, easing = LinearEasing); "loud" -> tween(1100, easing = LinearEasing); "soft" -> tween(1900, easing = LinearEasing); else -> spring(.62f, 380f) }) }
     if (a.value == 1f && !a.isRunning) this else graphicsLayer { val x = a.value; transformOrigin = TransformOrigin(if (mine) 1f else 0f, 1f); when (fx) {
         "slam" -> { val z = if (x < .45f) mix(3.2f, .94f, (x / .45f).pow(2)) else 1 - .06f * cos((x - .45f) / .55f * PI.toFloat() * 2.5f) * (1 - x) / .55f; scaleX = z; scaleY = z; rotationZ = if (x < .45f) (1 - x / .45f) * -9f else 0f; alpha = (x * 5).coerceAtMost(1f) }
