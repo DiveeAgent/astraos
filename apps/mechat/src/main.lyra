@@ -78,7 +78,7 @@ func seen_() { if me?.on != true { return }; let c = talk != none and front and 
 
 /// The engine tells what happens.
 func hear(e) {
-    if e.do == "word" { take(e.chat, e.msg); stale = true }
+    if e.do == "word" { if e.msg.seq != none { for i in 0..(e.msg.files ?? []).count { parts.remove(e.msg.id + str(i)) } }; take(e.chat, e.msg); stale = true }
     else if e.do == "list" { if me != none and me.on != true { begin_() }; stale = true }
     else if e.do == "read" { let c = chats.find({ it.id == e.chat }); if c != none { c.unread = 0; chats = chats + [] } }
     else if e.do == "mark" { for c in [chats.find({ it.id == e.chat }), talk?.id == e.chat ? talk.room : none] { if c != none { let p = c.people.find({ it.id == e.who }); if p != none { p.seen = e.seen; p.got = e.got } } }; if talk?.id == e.chat { talk.room = talk.room.merge([:]) } }
