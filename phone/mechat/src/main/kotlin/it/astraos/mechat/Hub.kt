@@ -95,7 +95,7 @@ object Hub {
             val m = load(); if (m == null) ui { signed = false; ready = true } else { runCatching { ask("load", m) }.onFailure { warn("load", it) }; Book.look(); me() }; there.countDown() } }
     private val there = java.util.concurrent.CountDownLatch(1)
     /** Until the account is loaded, when the app was started only a moment ago. */
-    fun wait() { there.await(20, java.util.concurrent.TimeUnit.SECONDS) }
+    fun settle() { there.await(20, java.util.concurrent.TimeUnit.SECONDS) }
     fun warn(what: String, e: Throwable) { android.util.Log.w("mechat", what, e) }
 
     // ---- the account. The box is closed with a key that never leaves the phone's safe
@@ -150,7 +150,7 @@ object Hub {
     private fun put(k: Talk, m: Msg) { k.msgs = k.msgs.map { if (it.id == m.id) m else it } }
 
     // ---- the conversation that is open
-    fun go(id: String, near: String = "", then: (Talk) -> Unit = {}) { work.execute { wait(); runCatching {
+    fun go(id: String, near: String = "", then: (Talk) -> Unit = {}) { work.execute { settle(); runCatching {
         val c = chats.find { it.id == id }; val n = c?.unread ?: 0; val v = ask("chat.open", obj("chat" to id, "most" to if (near.isEmpty()) (n + 30).coerceIn(80, 300) else 100, "to" to near.ifEmpty { null })) as JSONObject; val l = v.l("list").map { Msg(it) }
         ui { val old = talk; val k = if (old?.id == id) old else Talk(id, Room(v.getJSONObject("room"))); if (k !== old) { if (old != null) draft(old); prefs.getString("draft $id", "")?.takeIf { it.isNotEmpty() }?.let { d -> k.writer.edit { replace(0, length, d) } } }
             k.room = Room(v.getJSONObject("room")); k.msgs = l; k.more = v.optBoolean("more"); k.later = v.l("later").map { Msg(it) }; k.cut = near.isNotEmpty(); k.fresh = 0; k.lit = near
