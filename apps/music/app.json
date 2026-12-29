@@ -6,7 +6,12 @@
     "es": "Música",
     "fr": "Musique",
     "de": "Musik",
-    "pt": "Música"
+    "pt": "Música",
+    "ru": "Музыка",
+    "uk": "Музика",
+    "ja": "ミュージック",
+    "ko": "음악",
+    "zh": "音乐"
   },
   "version": "27.0",
   "author": "astraOS",

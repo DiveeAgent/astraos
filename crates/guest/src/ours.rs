@@ -19,7 +19,7 @@ fn fits(a: &Apkg, system: &Path, home: &Path) -> Result<Option<Apkg>, &'static s
     let old = all(home).into_iter().find(|o| o.manifest.id == a.manifest.id); if old.as_ref().is_some_and(|o| o.check().is_some_and(|k| k != by)) { return Err("An app with this name from another developer is already installed. Remove it first.") }
     Ok(old)
 }
-fn called(m: &Manifest) -> String { let l = std::env::var("ASTRA_LANG").unwrap_or_default(); m.names.get(&l).unwrap_or(&m.name).clone() }
+fn called(m: &Manifest) -> String { let l = std::env::var("ASTRA_LANG").unwrap_or_default(); m.names.get(&l).or(m.names.get(l.split('-').next().unwrap_or(""))).unwrap_or(&m.name).clone() }
 pub fn look(p: &Path, system: &Path, home: &Path, v: &mut Value) {
     v["kind"] = "astra".into(); let a = match Apkg::open(p) { Ok(a) => a, Err(_) => { v["wrong"] = "This app is damaged.".into(); return; } }; let m = &a.manifest;
     v["id"] = m.id.clone().into(); v["name"] = called(m).into(); v["by"] = m.author.clone().into(); v["version"] = m.version.clone().into(); v["about"] = m.about.clone().into(); v["allow"] = json!(m.allow); if sound(m) { v["icon"] = apkg::picture(p).unwrap_or_default().into(); }

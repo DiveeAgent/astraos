@@ -6,7 +6,12 @@
     "es": "Contactos",
     "fr": "Contacts",
     "de": "Kontakte",
-    "pt": "Contactos"
+    "pt": "Contactos",
+    "ru": "Контакты",
+    "uk": "Контакти",
+    "ja": "連絡先",
+    "ko": "연락처",
+    "zh": "通讯录"
   },
   "version": "27.0",
   "author": "astraOS",

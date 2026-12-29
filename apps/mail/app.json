@@ -6,7 +6,12 @@
     "es": "Correo",
     "fr": "Mail",
     "de": "Mail",
-    "pt": "Correio"
+    "pt": "Correio",
+    "ru": "Почта",
+    "uk": "Пошта",
+    "ja": "メール",
+    "ko": "메일",
+    "zh": "邮件"
   },
   "version": "27.3",
   "author": "astraOS",
