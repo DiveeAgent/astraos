@@ -26,7 +26,7 @@ Up to 27.0.9 astraOS ran on the [FreeTNU](https://github.com/tnuproject/freetnu)
 - **Other people's programs.** Linux apps from Flathub, `.deb` and AppImage; Windows programs with Wine; games with Steam and [ProtonTNU](https://github.com/tnuproject/protontnu), which is there from the start.
 - **Drivers.** The ones of Linux, for AMD, Intel and NVIDIA (nouveau) cards, are part of the system. The driver manager offers NVIDIA's own where there is one, and sets up printers and scanners.
 - **Your phone.** MyAstra for Android brings notifications, calls, photos and the phone's screen to the computer. PetalDrop sends files to any device nearby.
-- **MeChat.** Messages between people with an astraID, encrypted from end to end, with photos, voices, games and effects ([how](docs/chat.md)).
+- **MeChat.** Messages between people with an astraID, encrypted from end to end, with photos, voices, games and effects, on the computer and on Android ([how](docs/chat.md)).
 - **Miria.** An assistant that listens, thinks and answers on the computer itself.
 - **Safe updates.** Signed, installed in the background, with a way back to the version before.
 
@@ -84,7 +84,7 @@ The whole system is built by [GitHub Actions](.github/workflows/build.yml). [doc
 | [`astrad/`](astrad) | the service that does what needs an administrator |
 | [`crates/update`](crates/update) | `astra-update`: new versions, and the way back |
 | [`crates/tpkg`](crates/tpkg) | `tpkg`: the packages of [universev2](https://github.com/tnuproject/universev2), beside those of Debian |
-| [`crates/link`](crates/link), [`phone/`](phone) | sync, PetalDrop and MyAstra for Android |
+| [`crates/link`](crates/link), [`phone/`](phone) | sync, PetalDrop, MyAstra and MeChat for Android |
 | [`crates/guest`](crates/guest) | programs for Linux and Windows |
 | [`crates/stage`](crates/stage) | Astra Code for macOS, Windows and Linux |
 | [`image/`](image), [`tools/`](tools) | how all of it becomes a system |

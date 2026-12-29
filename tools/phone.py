@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Signs MyAstra for Android as it comes from the runners (unsigned) and checks it.
+"""Signs MyAstra or MeChat for Android as it comes from the runners (unsigned) and checks it.
 
     python3 tools/phone.py UNSIGNED.apk OUT
 
 The one from the site (…-web-…) must not ask for what Play Protect blocks in
-apps from a browser: then it is not signed. The full one is MyAstra-full-V.apk.
+apps from a browser: then it is not signed. The full one is MyAstra-full-V.apk. MeChat is
+known by its name inside, and never asks for any of it.
 """
 import glob, os, re, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); HOME = os.path.expanduser("~")
@@ -12,13 +13,16 @@ def newest(p): l = sorted(glob.glob(p)); return l[-1] if l else sys.exit("not he
 def main():
     if len(sys.argv) != 3: sys.exit(__doc__)
     apk, out = sys.argv[1:]; t = newest(HOME + "/Library/Android/sdk/build-tools/*"); env = {**os.environ, "JAVA_HOME": os.environ.get("JAVA_HOME") or newest(HOME + "/Library/Java/JavaVirtualMachines/jdk-17*") + "/Contents/Home"}
-    v = open(ROOT + "/phone/version.txt").read().strip(); os.makedirs(out, exist_ok=True); web = "-web-" in os.path.basename(apk)
+    b = subprocess.run([t + "/aapt2", "dump", "badging", apk], check=True, capture_output=True, text=True).stdout; chat = "name='it.astraos.mechat'" in b.split("\n")[0]
+    if "application-debuggable" in b: sys.exit("this one is only for trying out")
+    v = open(ROOT + ("/phone/mechat" if chat else "/phone") + "/version.txt").read().strip(); os.makedirs(out, exist_ok=True); web = chat or "-web-" in os.path.basename(apk)
+    if f"versionName='{v}'" not in b: sys.exit("this is not version " + v)
     if not web and "-full-" not in os.path.basename(apk): sys.exit("which of the two is it?")
     x = subprocess.run([t + "/aapt2", "dump", "xmltree", "--file", "AndroidManifest.xml", apk], check=True, capture_output=True, text=True).stdout; bad = sorted(set(re.findall(r"BIND_NOTIFICATION_LISTENER_SERVICE|BIND_ACCESSIBILITY_SERVICE|(?:READ|RECEIVE)_SMS", x)))
-    if "it.astraos.my" not in x: sys.exit("this is not MyAstra")
+    if not chat and "it.astraos.my" not in x: sys.exit("this is not MyAstra")
     if web and bad: sys.exit("Play Protect would block it: " + ", ".join(bad))
     if not web and len(bad) != 2: sys.exit("the full one is not full")
-    to = f"{out}/MyAstra-{'' if web else 'full-'}{v}.apk"; mid = to + ".aligned"
+    to = f"{out}/MeChat-{v}.apk" if chat else f"{out}/MyAstra-{'' if web else 'full-'}{v}.apk"; mid = to + ".aligned"
     subprocess.run([t + "/zipalign", "-f", "-P", "16", "4", apk, mid], check=True)
     subprocess.run([t + "/apksigner", "sign", "--ks", ROOT + "/keys/astraos-android.jks", "--ks-key-alias", "myastra", "--ks-pass", "file:" + ROOT + "/keys/astraos-android-pass.key", "--out", to, mid], check=True, env=env); os.remove(mid)
     r = subprocess.run([t + "/apksigner", "verify", "--verbose", "--print-certs", to], check=True, env=env, capture_output=True, text=True).stdout

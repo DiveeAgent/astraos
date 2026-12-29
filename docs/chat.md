@@ -17,3 +17,14 @@ Messages between people with an astraID. The app is `apps/mechat` (Lyra). What c
 - A word can be changed or taken back for one hour. Those who have read it have read it.
 
 Miria sees a conversation only when she is asked there, and she runs on this computer.
+
+## On a phone
+
+`phone/mechat` is MeChat for Android: an app of its own, with the same engine. `phone/engine` is `crates/link/src/chat.rs` behind a small door for Kotlin (`act`, `next`), so a word is closed, signed, opened and kept by the same code as on the computer. `phone/engine.sh` builds it, `phone/mechat/pick.py` brings the letters, symbols and words of the system.
+
+- The token and the key of the account lie in a box that only the safe of the phone (Android Keystore) can open. The conversations lie in the folder of the app, which other apps cannot read; they are left out of the backups of Android.
+- A service keeps the line to our server open. There is no push service of another company, so nobody else hears that a message has come. The price is a quiet notice, and that Android has to be asked to let it run when the phone rests.
+- The server takes it for an app and not for a device: nothing is sent to it with PetalDrop.
+- What it does not have: Miria, and the cards of the other apps of the computer (weather, song, note). It shows them when they come.
+
+`phone/engine/examples/talk.rs` is the engine without a phone, to try things out.

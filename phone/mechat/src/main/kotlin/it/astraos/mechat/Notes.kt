@@ -46,7 +46,7 @@ object Notes {
 }
 /** Something was pressed in a notification. */
 class Pressed : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { Hub.start(c); val chat = i.getStringExtra("chat") ?: return; val text = RemoteInput.getResultsFromIntent(i)?.getCharSequence("text")?.toString()?.trim().orEmpty(); val p = goAsync()
-    Hub.work.execute { try { if (i.action == "reply" && text.isNotEmpty()) Hub.ask("chat.send", obj("chat" to chat, "body" to obj("t" to "text", "text" to text))); Notes.gone(chat); Hub.ask("chat.seen", obj("chat" to chat, "only" to true)); Thread.sleep(1500) } catch (e: Exception) { Hub.oops(e) } finally { p.finish() } } } }
+    Hub.work.execute { Hub.wait(); try { if (i.action == "reply" && text.isNotEmpty()) Hub.ask("chat.send", obj("chat" to chat, "body" to obj("t" to "text", "text" to text))); Notes.gone(chat); Hub.ask("chat.seen", obj("chat" to chat, "only" to true)); Thread.sleep(1500) } catch (e: Exception) { Hub.oops(e) } finally { p.finish() } } } }
 
 /** Keeps the line open, so that messages come at once and pass nobody else's hands: there is no push service of another company in between. */
 class Stay : Service() {
