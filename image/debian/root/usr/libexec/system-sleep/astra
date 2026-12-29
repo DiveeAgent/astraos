@@ -1,0 +1,5 @@
+#!/bin/sh
+# elogind asks us before the computer sleeps and after: astrad notes it, so that the
+# next start knows of a sleep from which nobody came back (astrad/src/sleep.rs).
+[ "$2" = suspend ] || exit 0
+exec /System/Core/astrad sleep "$1"

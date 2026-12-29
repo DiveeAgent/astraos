@@ -95,6 +95,11 @@ let AFTER = [[id: 60, name: "1 minute"], [id: 120, name: "2 minutes"], [id: 300,
 let ASKED = [[id: 0, name: "Immediately"], [id: 60, name: "After 1 minute"], [id: 300, name: "After 5 minutes"], [id: 900, name: "After 15 minutes"], [id: 3600, name: "After 1 hour"], [id: -1, name: "Never"]]
 let LID = [sleep: "Sleep", screen: "Turn off the screen", none: "Do nothing"]
 let BUTTON = [ask: "Ask what to do", sleep: "Sleep", screen: "Turn off the screen", off: "Shut Down"]
+/// Whether it sleeps at all. One that did not wake up again is only tried once more by somebody who knows what may happen.
+func maySleep(v) {
+    if v and (sys.unwoken ?? 0) > 0 and not confirm("Try sleep again?", "Save your work first. If the computer does not wake up, hold the power button until it turns off. An update of the BIOS from the maker of the computer often helps.", yes: "Try Again") { let s = sys; sys = [:]; sys = s; return }
+    try { board.root("sleep.want", [on: v]); sys.sleepless = not v; sys.unwoken = 0 } catch e { alert("Something went wrong", e) }
+}
 /// The screen goes dark, and the computer sleeps: once for the battery, once for the mains.
 component times(name, dark, rest) { group(name) {
     setting("Turn off the screen after", symbol: "monitor.fill", color: hue.blue) { picker(AFTER, conf[dark]) { v in put(dark, v) } }
@@ -105,6 +110,7 @@ component battery() { leaf("Energy & Sleep", none) {
     if sys.battery != none { group { row(gap: 16) { ring(sys.battery, 46).color(sys.battery < 0.15 ? .red : .green); column(gap: 2) { text((sys.battery * 100).round() + "%", 20).weight(600).digits(); small(sys.charging ? "Charging" : sys.left ?? "") }.fillWidth(); symbol(sys.charging ? "battery-charging.fill" : "battery-high.fill", 40).color(sys.battery < 0.2 and not sys.charging ? .red : .green) }.padding(16) } }
     group { setting("Low power", symbol: "leaf.fill", color: hue.green, sub: "Extends battery life by reducing performance") { toggle(sys.saver) { v in sys.saver = v; board.ask("saver", v) } }; setting("Battery percentage in the bar", symbol: "percent.bold", color: hue.grey) { toggle(conf.bar_percent) { v in put("bar_percent", v) } } }
     if sys.battery != none { times("On battery", "screen_battery", "sleep_battery"); times("Plugged in", "screen_plugged", "sleep_plugged") } else { times("Display and sleep", "screen_plugged", "sleep_plugged") }
+    group { setting("Let this computer sleep", symbol: "moon-stars.fill", color: hue.indigo, sub: sys.sleepless ? ((sys.unwoken ?? 0) > 0 ? "It did not wake up last time. The screen turns off instead." : "The screen turns off instead") : none) { toggle(not sys.sleepless) { v in maySleep(v) } } }
     small("Videos and calls keep the display on. The computer stays awake while music is playing or software is being installed.").padding(16, 0)
     group("Password") { setting("Require password after the display turns off", symbol: "lock-simple.fill", color: hue.orange, sub: conf.lock_wait < 0 ? "The computer is never locked automatically" : "Always required after sleep") { picker(ASKED, conf.lock_wait) { v in put("lock_wait", v) } } }
     group("Lid and button") {

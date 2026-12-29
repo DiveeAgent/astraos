@@ -79,6 +79,9 @@ mod tests {
         let mut b = board(Conf { lid_battery: "screen".into(), lid_plugged: "none".into(), power_key: "screen".into(), ..Default::default() }); b.lid(true); go(&mut b, 2.0); assert!(b.rest.dark() && b.lock.on); let m = b.mouse; b.input(In::Move(m[0] + 40.0, m[1])); b.input(In::Button(0, true)); assert!(b.rest.on, "the lid presses on the touchpad"); b.lid(false); go(&mut b, 1.0); assert!(!b.rest.on);
         b.host.sys.charging = true; b.lid(true); go(&mut b, 2.0); assert!(!b.rest.on); b.lid(false);
         let mut b = board(Conf { power_key: "screen".into(), ..Default::default() }); b.input(In::Key(key("power"), true)); b.input(In::Key(key("power"), false)); go(&mut b, 0.5); let m = b.mouse; b.input(In::Move(m[0] + 9.0, m[1])); go(&mut b, 2.0); assert!(b.rest.dark(), "the hand going away does not wake it"); b.input(In::Key(key("power"), true)); go(&mut b, 1.0); assert!(!b.rest.on);
+        // one that does not wake up again only goes dark, and is locked all the same
+        let mut b = board(Conf { lock_wait: 300, ..Default::default() }); b.host.sys.sleepless = true; b.lid(true); go(&mut b, 2.0); assert!(b.rest.dark() && b.lock.on); b.lid(false); go(&mut b, 1.0); assert!(!b.rest.on && b.lock.on);
+        let mut b = board(Conf { screen_battery: 0, sleep_battery: 300, ..Default::default() }); b.host.sys.sleepless = true; later(&mut b, 301.0); assert!(b.rest.dark() && b.lock.on); b.input(In::Key(key("a"), true)); go(&mut b, 2.0); assert!(!b.rest.on, "light again, and it stays");
         // to sleep once for each time it is shut
         let mut b = board(Conf::default()); b.lid(true); go(&mut b, 2.0); assert!(b.lock.on && b.rest.slept); b.wake_up(); go(&mut b, 2.0); assert!(b.rest.dark() && b.power.is_none()); b.lid(false); assert!(!b.rest.slept);
     }

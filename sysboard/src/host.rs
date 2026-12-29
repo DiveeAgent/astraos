@@ -14,7 +14,8 @@ pub struct Dev { pub name: String, pub mac: String, pub kind: String, pub paired
 pub struct Sys {
     pub wifi: bool, pub wifi_there: bool, pub net: String, pub signal: u8, pub nets: Vec<Net>, pub joining: String, pub cable: bool, /// there is a network port (a cable may be missing); something is plugged in that has not given an address yet
     pub port: bool, pub plug: bool, /// the drivers of the graphics cards were left out, for nobody has seen a picture with them (crates/init)
-    pub careful: u8,
+    pub careful: u8, /// it does not go to sleep, for it did not wake up again or somebody wants it so; and when that was (astrad/src/sleep.rs)
+    pub sleepless: bool, pub unwoken: f64,
     pub bt: bool, pub bt_there: bool, pub devs: Vec<Dev>, pub volume: f32, pub mute: bool, pub mic: f32, pub outs: Vec<(String, String, bool)>, pub ins: Vec<(String, String, bool)>, pub light: f32, pub light_there: bool,
     pub battery: Option<f32>, pub charging: bool, pub left: String, pub saver: bool, pub name: String, pub user: String, pub full_name: String, pub version: String, pub cpu: String, pub gpu: String, pub ram: f32, pub disk: [f64; 2], pub awake: bool, /// what the maker calls the computer; whether there is a network at all
     pub model: String, pub online: bool,
@@ -138,7 +139,7 @@ fn look(s: &mut Sys, slow: bool) {
     let num = |p: String| read(&p).parse::<f64>().ok();
     let (mut bat, mut chg) = (None, false);
     for e in std::fs::read_dir("/sys/class/power_supply").into_iter().flatten().flatten() { let p = e.path().display().to_string(); match read(&format!("{p}/type")).as_str() { "Battery" => { if let Some(c) = num(format!("{p}/capacity")) { bat = Some(c as f32 / 100.0); let st = read(&format!("{p}/status")); chg |= st == "Charging" || st == "Full"; let (e, w) = (num(format!("{p}/energy_now")).or(num(format!("{p}/charge_now"))), num(format!("{p}/power_now")).or(num(format!("{p}/current_now")))); if let (Some(e), Some(w), Some(f)) = (e, w, num(format!("{p}/energy_full")).or(num(format!("{p}/charge_full")))) { let h = if st == "Charging" { (f - e) / w.max(1.0) } else { e / w.max(1.0) }; s.left = if w > 1000.0 && h < 48.0 { format!("{}:{:02}", h as u32, (h.fract() * 60.0) as u32) } else { String::new() }; } } } "Mains" => chg |= read(&format!("{p}/online")) == "1", _ => {} } }
-    s.battery = bat; s.charging = chg;
+    s.battery = bat; s.charging = chg; let v: Value = serde_json::from_str(&read("/var/lib/astra/sleep.json")).unwrap_or_default(); s.sleepless = v["mode"] == "off"; s.unwoken = v["failed"].as_f64().unwrap_or(0.0);
     let v = run("wpctl", &["get-volume", "@DEFAULT_AUDIO_SINK@"]); if let Some(q) = v.split_whitespace().nth(1).and_then(|q| q.parse().ok()) { s.volume = q; s.mute = v.contains("MUTED"); }
     s.light_there = false; for e in std::fs::read_dir("/sys/class/backlight").into_iter().flatten().flatten() { let p = e.path().display().to_string(); if let (Some(a), Some(m)) = (num(format!("{p}/brightness")), num(format!("{p}/max_brightness"))) { s.light = (a / m.max(1.0)) as f32; s.light_there = true; } }
     s.wifi_there |= names(NET).iter().any(|n| air(n)); (s.port, s.cable, s.plug) = wires(NET.as_ref(), addressed);
