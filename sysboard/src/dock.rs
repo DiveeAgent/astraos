@@ -58,12 +58,15 @@ impl Board {
         let n = d.items.len(); d.items.retain(|i| !(i.gone && !i.grow.moving)); go |= n != d.items.len();
         // at rest
         let (ic, g) = if d.size.moving { (s * 0.9, s * 0.13) } else { cell(s) }; let p = PAD; let wd = |i: &It| match i.kind { Kind::Line(_) => LINE, _ => ic + g } * i.grow.val().max(0.0); let total: f32 = d.items.iter().map(wd).sum(); let x0 = (w - total) / 2.0;
-        // an icon that is dragged out leaves room only where it would land
-        let hov = d.hover.val().clamp(0.0, 1.2); let m = d.mx.val().clamp(x0, x0 + total); let reach = s * 2.5; let bump = |c: f32| { let q = ((c - m) / reach).abs(); if q >= 1.0 { 0.0 } else { let c = (q * std::f32::consts::FRAC_PI_2).cos(); c * c } };
-        // (it grows no further than the edge of the screen)
-        let wide = w - 2.0 * (p + EDGE); let more: f32 = { let mut x = x0; d.items.iter().map(|i| { let r = wd(i); let e = if matches!(i.kind, Kind::Line(_)) { 0.0 } else { r * bump(x + r / 2.0) }; x += r; e }).sum() }; let z = if more > 0.01 { z.min(((wide - total) / more / hov.max(1.0)).max(0.0)) } else { z };
-        let mut x = x0; let mut out = 0.0; let mut anchor = None; let mut place = vec![]; for i in &d.items { let r = wd(i); let k = if matches!(i.kind, Kind::Line(_)) { 1.0 } else { 1.0 + z * hov * bump(x + r / 2.0) }; let e = r * k; if m >= x && m <= x + r && r > 0.0 { anchor = Some(out + (m - x) / r * e); } place.push((out, e, k)); x += r; out += e; }
-        let left = if hov > 0.001 { let a = m - anchor.unwrap_or(out / 2.0); let rest = (w - out) / 2.0; let l = rest + (a - rest) * hov.min(1.0); l.min(w - p - EDGE - out).max(p + EDGE) } else { x0 }; let down = (1.0 - d.shown.val()) * (s + 50.0); let base = h - 10.0 - 8.0 + down;
+        // under the pointer they grow: around it, as far as there is room, and where there is none the others give way
+        let hov = d.hover.val().clamp(0.0, 1.2); let m = d.mx.val().clamp(x0, x0 + total); let reach = s * 2.5; let (lo, wide) = (p + EDGE, w - 2.0 * (p + EDGE));
+        let lay = |at: f32| { let bump = |c: f32| { let q = ((c - at) / reach).abs(); if q >= 1.0 { 0.0 } else { let c = (q * std::f32::consts::FRAC_PI_2).cos(); c * c } }; let line = |i: &It| matches!(i.kind, Kind::Line(_));
+            let mut x = x0; let mut lines = 0.0; let mut v: Vec<(f32, f32)> = d.items.iter().map(|i| { let r = wd(i); let k = if line(i) { lines += r; 1.0 } else { 1.0 + z * hov * bump(x + r / 2.0) }; x += r; (r, k) }).collect();
+            let full: f32 = v.iter().map(|(r, k)| r * k).sum(); let f = ((wide - lines) / (full - lines).max(1.0)).min(1.0); for (i, q) in d.items.iter().zip(&mut v) { if !line(i) { q.1 *= f; } }
+            let mut x = x0; let mut out = 0.0; let mut anchor = None; let place: Vec<(f32, f32, f32)> = v.into_iter().map(|(r, k)| { let e = r * k; if at >= x && at <= x + r && r > 0.0 { anchor = Some(out + (at - x) / r * e); } let q = (out, e, k); x += r; out += e; q }).collect(); let anchor = anchor.unwrap_or(out / 2.0); let left = (m - anchor).min(w - lo - out).max(lo); (place, out, left, left + anchor - m) };
+        // (what is under the pointer stays there, also where the dock cannot move aside for it)
+        let mut got = lay(m); if hov > 0.001 && got.3.abs() > 0.5 { let (mut a, mut b) = (x0, x0 + total); for _ in 0..12 { let c = (a + b) / 2.0; got = lay(c); if got.3 > 0.0 { b = c; } else { a = c; } } } let (place, out, near, _) = got;
+        let left = if hov > 0.001 { let rest = (w - out) / 2.0; rest + (near - rest) * hov.min(1.0) } else { x0 }; let down = (1.0 - d.shown.val()) * (s + 50.0); let base = h - 10.0 - 8.0 + down;
         for (i, (o, e, k)) in d.items.iter_mut().zip(place) { let c = left + o + e / 2.0; if i.x.val().is_nan() { i.x.snap(0.0); } let q = ic * k * i.grow.val().max(0.0); let hop = if i.hop >= 0.0 { let t = (i.hop % HOP) / HOP; (4.0 * t * (1.0 - t)) * s * 0.52 } else { 0.0 }; i.r = rect(c - q / 2.0 + i.x.val(), base - (s - ic) / 2.0 - q - hop, q, q); go |= i.x.tick(dt); if let Kind::Line(_) = i.kind { i.r = rect(c - 0.5, base - s + 6.0, 1.0, s - 12.0); } }
         d.bar = rect(left - p, base - s - 8.0, out + 2.0 * p, s + 16.0); if let Some(o) = d.over { if let Some(i) = d.items.get(o) { let c = i.r.cx(); if d.label.val() < 0.02 { d.lx.snap(c); } else if (d.lx.goal() - c).abs() > 0.1 { d.lx.set(c); go = true; } } } go
     }
@@ -134,7 +137,9 @@ mod tests {
         for (w, h) in [(1024, 768), (1366, 768), (2560, 1440)] { for n in [0, 6, 14, 34] {
             let mut b = Board::new(w, h, 1.0, conf(n), true); b.setup = None; b.stale = true; go(&mut b); assert!(inside(&b), "{w} {n}: {:?}", b.dock.bar); let small = b.dock.size.goal(); if n == 0 || w == 2560 && n == 6 { assert_eq!(small, 84.0); } if w == 1024 && n == 14 { assert!(small < 60.0); }
             // under the pointer too, wherever it is
-            for k in 0..=12 { let r = b.dock.bar; let x = r.x + 1.0 + (r.w - 2.0) * k as f32 / 12.0; let y = r.cy(); b.dock_moved(x, y); go(&mut b); assert!(inside(&b), "{w} {n} at {x}: {:?}", b.dock.bar); }
+            for k in 0..=12 { let r = b.dock.bar; let x = r.x + 1.0 + (r.w - 2.0) * k as f32 / 12.0; let y = r.cy(); b.dock_moved(x, y); go(&mut b); assert!(inside(&b), "{w} {n} at {x}: {:?}", b.dock.bar);
+                // the one that is pointed at is the largest, or beside it
+                b.dock_moved(x, y); if let Some(o) = b.dock.at(x) { let big = b.dock.items.iter().map(|i| i.r.w).fold(0.0, f32::max); assert!(b.dock.items[o].r.w > big * 0.84 && big > small, "{w} {n} at {x}: {} of {big}", b.dock.items[o].r.w); } }
             b.dock.leave(); go(&mut b); b.conf.dock.truncate(2); b.stale = true; b.dock_sync(); go(&mut b); assert_eq!(b.dock.size.goal(), 84.0, "it grows back"); } }
     }
 }
