@@ -1,8 +1,13 @@
-state layouts = []; state trial = ""; state swapOf = ""; state swapTo = ""
+state layouts = []; state findKeys = ""; state trial = ""; state swapOf = ""; state swapTo = ""
+func boards() { if conf.keys in conf.layouts { conf.layouts } else { [conf.keys] + conf.layouts } }
 func addSwap() { let k = swapOf.trim(); if k == "" or swapTo == "" { return none }; put("swaps", conf.swaps.filter({ it[0] != k }) + [[k, swapTo]]); swapOf = ""; swapTo = "" }
 let SHORT = [["Search", "Super"], ["Apps", "Super Shift A"], ["Show all windows", "Super ↑"], ["Windows of this app", "Super Alt ↑"], ["Change app", "Alt Tab"], ["Next window of this app", "Super `"], ["Lock", "Super L"], ["Close Window", "Super W"], ["Quit the app", "Super Q"], ["Minimize", "Super M"], ["Full screen", "F11"], ["Tile window", "Super Shift ←"], ["Next desktop", "Super Alt →"], ["Screenshot", "Super Shift 3"], ["Screenshot of a part", "Super Shift 4"], ["Screenshot with tools", "Super Shift 5"], ["Record the screen", "Super Shift R"], ["Pick a colour", "Super Shift C"], ["Quick note", "Super Shift N"], ["Call Miria", "Super Shift Space"], ["Dictation", "Super Shift D"], ["Emoji and signs", "Super ."], ["What was copied", "Super Shift V"], ["Zoom in", "Super Alt +"], ["Zoom out", "Super Alt −"], ["Read selected text", "Alt Esc"]]
 component keyboard() { if layouts.empty { spawn { layouts = board.ask("keys") } }; leaf("Keyboard", none) {
-    group { setting("Layout", symbol: "keyboard.fill", color: hue.grey) { picker(layouts, conf.keys) { v in put("keys", v) } }; row { editor($trial, hint: "Try it here").height(58).fillWidth() }.padding(12) }
+    group("Keyboards") { for k in boards() { let l = layouts.find { it.id == k }; setting(if l { l.name } else { k }, symbol: "keyboard.fill", color: hue.grey, onTap: { put("keys", k) }) { if k == conf.keys { symbol("check.bold", 15).color(.accent) }; if boards().count > 1 { iconButton("minus-circle", tip: "Remove") { let v = boards().filter({ it != k }); put("layouts", v) } } }.id(k) }
+        row(gap: 10) { field($findKeys, hint: "Add a keyboard").fillWidth() }.padding(16, 10)
+        for l in layouts.filter({ l in not findKeys.trim().empty and l.id not in boards() and (l.name.like(findKeys) or l.id.like(findKeys) or l.also.like(findKeys)) }).slice(0, 7) { setting(l.name, symbol: "plus.bold", color: hue.green, onTap: { put("layouts", boards() + [l.id]); findKeys = "" }) { }.id("add" + l.id) } }
+    if boards().count > 1 { small("Press Alt and Shift together to change the keyboard, or choose it in the menu bar.").padding(16, 0) }
+    group { row { editor($trial, hint: "Try it here").height(58).fillWidth() }.padding(12) }
     group("While you write") {
         setting("Double space inserts a full stop", symbol: "dot-outline.fill", color: hue.grey) { toggle(conf.dots) { v in put("dots", v) } }
         setting("Capital letters at the beginning of a sentence", symbol: "text-aa.bold", color: hue.blue) { toggle(conf.caps) { v in put("caps", v) } }

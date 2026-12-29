@@ -14,7 +14,8 @@ pub struct Conf {
     pub dock: Vec<String>, pub dock_size: f32, pub dock_zoom: f32, pub dock_hide: bool, /// how a window goes into the dock: flow or zoom
     pub dock_way: String, /// apps that open by themselves after signing in
     pub login: Vec<String>, pub widgets: Vec<String>, pub bar_percent: bool,
-    pub lang: String, pub region: String, pub zone: String, pub keys: String, pub h24: bool, pub city: String, pub place: [f64; 2],
+    pub lang: String, pub region: String, pub zone: String, pub keys: String, /// all keyboards that were chosen; `keys` is the one that writes now
+    pub layouts: Vec<String>, pub h24: bool, pub city: String, pub place: [f64; 2],
     /// the resolution ("2560x1440@120"); nothing: the best that the screen has, whichever is connected
     pub mode: String,
     pub focus: bool, pub night: bool, pub night_warm: f32, pub sound_ui: bool, pub natural: bool, pub tap_click: bool, pub right_corner: bool, pub mouse_speed: f32, /// the screen goes dark after so many seconds, and the computer sleeps (0: never)
@@ -52,7 +53,7 @@ impl Default for Conf {
         let s = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         Conf { shade: Shade::Dark, accent: "#ff0084".into(), icons: "own".into(), wallpaper: "wallpaper".into(), solid: false, calm: false, speed: 1.0, bubbles: 1.0, scale: 0.0,
             dock: s(&["files", "browser", "mail", "mechat", "photos", "music", "calendar", "notes", "weather", "market", "settings"]), dock_size: 56.0, dock_zoom: 0.55, dock_hide: false, dock_way: "flow".into(), login: vec![], widgets: s(&["weather-small", "calendar"]), bar_percent: false,
-            lang: "en".into(), region: "US".into(), zone: "America/New_York".into(), keys: "us".into(), h24: false, city: "New York".into(), place: [40.71, -74.01],
+            lang: "en".into(), region: "US".into(), zone: "America/New_York".into(), keys: "us".into(), layouts: vec![], h24: false, city: "New York".into(), place: [40.71, -74.01],
             mode: String::new(), focus: false, night: false, night_warm: 0.5, sound_ui: true, natural: true, tap_click: true, right_corner: true, mouse_speed: 0.5, screen_battery: 300, screen_plugged: 600, sleep_battery: 900, sleep_plugged: 0, finger: true, lock_wait: 0, lid_battery: "sleep".into(), lid_plugged: "sleep".into(), power_key: "ask".into(), saver: "flow".into(), saver_after: 300,
             miria: true, miria_model: "medium".into(), miria_voice: true, miria_web: true, dictation: true, search: "https://www.google.com/search?q=".into(),
             petal: "always".into(), clip_share: false, developer: false, updates_auto: true, updates_wait: 0.0, done: false, face: String::new(), told: vec![], quiet_apps: vec![], launched: vec![], corners: Default::default(), signs: vec![], desk_icons: true, desk_sort: "none".into(), desk_piles: false, openers: Default::default(),
@@ -84,6 +85,12 @@ impl Conf {
     fn from_before(&mut self, b: &[u8]) { let Ok(o) = serde_json::from_slice::<serde_json::Value>(b) else { return }; if o.get("screen_battery").is_some() { return; } self.petal = if o["petal"] == "never" { "own" } else { "always" }.into(); if let Some(n) = o["lock_after"].as_u64() { self.screen_battery = n as u32; self.screen_plugged = n as u32; } if let Some(n) = o["sleep_after"].as_u64() { self.sleep_battery = n as u32; } }
     fn read_(b: &[u8]) -> Option<Conf> { if let Ok(c) = serde_json::from_slice(b) { return Some(c); } let serde_json::Value::Object(o) = serde_json::from_slice(b).ok()? else { return None }; let mut c = Conf::default(); for (k, v) in o { c.set(&k, v); } Some(c) }
     pub fn save(&self) { home::files::soon(dir().join("settings.json"), serde_json::to_vec_pretty(self).unwrap()); }
+    pub fn boards(&self) -> Vec<String> { let mut v = self.layouts.clone(); if !v.contains(&self.keys) { v.insert(0, self.keys.clone()); } v }
+    /// The keyboards fit together: only such as there are, the one that writes among them, and one with Latin letters.
+    pub fn sort_boards(&mut self) {
+        let there = |k: &String| crate::places::KEYS.iter().any(|x| x.0 == k); if !there(&self.keys) { self.keys = "us".into(); } let mut v: Vec<String> = vec![]; for k in &self.layouts { if there(k) && !v.contains(k) { v.push(k.clone()); } }
+        if !v.contains(&self.keys) { if v.is_empty() { v.push(self.keys.clone()); } else { self.keys = v[0].clone(); } } if !v.iter().any(|k| crate::places::alone(k)) { v.push("us".into()); } self.layouts = v;
+    }
     pub fn get(&self, k: &str) -> serde_json::Value { serde_json::to_value(self).ok().and_then(|v| v.get(k).cloned()).unwrap_or_default() }
     pub fn set(&mut self, k: &str, v: serde_json::Value) -> bool { let Ok(mut o) = serde_json::to_value(&*self) else { return false }; if o.get(k).is_none() { return false; } o[k] = v; match serde_json::from_value(o) { Ok(c) => { *self = c; true } Err(_) => false } }
 }

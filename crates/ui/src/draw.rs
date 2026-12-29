@@ -11,7 +11,8 @@ use sysanim::{curve, Motion, Spring};
 pub struct Behind { pub r: Rect, pub rad: [f32; 4], pub look: Look, pub alpha: f32 }
 pub struct Cx<'a> { pub t: Theme, pub rec: &'a mut Rec, pub behind: Option<&'a mut Vec<Behind>>, pub mouse: Option<[f32; 2]>, pub org: [f32; 2], pub focus: u32, pub ring: bool, pub now: f32, pub waits: bool, pub live: bool, /// how what one holds is pulled, for the first thing with a shape
     pub gel: Option<[f32; 2]>, /// a list is pulled over its end, so far (more than 0: the upper one), in a window so high
-    pub apart: Option<(f32, f32)>, /// how much of the text cursor is seen
+    pub apart: Option<(f32, f32)>, /// where the text cursor was drawn: left, top, height
+    pub pen: Option<[f32; 3]>, /// how much of the text cursor is seen
     pub lit: f32, /// something of the same window lies below what is drawn now
     pub over: bool }
 
@@ -148,6 +149,7 @@ impl Node {
                 c.rec.save(); c.rec.clip(rect(r.x - 2.0, i.y, r.w + 4.0, i.h)); if shown.is_empty() { let h = text(&hint, &st, &Lay { width: r.w, align: if center { Align::Center } else { Align::Start }, lines: 1 }); let t3 = c.t.tone(Tone::Text3); c.rec.text(&h, r.x, y, t3); }
                 if on && e.has_sel() { let (a, z) = e.sel(); for m in l.marks(map(a, &e.s), map(z, &e.s)) { c.rec.fill(m.shift(r.x + off, y).inset2(0.0, 1.0), 4.0, accent.fade(0.32)); } }
                 c.rec.text(&l, r.x + off, y, tcol);
+                if on && !secret { c.pen = Some([c.org[0] + r.x + off + cx, c.org[1] + y, lh]); }
                 if on && !e.has_sel() { let to = [r.x + off + cx, y, lh]; if c.live && e.caret.x != [0.0; 3] { e.caret.go(to) } else { e.caret.jump(to) } let a = c.lit; let k = e.caret.x; c.rec.fill(rect(k[0] - 1.0, k[1] + lh * 0.12, 2.0, lh * 0.76), 1.0, accent.fade(a)); } else { e.caret.jump([0.0; 3]); }
                 c.rec.restore();
             }
@@ -166,6 +168,7 @@ impl Node {
                     if e.lang.is_empty() { c.rec.text(&l.t, r.x - s[0], y, own.unwrap_or(tone.tone(Tone::Text))); } else { c.rec.text_inks(&l.t, r.x - s[0], y, &inks); } c.rec.restore();
                     if let Some((_, what)) = bad { let room = (i.right() - 14.0 - (r.x + l.t.w - s[0] + 24.0)).max(i.w * 0.3).min(i.w - 40.0); let t = text(what, &Style::new(12.0, 500), &Lay { width: room - 20.0, lines: 1, ..Default::default() }); let b = rect(i.right() - 14.0 - t.w - 20.0, y + 2.0, t.w + 20.0, lh - 4.0); c.rec.fill(b, b.h / 2.0, tone.tone(Tone::Red)); c.rec.text(&t, b.x + 10.0, b.y + (b.h - t.h) / 2.0, gfx::white(1.0)); }
                 }
+                if on { c.pen = Some([c.org[0] + r.x + cx - s[0], c.org[1] + r.y + top + cy - s[1], lh]); }
                 if on && !e.has_sel() { let to = [r.x + cx, cy, lh]; if c.live && e.caret.x != [0.0; 3] { e.caret.go(to) } else { e.caret.jump(to) } let a = c.lit; let k = e.caret.x; c.rec.fill(rect(k[0] - 1.0 - s[0], r.y + top + k[1] - s[1] + lh * 0.1, 2.0, lh * 0.8), 1.0, accent.fade(a)); }
                 // what can come next: below the word, or above it where there is no room
                 if on { let (px, py, _) = e.hint.as_ref().map_or((0.0, 0.0, 0.0), |h| e.place(h.from)); if let Some(h) = &mut e.hint {
@@ -202,7 +205,7 @@ impl Node {
                         let s = &r.s[ch[at].0..ch.get(end).map_or(r.s.len(), |c| c.0)]; if !s.trim().is_empty() { let t = text(s.trim_end(), &Style { weight: if fl & 1 != 0 { 700 } else { 400 }, italic: fl & 2 != 0, ..st }, &Lay::default()); let col = if *f == 0 { fg } else { q(*f) }; c.rec.text(&t, i.x + at as f32 * w, yy, col); if fl & 4 != 0 { c.rec.fill(rect(i.x + at as f32 * w, yy + h * 0.86, (end - at) as f32 * w, 1.0), 0.0, col); } } at = end;
                     }
                 }
-                if let Some([x, y]) = cur { let r = rect(i.x + *x as f32 * w, i.y + *y as f32 * h + h * 0.08, w, h * 0.84); if on { c.rec.fill(r, 2.5, accent.fade(0.35 + 0.5 * c.lit)); } else { c.rec.ring(r, 2.5, 1.0, accent); } }
+                if let Some([x, y]) = cur { if on { c.pen = Some([c.org[0] + i.x + *x as f32 * w, c.org[1] + i.y + *y as f32 * h, h]); } let r = rect(i.x + *x as f32 * w, i.y + *y as f32 * h + h * 0.08, w, h * 0.84); if on { c.rec.fill(r, 2.5, accent.fade(0.35 + 0.5 * c.lit)); } else { c.rec.ring(r, 2.5, 1.0, accent); } }
             }
         }
     }
