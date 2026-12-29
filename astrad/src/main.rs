@@ -42,7 +42,7 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some("hold") { login::hold(); }
     if unsafe { libc::geteuid() } != 0 { eprintln!("astrad: only for the system itself"); std::process::exit(1); }
     // (elogind says that the computer goes to sleep, or is back)
-    if std::env::args().nth(1).as_deref() == Some("sleep") { match std::env::args().nth(2).as_deref() { Some("pre") => sleep::pre(), Some("post") => sleep::post(), _ => {} } return; }
+    if std::env::args().nth(1).as_deref() == Some("sleep") { match std::env::args().nth(2).as_deref() { Some("pre") => sleep::pre(), Some("post") => sleep::post(), Some("well") => sleep::well(&std::env::args().nth(3).unwrap_or_default()), _ => {} } return; }
     // `astrad do WHAT JSON`: one thing, by hand
     let v: Vec<String> = std::env::args().collect();
     if v.len() > 2 && v[1] == "do" { let w = v.get(3).and_then(|t| serde_json::from_str(t).ok()).unwrap_or_default(); match work::work(&v[2], &w, &sock::Peer { pid: std::process::id() as i32, uid: 0, gid: 0 }, &mut |x| eprintln!("{x}")) { Ok(x) => println!("{x}"), Err(e) => { eprintln!("astrad: {e}"); std::process::exit(1); } } return; }

@@ -1,5 +1,7 @@
 Some laptops do not wake up from sleep, an HP ProBook 430 G8 among them: they stand still, the fans blow, and only a long press on the power button helps. astraOS cannot repair their firmware, but it notices at the next start. Then it uses the other kind of sleep, if there is one; if that fails as well, the computer no longer goes to sleep. The screen turns off instead and the computer is locked.
-A computer like this keeps running when its lid is closed: shut it down before you put it in a bag.
+Computers that stand still within two minutes after waking up are noticed too.
+After a failure, and whenever sleep is turned on again by hand, the parts of the computer go to sleep one after the other instead of all at once. That takes a moment longer, and has helped another HP ProBook.
+A computer that no longer sleeps keeps running when its lid is closed: shut it down before you put it in a bag.
 Settings › Energy & Sleep › "Let this computer sleep" turns sleep off by hand, or tries it again, for example after an update of the BIOS.
 A battery that ran out during sleep is not taken for a fault when it happens once.
 If sleep fails, /var/log/astra/astrad.log says which computer, firmware, kernel and kind of sleep it was. Please send us that line.

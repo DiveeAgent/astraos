@@ -1,8 +1,9 @@
 //! Does this computer wake up again? Some do not: the firmware or a driver stands still, the fans
 //! blow, and only a long press on the power button helps. Nothing can be written down once it has
 //! happened, so it is noted before: the note lies on the disk while the computer sleeps, and is gone
-//! when it wakes up (image/debian/root/usr/libexec/system-sleep/astra). Found at the next start, it
-//! says that nobody came back. Then the other kind of sleep is taken, and after that none.
+//! when it has been awake for a while (image/debian/root/usr/libexec/system-sleep/astra): some stand
+//! still only half a minute after waking up. Found at the next start, it says that nobody came back.
+//! Then the other kind of sleep is taken, and after that none.
 use crate::log;
 use serde_json::{json, Value};
 use std::io::Write;
@@ -10,7 +11,7 @@ use std::path::Path;
 
 /// What is remembered; the desktop reads it too (sysboard/src/host.rs). `going`: the note; `doubts`: how
 /// often it may have been the battery; `mode`: "" as elogind likes it (deep, else s2idle), "s2idle", or
-/// "off"; `failed`: when it did not wake up.
+/// "off"; `failed`: when it did not wake up; `careful`: its parts go to sleep one after the other.
 pub const STATE: &str = "/var/lib/astra/sleep.json";
 /// What elogind is told.
 const ORDER: &str = "/etc/elogind/sleep.conf.d/60-astra.conf";
@@ -18,6 +19,11 @@ const POWER: &str = "/sys/class/power_supply";
 /// Of its battery no sleeping computer needs more in an hour, in percent; with so little left it may have gone out.
 const DRAIN: f64 = 5.0;
 const EMPTY: f64 = 5.0;
+/// So long after waking up everything is well, in seconds.
+const WELL: u64 = 120;
+/// Do drivers put their devices to sleep all at once? With "0" one after the other, which takes a moment longer;
+/// an HP ProBook 450 G4 with Linux 7.3 that stood still on the way to sleep no longer did.
+const ASYNC: &str = "/sys/power/pm_async";
 
 fn text(p: impl AsRef<Path>) -> String { std::fs::read_to_string(p).unwrap_or_default().trim().to_string() }
 fn load(p: &Path) -> Value { serde_json::from_str(&text(p)).ok().filter(Value::is_object).unwrap_or_else(|| json!({})) }
@@ -35,11 +41,20 @@ fn battery(d: &Path) -> (Option<f64>, bool) {
 }
 
 /// It goes to sleep now.
-pub fn pre() { if let Err(e) = going(STATE.as_ref(), &boot(), clock(), &chosen(&text("/sys/power/mem_sleep")), battery(POWER.as_ref()).0) { log(&format!("sleep: {e}")); } }
+pub fn pre() { if load(STATE.as_ref())["careful"] == true { let _ = std::fs::write(ASYNC, "0\n"); } if let Err(e) = going(STATE.as_ref(), &boot(), clock(), &chosen(&text("/sys/power/mem_sleep")), battery(POWER.as_ref()).0) { log(&format!("sleep: {e}")); } }
 /// The computer is turned off in the ordinary way: whatever was noted, it is awake.
-pub fn end() { if load(STATE.as_ref())["going"].is_object() { post(); } }
+pub fn end() { if load(STATE.as_ref())["going"].is_object() { if let Err(e) = back(STATE.as_ref()) { log(&format!("sleep: {e}")); } } }
 /// And here it is again.
-pub fn post() { if let Err(e) = back(STATE.as_ref()) { log(&format!("sleep: {e}")); } }
+pub fn post() {
+    let p = Path::new(STATE); let at = match woke(p, clock()) { Ok(Some(at)) => at, Ok(None) => return, Err(e) => return log(&format!("sleep: {e}")) };
+    // (elogind waits for its hook, so somebody else looks after it)
+    use std::os::unix::process::CommandExt; let n = std::process::Stdio::null; if let Err(e) = std::process::Command::new("/proc/self/exe").args(["sleep", "well", &at.to_string()]).stdin(n()).stdout(n()).stderr(n()).process_group(0).spawn() { log(&format!("sleep: {e}")); end(); }
+}
+/// It has been awake for a while, and has not gone to sleep again.
+pub fn well(at: &str) { std::thread::sleep(std::time::Duration::from_secs(WELL)); if same(&load(STATE.as_ref()), at) { end(); } }
+fn same(v: &Value, at: &str) -> bool { v["going"]["at"].as_f64().is_some_and(|a| at.parse() == Ok(a)) }
+/// It is noted that it woke up. Gives back which sleep that was.
+fn woke(p: &Path, now: f64) -> std::io::Result<Option<f64>> { let mut v = load(p); let Some(at) = v["going"]["at"].as_f64() else { return Ok(None) }; v["going"]["woke"] = now.into(); keep(p, &v.to_string())?; Ok(Some(at)) }
 fn going(p: &Path, boot: &str, at: f64, mode: &str, full: Option<f64>) -> std::io::Result<()> { let mut v = load(p); v["going"] = json!({ "boot": boot, "at": at, "mode": mode, "battery": full }); keep(p, &v.to_string()) }
 fn back(p: &Path) -> std::io::Result<()> { let mut v = load(p); let o = v.as_object_mut().unwrap(); o.remove("going"); o.remove("doubts"); keep(p, &v.to_string()) }
 
@@ -51,7 +66,7 @@ fn sure(then: Option<f64>, hours: f64, now: (Option<f64>, bool)) -> bool {
 fn found(v: &mut Value, boot: &str, at: f64, now: (Option<f64>, bool)) -> bool {
     let g = v["going"].clone(); if !g.is_object() || g["boot"] == boot { return false; } v.as_object_mut().unwrap().remove("going"); if v["mode"] == "off" { return false; }
     if !sure(g["battery"].as_f64(), (at - g["at"].as_f64().unwrap_or(at)) / 3600.0, now) { let n = v["doubts"].as_u64().unwrap_or(0) + 1; if n < 2 { v["doubts"] = n.into(); return false; } }
-    v.as_object_mut().unwrap().remove("doubts"); v["mode"] = if g["mode"] == "deep" { "s2idle" } else { "off" }.into(); v["failed"] = at.into(); true
+    v.as_object_mut().unwrap().remove("doubts"); v["mode"] = if g["mode"] == "deep" { "s2idle" } else { "off" }.into(); v["failed"] = at.into(); v["careful"] = true.into(); true
 }
 fn order(mode: &str) -> Option<&'static str> { match mode { "off" => Some("# written by astrad: this computer does not wake up again (Settings, Energy & Sleep)\n[Sleep]\nAllowSuspend=no\nAllowHybridSleep=no\nAllowSuspendThenHibernate=no\n"), "s2idle" => Some("# written by astrad: this computer does not wake up from the deep sleep\n[Sleep]\nSuspendMode=s2idle\n"), _ => None } }
 /// elogind is told, if it does not know yet.
@@ -68,8 +83,8 @@ pub fn begin() {
     if let Err(e) = tell(ORDER.as_ref(), v["mode"].as_str().unwrap_or("")) { log(&format!("sleep: {e}")); }
 }
 pub fn off() -> bool { load(STATE.as_ref())["mode"] == "off" }
-/// Somebody says whether it may sleep. What was remembered is forgotten: it is tried from the beginning.
-pub fn want(on: bool) -> Result<Value, String> { let v = if on { json!({}) } else { json!({ "mode": "off" }) }; keep(STATE.as_ref(), &v.to_string()).and_then(|_| tell(ORDER.as_ref(), if on { "" } else { "off" })).map_err(|e| e.to_string())?; log(&format!("sleep: {}", if on { "wanted" } else { "not wanted" })); Ok(Value::Null) }
+/// Somebody says whether it may sleep. What was remembered is forgotten: it is tried from the beginning, but carefully, for whoever turned it off had a reason.
+pub fn want(on: bool) -> Result<Value, String> { let v = if on { json!({ "careful": true }) } else { json!({ "mode": "off" }) }; keep(STATE.as_ref(), &v.to_string()).and_then(|_| tell(ORDER.as_ref(), if on { "" } else { "off" })).map_err(|e| e.to_string())?; log(&format!("sleep: {}", if on { "wanted" } else { "not wanted" })); Ok(Value::Null) }
 
 #[cfg(test)]
 mod tests {
@@ -82,6 +97,13 @@ mod tests {
         going(&p, "one", 0.0, "deep", Some(80.0)).unwrap(); let mut v = load(&p); assert!(!found(&mut v, "one", HOUR, (Some(80.0), false)) && v["going"].is_object());
         // a note that is damaged is none
         std::fs::write(&p, "{\"going\":").unwrap(); assert_eq!(load(&p), json!({})); std::fs::write(&p, "[]").unwrap(); back(&p).unwrap(); let _ = std::fs::remove_dir_all(&d);
+    }
+    #[test] fn some_stand_still_after_they_woke_up() {
+        let d = dir("late"); let p = d.join("sleep.json"); assert_eq!(woke(&p, 5.0).unwrap(), None); going(&p, "one", 0.125, "deep", Some(80.0)).unwrap(); let at = woke(&p, 60.0).unwrap().unwrap().to_string(); let v = load(&p); assert!(same(&v, &at) && v["going"]["woke"] == 60.0);
+        // the next start comes before all was well
+        let mut w = v.clone(); assert!(found(&mut w, "two", 200.0, (Some(80.0), false))); assert_eq!((&w["mode"], &w["careful"]), (&json!("s2idle"), &json!(true)));
+        // asleep again meanwhile: that note is another one
+        going(&p, "one", 90.5, "deep", Some(80.0)).unwrap(); assert!(!same(&load(&p), &at) && load(&p)["going"]["woke"].is_null()); let _ = std::fs::remove_dir_all(&d);
     }
     #[test] fn first_the_other_kind_then_none() {
         let d = dir("ill"); let p = d.join("sleep.json"); let now = (Some(70.0), false); going(&p, "one", 0.0, "deep", Some(80.0)).unwrap(); let mut v = load(&p); assert!(found(&mut v, "two", HOUR, now)); assert_eq!((&v["mode"], &v["failed"], &v["going"]), (&json!("s2idle"), &json!(HOUR), &Value::Null)); keep(&p, &v.to_string()).unwrap();
