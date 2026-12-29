@@ -50,6 +50,7 @@ A personal assistant that runs on this computer. = Особистий поміч
 A photo of this page helps us to add it. = Фото цієї сторінки допоможе нам його додати.
 A place or an address = Місце або адреса
 A project is a folder with “app.json” in it. = Проєкт — це папка з файлом «app.json».
+A secure connection is not possible = Безпечне з’єднання неможливе
 A secure connection is not possible: openssl is missing = Безпечне з’єднання неможливе: бракує openssl
 a text = текст
 A text for {} = Текст для {}

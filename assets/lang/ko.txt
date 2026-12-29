@@ -50,6 +50,7 @@ A personal assistant that runs on this computer. = 이 컴퓨터에서 실행되
 A photo of this page helps us to add it. = 이 페이지의 사진이 있으면 지원을 추가하는 데 도움이 됩니다.
 A place or an address = 장소 또는 주소
 A project is a folder with “app.json” in it. = 프로젝트는 ‘app.json’이 들어 있는 폴더입니다.
+A secure connection is not possible = 보안 연결을 할 수 없습니다
 A secure connection is not possible: openssl is missing = 보안 연결을 할 수 없습니다: openssl이 없습니다
 a text = 텍스트
 A text for {} = {}에게 보낼 텍스트

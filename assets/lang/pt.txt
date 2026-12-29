@@ -50,6 +50,7 @@ A personal assistant that runs on this computer. = Um assistente pessoal que fun
 A photo of this page helps us to add it. = Uma foto desta página ajuda-nos a adicioná-lo.
 A place or an address = Um lugar ou um endereço
 A project is a folder with “app.json” in it. = Um projeto é uma pasta com «app.json» dentro.
+A secure connection is not possible = Não é possível uma ligação segura
 A secure connection is not possible: openssl is missing = Ligação segura impossível: falta o openssl
 a text = um texto
 A text for {} = Um texto para {}

@@ -50,6 +50,7 @@ A personal assistant that runs on this computer. = このコンピュータ上�
 A photo of this page helps us to add it. = このページの写真があると、対応の追加に役立ちます。
 A place or an address = 場所または住所
 A project is a folder with “app.json” in it. = プロジェクトとは「app.json」が入ったフォルダのことです。
+A secure connection is not possible = 安全な接続ができません
 A secure connection is not possible: openssl is missing = 安全な接続ができません: opensslがありません
 a text = テキスト
 A text for {} = {}へのテキスト
