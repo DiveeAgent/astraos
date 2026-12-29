@@ -1,7 +1,6 @@
 An app for astraOS = Una app para astraOS
 At another time = En otro momento
 Begins = Empieza
-Connection = Conexión
 Delete this sticker = Eliminar este sticker
 Ends = Termina
 Everybody can say whether they are coming. = Cada uno puede decir si va.
@@ -36,7 +35,6 @@ Photos, voice messages, drawings, polls, games and effects. = Fotos, mensajes de
 Previews of links = Vistas previas de enlaces
 Read by = Leído por
 Read receipts = Confirmaciones de lectura
-Ready for new messages = Listo para nuevos mensajes
 Replay = Repetir
 Save to the gallery = Guardar en la galería
 Send at that time = Enviar a esa hora

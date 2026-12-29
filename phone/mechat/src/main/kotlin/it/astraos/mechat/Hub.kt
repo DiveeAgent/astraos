@@ -109,7 +109,7 @@ object Hub {
     /** The keys are made, and others can write. */
     fun begin(found: Boolean) { ask("chat.start", obj("found" to found)); me(); Stay.go() }
     private fun me() { runCatching { val v = ask("chat.me") as JSONObject; val m = v.getJSONObject("me"); ui { mine = m.s("id"); name = m.s("name"); mail = m.s("mail"); on = v.optBoolean("on"); found = v.optBoolean("found", true); code = v.s("code"); conf = v.optJSONObject("conf") ?: JSONObject(); ready = true; if (on) { refresh(); Stay.go() } } }.onFailure { warn("me", it); ui { ready = true } } }
-    fun leave(tell: Boolean = true) { keep(null); prefs.edit().clear().apply(); Notes.clear(); app.stopService(Intent(app, Stay::class.java)); if (tell) work.execute { runCatching { ask("leave") } }; File(app.filesDir, "stickers").deleteRecursively(); ui { signed = false; on = false; mine = ""; talk = null; page = ""; chats = emptyList(); no = emptyList(); people = emptyMap(); line = false } }
+    fun leave(tell: Boolean = true) { keep(null); prefs.edit().clear().apply(); Notes.clear(); Again.stop(); app.stopService(Intent(app, Stay::class.java)); if (tell) work.execute { runCatching { ask("leave") } }; File(app.filesDir, "stickers").deleteRecursively(); ui { signed = false; on = false; mine = ""; talk = null; page = ""; chats = emptyList(); no = emptyList(); people = emptyMap(); line = false } }
 
     // ---- the engine
     /** Not on the thread of the screen. */

@@ -1,7 +1,6 @@
 An app for astraOS = astraOS 应用
 At another time = 其他时间
 Begins = 开始
-Connection = 连接
 Delete this sticker = 删除此贴纸
 Ends = 结束
 Everybody can say whether they are coming. = 每个人都可以回复是否参加。
@@ -36,7 +35,6 @@ Photos, voice messages, drawings, polls, games and effects. = 照片、语音消
 Previews of links = 链接预览
 Read by = 已读：
 Read receipts = 已读回执
-Ready for new messages = 准备接收新消息
 Replay = 重播
 Save to the gallery = 保存到相册
 Send at that time = 在该时间发送

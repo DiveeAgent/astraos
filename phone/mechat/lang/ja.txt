@@ -1,7 +1,6 @@
 An app for astraOS = astraOS用のアプリ
 At another time = 別の時間
 Begins = 開始
-Connection = 接続
 Delete this sticker = このステッカーを削除
 Ends = 終了
 Everybody can say whether they are coming. = 参加するかどうかを全員が答えられます。
@@ -36,7 +35,6 @@ Photos, voice messages, drawings, polls, games and effects. = 写真、ボイス
 Previews of links = リンクのプレビュー
 Read by = 既読
 Read receipts = 開封確認
-Ready for new messages = 新しいメッセージを待っています
 Replay = もう一度再生
 Save to the gallery = ギャラリーに保存
 Send at that time = その時間に送信
