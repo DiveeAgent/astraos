@@ -27,7 +27,7 @@ import org.json.JSONObject
 import java.io.File
 
 /** Everything about a conversation: who, how it looks, and what was in it. */
-@Composable fun AboutPage(k: Talk) { val r = k.room; val c = LocalContext.current; var ask by remember { mutableStateOf("") }; var who by remember { mutableStateOf("") }; var things by remember { mutableStateOf<List<Msg>?>(null) }; var tab by remember { mutableIntStateOf(0) }; val here = r.state == "in"
+@Composable fun AboutPage(k: Talk) { val r = k.room; val c = LocalContext.current; val keys = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current; val focus = androidx.compose.ui.platform.LocalFocusManager.current; LaunchedEffect(Unit) { focus.clearFocus(); keys?.hide() }; var ask by remember { mutableStateOf("") }; var who by remember { mutableStateOf("") }; var things by remember { mutableStateOf<List<Msg>?>(null) }; var tab by remember { mutableIntStateOf(0) }; val here = r.state == "in"
     LaunchedEffect(k) { things = withContext(Dispatchers.IO) { runCatching { val a = Hub.ask("chat.things", obj("chat" to k.id)) as JSONArray; (0 until a.length()).map { Msg(a.getJSONObject(it)) } }.getOrDefault(emptyList()) } }
     val pic = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) Hub.work.execute { bring(u)?.let { x -> Hub.order("chat.people", obj("chat" to k.id, "pic" to x.path)) { Hub.refresh() } } } }
     Column(Modifier.fillMaxSize()) { Bar(t("Details"), { k.about = false }); Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).navigationBarsPadding(), Arrangement.spacedBy(10.dp)) {
