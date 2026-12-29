@@ -51,7 +51,7 @@ impl Default for Conf {
     fn default() -> Conf {
         let s = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         Conf { shade: Shade::Dark, accent: "#ff0084".into(), icons: "own".into(), wallpaper: "wallpaper".into(), solid: false, calm: false, speed: 1.0, bubbles: 1.0, scale: 0.0,
-            dock: s(&["files", "browser", "mail", "photos", "music", "calendar", "notes", "weather", "market", "settings"]), dock_size: 56.0, dock_zoom: 0.55, dock_hide: false, dock_way: "flow".into(), login: vec![], widgets: s(&["weather-small", "calendar"]), bar_percent: false,
+            dock: s(&["files", "browser", "mail", "mechat", "photos", "music", "calendar", "notes", "weather", "market", "settings"]), dock_size: 56.0, dock_zoom: 0.55, dock_hide: false, dock_way: "flow".into(), login: vec![], widgets: s(&["weather-small", "calendar"]), bar_percent: false,
             lang: "en".into(), region: "US".into(), zone: "America/New_York".into(), keys: "us".into(), h24: false, city: "New York".into(), place: [40.71, -74.01],
             mode: String::new(), focus: false, night: false, night_warm: 0.5, sound_ui: true, natural: true, tap_click: true, right_corner: true, mouse_speed: 0.5, screen_battery: 300, screen_plugged: 600, sleep_battery: 900, sleep_plugged: 0, finger: true, lock_wait: 0, lid_battery: "sleep".into(), lid_plugged: "sleep".into(), power_key: "ask".into(), saver: "flow".into(), saver_after: 300,
             miria: true, miria_model: "medium".into(), miria_voice: true, miria_web: true, dictation: true, search: "https://www.google.com/search?q=".into(),

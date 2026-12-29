@@ -19,7 +19,8 @@ pub struct Near { pub all: Value, pub around: bool, pub room: String, asked: Opt
     pub reply: Option<(u64, String)>, /// what went to the other devices or came from them last, and when the next goes
     pub clip: String, pub clip_at: f64, pub call: Option<Value>, /// the card of a call: 1 shown, 2 away while the app shows it
     pub card: u8, mute: bool, rang: f64, pub taking: Value, /// the phone's screen: whether it is shown, and how large it is
-    screen: Value, pics: HashMap<String, String>, names: HashMap<String, String> }
+    screen: Value, pics: HashMap<String, String>, names: HashMap<String, String>, /// MeChat: which conversation a notice is of, and how much was not read
+    pub chats: HashMap<u32, String>, pub unread: usize }
 
 fn s<'a>(v: &'a Value, k: &str) -> &'a str { v[k].as_str().unwrap_or("") }
 /// A number of its own for something that has a name.
@@ -127,7 +128,7 @@ impl Board {
     pub fn near_tap(&mut self, id: u64, act: u32) -> bool {
         let Some(e) = self.notes.list.iter().find(|e| e.id == id) else { return false }; let (app, n, tap) = (e.app.clone(), e.n.id, e.n.tap); let a = if act == 0 { tap } else { act };
         if app == "petal" { let Some(d) = self.near.drops.iter().find(|d| num(s(d, "x")) == n) else { self.notes.close(id); return true }; let x = s(d, "x").to_string(); match a { 1 => self.near_do(N::Yes(x)), 2 => self.near_do(N::No(x)), 3 => self.near_do(N::Stop(x)), 4 => self.near_do(N::Open(x)), 5 => self.near_do(N::Show(x)), 6 => self.near_do(N::Copy(x)), _ => { if act == 0 { self.close_panels(); self.open_app("petal"); } return true; } } return true; }
-        if app == "calls" { self.notes.close(id); self.open_app("calls"); return true; } if !app.starts_with("phone:") { return false; } if a >= 100 { self.near_do(N::Act(id, a as usize - 100)); return true; } self.start_with("phone", &format!("app:{}", &app[6..])); self.notes.hush(); true
+        if app == crate::chat::APP { self.chat_tap(id, n, a); return true; } if app == "calls" { self.notes.close(id); self.open_app("calls"); return true; } if !app.starts_with("phone:") { return false; } if a >= 100 { self.near_do(N::Act(id, a as usize - 100)); return true; } self.start_with("phone", &format!("app:{}", &app[6..])); self.notes.hush(); true
     }
     pub fn near_do(&mut self, n: N) {
         self.stale = true; let drop = |b: &Board, x: &str| b.near.drops.iter().find(|d| d["x"] == x).cloned().unwrap_or_default(); let shut = |b: &mut Board, x: &str| b.drop_note(num(x));
@@ -138,7 +139,7 @@ impl Board {
             N::Show(x) => { let d = drop(self, &x); shut(self, &x); let f = d["got"][0].as_str().unwrap_or("").to_string(); if !f.is_empty() { self.start_with("files", &f); } }
             N::Act(id, i) => { let Some(o) = self.notes.list.iter().find(|e| e.id == id).and_then(|e| self.near.told.get(&e.n.id)) else { return }; let Some(a) = o.acts.get(i) else { return }; if a.1 { self.near.reply = Some((id, String::new())); if let Some(t) = self.notes.toasts.iter_mut().find(|t| t.id == id) { t.left = 3600.0; } } else { let (f, k) = (o.from.clone(), o.key.clone()); self.phone_do(&f, "act", json!({ "key": k, "i": i })); self.notes.close(id); } }
             N::Write(id, t) => if let Some(r) = &mut self.near.reply { if r.0.to_string() == id { r.1 = t; } }
-            N::Send(id) => { let Some((_, text)) = self.near.reply.take().filter(|r| r.0 == id && !r.1.trim().is_empty()) else { return }; let Some(o) = self.notes.list.iter().find(|e| e.id == id).and_then(|e| self.near.told.get(&e.n.id)) else { return }; let i = o.acts.iter().position(|a| a.1).unwrap_or(0); let (f, k) = (o.from.clone(), o.key.clone()); self.phone_do(&f, "act", json!({ "key": k, "i": i, "text": text })); self.notes.close(id); }
+            N::Send(id) => { let Some((_, text)) = self.near.reply.take().filter(|r| r.0 == id && !r.1.trim().is_empty()) else { return }; if let Some(n) = self.notes.list.iter().find(|e| e.id == id && e.app == crate::chat::APP).map(|e| e.n.id) { self.chat_send(id, n, &text); return; } let Some(o) = self.notes.list.iter().find(|e| e.id == id).and_then(|e| self.near.told.get(&e.n.id)) else { return }; let i = o.acts.iter().position(|a| a.1).unwrap_or(0); let (f, k) = (o.from.clone(), o.key.clone()); self.phone_do(&f, "act", json!({ "key": k, "i": i, "text": text })); self.notes.close(id); }
             N::Call(w) => { let to = self.near.call.as_ref().map_or(String::new(), |c| s(c, "from").into()); if w == "mute" { self.near.mute = !self.near.mute; let on = self.near.mute; self.phone_do(&to, "mute", json!({ "on": on })); } else { if w == "decline" { self.near.mute = true; } self.phone_do(&to, w, json!({})); } }
             N::Seen => { let on = self.conf.petal == "never"; self.petal_do(crate::petal::D::On(on)); }
             N::Ring => { self.phone_do("", "ring", json!({})); }

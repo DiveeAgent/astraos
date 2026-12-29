@@ -34,6 +34,8 @@ impl Board {
             // {do: look | check}: is this computer activated?
             "device" => { if w["do"] == "check" { let tx = self.host.tx.clone(); let demo = self.host.demo; self.host.job(move || { let r = if demo { std::thread::sleep(std::time::Duration::from_millis(900)); crate::host::demo_device() } else { crate::host::root("device.check", Value::Null) }; if let Ok(v) = &r { let _ = tx.send((0, 9, Ok(v.clone()))); } let _ = tx.send((c as u64, id, r)); crate::wake(); }); None } else { Some(Ok(self.device.clone())) } }
             "id" => { let d = s(&w["do"]); if d == "look" { Some(Ok(self.link.state.clone())) } else { self.link.ask(c, id, &d, w["with"].clone()).err().map(Err) } }
+            // MeChat: {do, with}
+            "chat" => self.link.ask(c, id, &format!("chat.{}", s(&w["do"])), w["with"].clone()).err().map(Err),
             // PetalDrop and the phone: {do, with}
             "near" => self.near_ask(c, id, &w), "phone_apps" => Some(Ok(self.apps.guests.iter().filter(|a| a.id.starts_with("phone:")).map(|a| json!({ "id": a.id, "name": a.name, "icon": a.icon })).collect())),
             "refresh" => { self.apps.forget(); self.apps.refresh(self.conf.developer, &self.conf.lang); yes } "sky" => { self.sky_get(); yes }
