@@ -39,7 +39,7 @@ on news(k) {
 every 0.25 {
     let on = win.active == true
     if on != front { front = on; seen_() }
-    if stale { stale = false; refresh() }
+    if stale { stale = false; if front and talk != none { seen_() }; refresh() }
     if remark != none and now() - remark.at > 4 { remark = none }
     if rec != none and not rec.held { levels.add(sound.level(rec.file)); if levels.count > 60 { levels.shift() }; rec.secs = rec.had + now() - rec.at }
     if lit != "" and now() - litAt > 1.6 { lit = "" }
@@ -80,8 +80,8 @@ func seen_() { if me?.on != true { return }; let c = talk != none and front and 
 func hear(e) {
     if e.do == "word" { take(e.chat, e.msg); stale = true }
     else if e.do == "list" { if me != none and me.on != true { begin_() }; stale = true }
-    else if e.do == "read" { let c = chats.find({ it.id == e.chat }); if c != none { c.unread = 0 } }
-    else if e.do == "mark" { for c in [chats.find({ it.id == e.chat }), talk?.id == e.chat ? talk.room : none] { if c != none { let p = c.people.find({ it.id == e.who }); if p != none { p.seen = e.seen; p.got = e.got } } } }
+    else if e.do == "read" { let c = chats.find({ it.id == e.chat }); if c != none { c.unread = 0; chats = chats + [] } }
+    else if e.do == "mark" { for c in [chats.find({ it.id == e.chat }), talk?.id == e.chat ? talk.room : none] { if c != none { let p = c.people.find({ it.id == e.who }); if p != none { p.seen = e.seen; p.got = e.got } } }; if talk?.id == e.chat { talk.room = talk.room.merge([:]) } }
     else if e.do == "typing" { let l = typers[e.chat] ?? [:]; if e.on == true { l[e.who] = now() + 7 } else { l.remove(e.who) }; typers[e.chat] = l; typers = typers.merge([:]) }
     else if e.do == "up" or e.do == "down" { parts[e.id + str(e.n)] = e.part }
     else if e.do == "file" { parts.remove(e.id + str(e.n)); let m = talk?.id == e.chat ? msg_(e.id) : none; if m != none and (m.files ?? []).count > e.n { m.files[e.n].path = e.path } }
