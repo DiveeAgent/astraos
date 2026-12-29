@@ -401,7 +401,7 @@ impl Board {
         if let Some(t) = self.notes.writes() { if k.name == "escape" { t.left = 0.0; self.near.reply = None; } else { t.left = 60.0; t.pane.ui.key(&k); } self.stale = true; return; }
         if self.about.shown && k.name == "escape" { self.no(); return; } if self.miria.pane.shown && (self.miria.pane.ui.focus != 0) && self.miria.keys { if k.name == "escape" { self.miria_open(false); } else { self.miria.pane.ui.key(&k); } return; }
         if self.petal.pane.shown { if k.name == "escape" { self.close_panels(); return; } if self.petal.pane.ui.key(&k) { return; } } if self.fold.pane.shown && k.name == "escape" { self.fold.pane.show(false); return; } if (self.control.shown || self.notes.pane.shown) && k.name == "escape" { if self.page != 0 { self.page = 0; } else { self.close_panels(); } self.stale = true; return; } if self.control.shown && self.control.ui.key(&k) { return; } if self.notes.pane.shown && self.notes.pane.ui.writes() && self.notes.pane.ui.key(&k) { return; }
-        if (self.desk.on || self.top().is_none()) && self.desk_key(&k, &c) || self.desk.on { return; } let Some(i) = self.top() else { return }; let id = self.wins[i].id; let w = &mut self.wins[i]; if matches!(w.owner, Owner::Way(_)) { return; } if w.ui.key(&k) { return; }
+        if (self.desk.on || self.top().is_none()) && self.desk_key(&k, &c) || self.desk.on { return; } let Some(i) = self.top() else { return }; let id = self.wins[i].id; let w = &mut self.wins[i]; if matches!(w.owner, Owner::Way(_)) { /* (what everybody can do with a window, also with that of a program that draws itself) */ if sup && !k.shift && !k.alt { match k.name.as_str() { "q" => { let a = self.wins[i].app.clone(); self.handle(Msg::Quit(a)) } "w" => self.close_win(id), "m" => self.minimize(id), _ => {} } } return; } if w.ui.key(&k) { return; }
         if self.app_key(&c) { return; } match c.as_str() { "cmd+w" => self.close_win(id), "cmd+m" => self.minimize(id), "cmd+q" => { let a = self.wins[i].app.clone(); self.handle(Msg::Quit(a)) } "cmd+," => self.open_app("settings"), "menu" | "shift+f10" => self.down(1), "escape" => { if self.wins[i].fit == Fit::Full { self.fit(id, Fit::Free); } } _ => {} }
     }
     /// Keys go to a program that draws itself (it gets them as they are).
@@ -538,3 +538,15 @@ pub fn theme_of(c: &Conf, t: &lang::Time) -> Theme { let night = t.h < 7 || t.h 
 
 /// What was copied, for a place where one writes: the picture of another program is no words.
 fn words(clip: &str) -> String { if crate::goods::kept(clip) { String::new() } else { clip.into() } }
+#[cfg(test)]
+mod keys_tests {
+    use crate::{board::{Board, In, Owner, WayOut}, conf::Conf};
+    fn go(b: &mut Board, s: f32) { for _ in 0..(s * 60.0) as usize { b.tick(1.0 / 60.0); } }
+    /// The key with the sign of the system, held, and another one.
+    fn with(b: &mut Board, k: &str) { let s = ui::Key { cmd: true, ..ui::Key::plain("super") }; let k = ui::Key { cmd: true, ..ui::Key::plain(k) }; for (k, d) in [(&s, true), (&k, true), (&k, false), (&s, false)] { b.input(In::Key(k.clone(), d)); } go(b, 0.7); }
+    #[test] fn a_program_that_draws_itself_is_closed_like_the_others() {
+        let mut b = Board::new(1440, 900, 1.0, Conf { done: true, ..Default::default() }, true); b.setup = None; go(&mut b, 0.5);
+        let w = b.new_win(Owner::Way(7), "app", wire::Spec { w: 600.0, h: 400.0, ..Default::default() }); b.win(w).unwrap().appear(); b.raise(w); b.refocus(); go(&mut b, 0.7); let closes = |b: &mut Board| std::mem::take(&mut b.ways).iter().filter(|o| matches!(o, WayOut::Close(7))).count(); closes(&mut b);
+        with(&mut b, "w"); assert_eq!(closes(&mut b), 1); with(&mut b, "q"); assert_eq!(closes(&mut b), 1); with(&mut b, "e"); assert_eq!(closes(&mut b), 0, "the rest is not ours"); with(&mut b, "m"); assert!(!b.wins.iter().any(|x| x.id == w && x.seen()), "put away");
+    }
+}
