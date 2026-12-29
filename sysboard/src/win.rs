@@ -65,6 +65,12 @@ impl Win {
         let mut rec = Rec::fast(w, h, scale); let mut b = vec![]; self.ui.draw(&mut rec, Some(&mut b)); if (w, h) != self.px { self.rend.forget(); } self.px = (w, h); self.behind = b;
         let also = gfx::assets::films(&mut self.films); let d = self.rend.draw(&rec.list, &img, &also, true); for r in d.0 { self.damage.add(r); } !self.damage.is_empty()
     }
+    /// A program that has the whole screen and does not take its size (a game made for a smaller one, one
+    /// that has not answered) is shown as large as it goes, in the middle: how much larger, and where it begins.
+    pub fn seat(&self) -> Option<(f32, f32, f32)> {
+        let (w, h) = self.way.as_ref().filter(|_| self.fit == Fit::Full)?.size; if w < 1.0 || h < 1.0 || (self.r.w - w).abs() < 1.6 && (self.r.h - h).abs() < 1.6 { return None; }
+        let k = (self.r.w / w).min(self.r.h / h); Some((k, (self.r.w - w * k) / 2.0, (self.r.h - h * k) / 2.0))
+    }
     pub fn size_px(&self) -> (f32, f32) { match &self.way { Some(w) => w.size, None => (self.px.0 as f32, self.px.1 as f32) } }
     pub fn src(&self) -> Rect { match &self.way { Some(w) => rect(0.0, 0.0, w.size.0, w.size.1), None => rect(0.0, 0.0, self.px.0 as f32, self.px.1 as f32) } }
     pub fn now(&self) -> Rect { Rect::from(self.at.x) }
