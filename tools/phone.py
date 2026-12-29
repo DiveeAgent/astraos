@@ -7,7 +7,7 @@ The one from the site (…-web-…) must not ask for what Play Protect blocks in
 apps from a browser: then it is not signed. The full one is MyAstra-full-V.apk. MeChat is
 known by its name inside, and never asks for any of it.
 """
-import glob, os, re, subprocess, sys
+import glob, os, re, subprocess, sys, zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); HOME = os.path.expanduser("~"); KEYS = os.environ.get("ASTRA_KEYS") or ROOT + "/keys"
 def newest(p): l = sorted(glob.glob(p)); return l[-1] if l else sys.exit("not here: " + p)
 def main():
@@ -20,6 +20,7 @@ def main():
     if not web and "-full-" not in os.path.basename(apk): sys.exit("which of the two is it?")
     x = subprocess.run([t + "/aapt2", "dump", "xmltree", "--file", "AndroidManifest.xml", apk], check=True, capture_output=True, text=True).stdout; bad = sorted(set(re.findall(r"BIND_NOTIFICATION_LISTENER_SERVICE|BIND_ACCESSIBILITY_SERVICE|(?:READ|RECEIVE)_SMS", x)))
     if not chat and "it.astraos.my" not in x: sys.exit("this is not MyAstra")
+    if chat and b"MIT OR Apache-2.0" not in zipfile.ZipFile(apk).read("assets/licences.txt"): sys.exit("the licences of the engine are missing")
     if web and bad: sys.exit("Play Protect would block it: " + ", ".join(bad))
     if not web and len(bad) != 2: sys.exit("the full one is not full")
     to = f"{out}/MeChat-{v}.apk" if chat else f"{out}/MyAstra-{'' if web else 'full-'}{v}.apk"; mid = to + ".aligned"

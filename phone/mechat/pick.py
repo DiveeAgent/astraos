@@ -19,7 +19,9 @@ for l in words.L: open(f"{put}/lang/{l}.txt", "w").write("".join(f"{k} = {v}\n" 
 def text(p): return open(p, errors="replace").read().strip()
 out = ["MeChat\nGPL-3.0-or-later. The source is at https://github.com/tnuproject/astraos (phone/mechat, phone/engine).", "Inter\nCopyright The Inter Project Authors (https://github.com/rsms/inter). SIL Open Font License 1.1.", "Phosphor Icons\n" + text(ROOT + "/assets/symbols-LICENSE"), "AndroidX, Jetpack Compose, Kotlin, kotlinx.coroutines\nCopyright The Android Open Source Project, JetBrains s.r.o. and contributors. Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0"]
 try: meta = json.loads(subprocess.run(["cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform", "aarch64-linux-android"], cwd=ROOT + "/phone/engine", capture_output=True, check=True).stdout)
-except (OSError, subprocess.CalledProcessError) as e: print("without the licences of the engine:", getattr(e, "stderr", e)); meta = {"packages": []}
+except (OSError, subprocess.CalledProcessError) as e:
+    if os.environ.get("CI"): sys.exit(f"the licences of the engine cannot be read: {getattr(e, 'stderr', e)}")  # what is given to others has them
+    print("without the licences of the engine:", getattr(e, "stderr", e)); meta = {"packages": []}
 seen = {}
 for p in sorted(meta["packages"], key=lambda p: p["name"]):
     if not p["source"]: continue
