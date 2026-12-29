@@ -5,6 +5,8 @@ use sysanim::{Anim, Spring};
 
 /// On the locked screen nobody is reading: it goes dark sooner.
 const LOCKED: f32 = 45.0;
+/// So long after waking up a lid that is said to be shut is not yet a reason to sleep again.
+const SETTLE: f32 = 4.0;
 pub struct Rest { a: Anim, /// the screen is dark, or on its way there
     pub on: bool, /// put out by hand, until somebody comes back
     by: bool, since: f32, /// nothing has kept the screen lit for so long
@@ -28,7 +30,7 @@ impl Board {
     pub fn rest_now(&mut self) { if self.setup.is_some() { return; } self.close_panels(); self.rest.by = true; self.stale = true; }
     pub fn lid(&mut self, shut: bool) { self.rest.lid = shut; self.rest.slept = false; if !shut { self.wake_up(); } self.dirty = true; }
     /// Somebody is there again.
-    pub fn wake_up(&mut self) { self.idle = 0.0; self.dozed = false; self.rest.by = false; self.dirty = true; if self.rest.on && !matches!(self.shut(), "screen" | "sleep") { self.lit(false); } }
+    pub fn wake_up(&mut self) { crate::host::stay_awake(); self.idle = 0.0; self.dozed = false; self.rest.by = false; self.dirty = true; if self.rest.on && !matches!(self.shut(), "screen" | "sleep") { self.lit(false); } }
     /// The computer slept. The button that woke it up may arrive only now, and means nothing else.
     pub fn woken(&mut self) { self.rest.woke = 0.0; self.wake_up(); }
     fn lit(&mut self, on: bool) { self.rest.on = on; self.rest.since = 0.0; self.rest.a.set_with(on as u8 as f32, if on { Spring::new(0.9, 1.0) } else { Spring::new(0.28, 1.0) }); }
@@ -47,7 +49,7 @@ impl Board {
         if crate::host::DARK.swap(false, std::sync::atomic::Ordering::Relaxed) { self.rest_now(); } let c = &self.conf; let (dark, sleep) = if self.plugged() { (c.screen_plugged, c.sleep_plugged) } else { (c.screen_battery, c.sleep_battery) }; let wait = c.lock_wait; self.rest.pass(dt);
         if self.host.sys.awake || self.host.busy || crate::portal::held() { self.rest.free = 0.0; } let quiet = self.idle.min(self.rest.free); let over = |n: u32, t: f32| n > 0 && t > n as f32;
         // the lid
-        let lid = self.shut().to_string(); if lid == "sleep" && self.power.is_none() { self.rest.slept = true; self.set_power("sleep"); }
+        let lid = self.shut().to_string(); /* (just awake, the switch may still say what it said before: only a lid that stays shut counts) */ if lid == "sleep" && self.power.is_none() && self.rest.woke > SETTLE { self.rest.slept = true; self.set_power("sleep"); }
         // the screen
         let on = self.rest.by || lid == "screen" || lid == "sleep" || over(dark, quiet) || dark > 0 && self.lock.on && self.idle > LOCKED.min(dark as f32); if on != self.rest.on { self.lit(on); }
         if on && !self.lock.on { if wait == 0 { self.lock_now(); } else if wait > 0 && self.rest.dark() && self.rest.since > wait as f32 { self.lock_at_start(); } }
@@ -84,6 +86,8 @@ mod tests {
     #[test] fn a_lid_that_says_nothing_after_sleep() {
         // its switch still says that it is shut: a key is enough all the same
         let mut b = board(Conf::default()); b.lid(true); go(&mut b, 2.0); assert!(b.rest.slept && b.rest.dark()); b.woken(); go(&mut b, 1.0); assert!(b.rest.dark()); b.input(In::Key(key("a"), true)); go(&mut b, 1.0); assert!(!b.rest.on && b.power.is_none(), "light, and it does not sleep again");
+        // that it was shut arrives only when it is awake again, and that it was opened a little later
+        let mut b = board(Conf::default()); b.woken(); b.lid(true); go(&mut b, 1.0); assert!(!b.rest.slept); b.lid(false); go(&mut b, 5.0); assert!(!b.rest.slept && !b.rest.on); b.woken(); b.lid(true); go(&mut b, 5.0); assert!(b.rest.slept, "it is shut indeed");
         // the button that woke it up does nothing else
         let mut b = board(Conf { power_key: "sleep".into(), ..Default::default() }); b.woken(); b.input(In::Key(key("power"), true)); go(&mut b, 1.0); assert!(!b.lock.on); go(&mut b, 3.0); b.input(In::Key(key("power"), true)); go(&mut b, 0.2); assert!(b.lock.on);
         // sent to sleep with the button of the locked screen, it takes the password afterwards
