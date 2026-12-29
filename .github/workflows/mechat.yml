@@ -1,0 +1,54 @@
+# MeChat for Android: the engine (Rust) for three processors, then the app. It is
+# signed on our own computer (tools/phone.py): the key is not here.
+name: mechat
+on:
+  push:
+    branches: [main, mechat-android]
+    paths: ["phone/mechat/**", "phone/engine/**", "phone/engine.sh", "crates/link/**", "crates/post/**", ".github/workflows/mechat.yml"]
+  workflow_dispatch:
+concurrency: { group: "mechat-${{ github.ref }}", cancel-in-progress: true }
+permissions: { contents: read, actions: read }
+jobs:
+  engine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy: { matrix: { cpu: [aarch64, armv7, x86_64] } }
+    steps:
+      - uses: actions/checkout@v4
+      - id: key
+        run: echo "tree=$(git ls-files -s phone/engine phone/engine.sh crates | sha256sum | cut -c1-20)" >> $GITHUB_OUTPUT
+      # (the same engine is not built twice)
+      - id: had
+        uses: actions/cache@v4
+        with: { path: phone/mechat/src/main/jniLibs, key: "engine-${{ matrix.cpu }}-${{ steps.key.outputs.tree }}" }
+      - if: steps.had.outputs.cache-hit != 'true'
+        run: |
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          sh phone/engine.sh ${{ matrix.cpu }}
+        env: { RUSTUP_TOOLCHAIN: stable }
+      - uses: actions/upload-artifact@v4
+        with: { name: "engine-${{ matrix.cpu }}", path: phone/mechat/src/main/jniLibs, retention-days: 3 }
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.13", cache-read-only: false }
+      - run: python3 phone/mechat/words.py && python3 phone/mechat/pick.py
+        env: { RUSTUP_TOOLCHAIN: stable }
+      # does it compile? (said before the engine is ready)
+      - run: gradle --no-daemon -q :mechat:compileDebugKotlin
+        working-directory: phone
+      - name: wait for the engine
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          for i in $(seq 90); do n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '[.artifacts[] | select(.name | startswith("engine-"))] | length'); [ "$n" = 3 ] && exit 0; sleep 10; done; exit 1
+      - uses: actions/download-artifact@v4
+        with: { pattern: "engine-*", path: phone/mechat/src/main/jniLibs, merge-multiple: true }
+      - run: find mechat/src/main/jniLibs -type f | xargs ls -l && gradle --no-daemon -q :mechat:assembleDebug :mechat:assembleRelease
+        working-directory: phone
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: "phone/mechat/build/outputs/apk/**/*.apk", retention-days: 5 }
