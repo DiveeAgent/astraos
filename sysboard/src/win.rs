@@ -1,5 +1,6 @@
 //! A window: where it is, how it moves, and the surface its content is
 //! painted on.
+use crate::frame::Frame;
 use gfx::{rect, Image, Rec, Rect, Region, Renderer};
 use std::sync::Arc;
 use sysanim::{Anim, Motion, Spring};
@@ -30,10 +31,10 @@ pub struct Win {
 /// where it lies in the window.
 #[derive(Clone)]
 pub struct Layer { pub img: Arc<Image>, pub src: Rect, pub dst: Rect }
-/// `decor`: the board draws the frame, `lights`: only the three buttons.
+/// `frame`: who draws the bar with the three buttons.
 /// `pops`: menus and the like, which may reach beyond the window.
 #[derive(Clone, Default)]
-pub struct Way { pub decor: bool, pub lights: bool, pub layers: Vec<Layer>, pub pops: Vec<Layer>, pub damage: Vec<(u64, Region)>, pub size: (f32, f32) }
+pub struct Way { pub frame: Frame, pub layers: Vec<Layer>, pub pops: Vec<Layer>, pub damage: Vec<(u64, Region)>, pub size: (f32, f32) }
 pub const RADIUS: f32 = 14.0;
 
 impl Win {
@@ -69,9 +70,14 @@ impl Win {
     pub fn now(&self) -> Rect { Rect::from(self.at.x) }
     pub fn radius(&self) -> f32 { if self.fit == Fit::Full { 0.0 } else { RADIUS } }
     /// Does the board draw the three buttons?
-    pub fn lit(&self) -> bool { !self.spec.bare && self.fit != Fit::Full && self.way.as_ref().is_none_or(|w| w.lights) }
-    pub fn lights_at(&self, x: f32, y: f32) -> Option<u8> { if !self.lit() { return None; } crate::board::lights_at(x, y + if self.top() > 0.0 { 9.0 } else { 0.0 }) }
+    pub fn lit(&self) -> bool { !self.spec.bare && self.fit != Fit::Full && self.way.as_ref().is_none_or(|w| w.frame != Frame::Own) }
+    /// How far down the middle of the three buttons is, and how much of the program's own bar lies under a cloth of ours.
+    pub fn line(&self) -> f32 { match self.way.as_ref().map(|w| w.frame) { Some(Frame::Bar) => 17.0, Some(Frame::Over { line, .. }) => line, _ => 26.0 } }
+    pub fn hides(&self) -> f32 { match self.way.as_ref().map(|w| w.frame) { Some(Frame::Over { hide, .. }) if self.fit != Fit::Full => hide, _ => 0.0 } }
+    /// A press there is one on the bar, not on what the program has under it.
+    pub fn on_cloth(&self, x: f32, y: f32) -> bool { let h = self.hides(); h > 0.0 && (0.0..h).contains(&x) && (0.0..2.0 * self.line()).contains(&y) }
+    pub fn lights_at(&self, x: f32, y: f32) -> Option<u8> { if !self.lit() { return None; } crate::board::lights_at(x, y + 26.0 - self.line()) }
     /// Room at the top that belongs to the frame (only programs that do not
     /// draw one themselves). Who has the whole screen has all of it.
-    pub fn top(&self) -> f32 { if self.fit != Fit::Full && self.way.as_ref().is_some_and(|w| w.decor) { 34.0 } else { 0.0 } }
+    pub fn top(&self) -> f32 { if self.fit != Fit::Full && self.way.as_ref().is_some_and(|w| w.frame == Frame::Bar) { 34.0 } else { 0.0 } }
 }
