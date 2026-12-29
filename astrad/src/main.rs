@@ -17,6 +17,7 @@ mod rescue;
 mod session;
 mod sleep;
 mod start;
+mod storage;
 mod update;
 mod sock;
 mod work;

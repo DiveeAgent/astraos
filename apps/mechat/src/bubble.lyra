@@ -96,7 +96,7 @@ component card__(m, c, W) { let w = min(W - 28, 270); let k = m.kind ?? ""
 }
 /// The other apps get what belongs to them.
 func toNotes(s) { let p = files.path("app:out/" + uuid() + ".txt"); files.write(p, s); board.launch("notes", [p]) }
-func toTasks(s, due = 0) { board.launch("reminders", [due > 0 ? s.slice(0, 300).replace("\n", " ") + " " + when(due, as: "d MMMM") + " " + when(due, as: "HH:mm") : s.slice(0, 300).replace("\n", " ")]) }
+func toTasks(s, due = 0) { board.launch("reminders", [due > 0 ? s.slice(0, 300).replace("\n", " ") + " " + when(due, as: "yyyy-MM-dd") + " " + when(due, as: "HH:mm") : s.slice(0, 300).replace("\n", " ")]) }
 func stamp_(x) { return when(x, as: "yyyyMMdd") + "T" + when(x, as: "HHmmss") }
 func ical(s) { return (s ?? "").replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n") }
 func toCalendar(m) { let e = (m.end ?? 0) > m.start ? m.end : m.start + 3600; let p = files.path("app:out/" + uuid() + ".ics"); files.write(p, ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//astraOS//MeChat//EN", "BEGIN:VEVENT", "UID:" + (m.id ?? uuid()), "DTSTART:" + stamp_(m.start), "DTEND:" + stamp_(e), "SUMMARY:" + ical(m.title), "LOCATION:" + ical(m.place), "DESCRIPTION:" + ical(m.body), "END:VEVENT", "END:VCALENDAR"].join("\r\n")); board.launch("calendar", [p]) }

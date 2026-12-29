@@ -78,6 +78,8 @@ pub fn work(what: &str, w: &Value, p: &Peer, say: &mut dyn FnMut(Value)) -> Out 
         "update.back" => { if !rescue { sure(p, w)?; } run("astra-update", &["rollback", "-y", "--last"], say) }
         // (a disk inside the computer is only touched by who knows the password)
         "disk.all" => crate::disk::work(what, w, p, say),
+        // none is there: everything is asked once more, and what comes of it told
+        "disk.wake" => { if !setup && !rescue && p.uid != 0 && !std::path::Path::new("/run/astra-live").exists() { return Err("Only the setup asks for this".into()); } let why = crate::storage::wake(); Ok(json!({ "all": crate::disk::all(), "why": why["why"], "lines": why["lines"] })) }
         // from the stick: what is there, and putting the system on a disk
         "disk.found" => Ok(if crate::device::live() { crate::install::found() } else { vec![] }.into()), "disk.install" => crate::install::run(w, say),
         x if x.starts_with("disk.") => { let live = setup || std::path::Path::new("/run/astra-live").exists(); let d = s("disk"); let part = s("part"); let out = crate::disk::all().iter().any(|k| k["out"] == true && (k["dev"] == d.as_str() || k["parts"].as_array().is_some_and(|l| l.iter().any(|q| q["dev"] == part.as_str())))); if !live && !out && !(rescue && x == "disk.check") { sure(p, w)?; } log(&format!("{x}: {d}{part}")); crate::disk::work(what, w, p, say) }

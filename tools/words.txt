@@ -640,3 +640,11 @@ Mint
 Peach
 Dusk
 Smoke
+The computer hides its disk
+Restart, open the BIOS settings of the computer and turn off “Intel VMD” or “RST”, or choose “AHCI” for the storage. If Windows is on this disk, it may only start again once this is changed back.
+There is no driver for this storage yet
+A photo of this page helps us to add it.
+The disk does not answer
+Turn the computer fully off, wait a few seconds and try again. If nothing changes, look in the BIOS settings whether the disk is listed there.
+This computer reports no storage
+Look in the BIOS settings whether the disk is listed there and switched on.
