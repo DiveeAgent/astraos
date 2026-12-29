@@ -3,3 +3,7 @@ build/
 local.properties
 app/src/main/assets/
 app/src/main/res/font/
+mechat/src/main/assets/
+mechat/src/main/res/font/
+mechat/src/main/jniLibs/
+engine/target/

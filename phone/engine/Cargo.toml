@@ -1,0 +1,30 @@
+# The engine of MeChat for Android: the same one as on the computer
+# (crates/link), with a TLS of its own, because a phone has no openssl to call.
+[package]
+name = "mechat-engine"
+version = "1.0.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+name = "mechat"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+link = { path = "../../crates/link" }
+post = { path = "../../crates/post" }
+chess = { path = "../../crates/chess" }
+serde_json = "1"
+jni = { version = "0.21", default-features = false }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "1"
+
+[workspace]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "unwind"
