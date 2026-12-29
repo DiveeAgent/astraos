@@ -10,7 +10,7 @@ component body_(m, c, n, end, W) { let mine = m.mine; let k = look_c(c); let ink
             else if m.t == "file" { for i, f in m.files ?? [] { fileRow(m, i, f, ink) }; if (m.text ?? "") != "" { words_(m, ink) } }
             else if m.t == "poll" { pollCard(m, ink, W) }
             else if m.t == "draw" { drawCard(m) }
-            else if m.t == "game" { gameCard(m, ink) }
+            else if m.t == "game" { gameCard(m, ink, W) }
             else if m.t == "card" { card__(m, ink, W) }
             else { row(gap: 7) { symbol("lock-simple", 14).color(ink.fade(0.7)); text(t("This message cannot be opened"), 13).italic().color(ink.fade(0.8)) } }
         }.padding(m.t in ["draw"] ? 5 : 14, m.t in ["draw"] ? 5 : 8).maxWidth(W).hug().round(18).background(mine ? gradient(k[0], k[1]) : .card).tail(end ? (mine ? .right : .left) : .none).opacity(m.state == "sending" and m.t != "text" ? 0.75 : 1)

@@ -104,15 +104,17 @@ menu "Conversation" { let c = talk?.room; let off = c == none
 func step_(d) { let l = listed(); let i = l.findIndex({ it.id == at }); if not l.empty { go(l[((i ?? 0) + d + l.count) % l.count].id) } }
 
 window main "MeChat", width: 1060, height: 720, minWidth: 680, minHeight: 480 {
-    if me == none { stopped() } else if me.on != true { welcome() }
-    else { row(gap: 0, align: .fill) {
-        side_()
-        stack { if making != none { newTalk() } else if talk != none { talk_() } else { column { gap(); nothing("chats-circle", "Your messages", "Choose a conversation, or write to somebody new.") { button("New Message", style: .main, symbol: "pencil-simple-line") { fresh_() } }; gap() }.fill() } }.fill().background(.window)
-        if panel != none and talk != none and making == none { stack { gap() }.width(1).fillHeight().background(.line); panel_() }
-    }.fill() }
-    if show_ != none { large() }
+    stack {
+        if me == none { stopped() } else if me.on != true { welcome() }
+        else { row(gap: 0, align: .fill) {
+            side_()
+            stack { if making != none { newTalk() } else if talk != none { talk_() } else { column { gap(); nothing("chats-circle", "Your messages", "Choose a conversation, or write to somebody new.") { button("New Message", style: .main, symbol: "pencil-simple-line") { fresh_() } }; gap() }.fill() } }.fill().background(.window)
+            if panel != none and talk != none and making == none { stack { gap() }.width(1).fillHeight().background(.line); panel_() }
+        }.fill() }
+        if show_ != none { large() }
+        if remark != none { row { row(gap: 9) { if remark.bad { symbol("warning.fill", 16).color(#ff9f0a) }; text(remark.text, 13).weight(550).lines(2) }.padding(16, 10).round(14).glass(.panel).border(.line, 1).shadow(22, 8).maxWidth(460) }.at(0.5, 1).offset(0, -84).enter(.up).exit(.fade).id("remark" + remark.at) }
+    }.fill()
     if form != none { sheets_() }
-    if remark != none { row { row(gap: 9) { if remark.bad { symbol("warning.fill", 16).color(#ff9f0a) }; text(remark.text, 13).weight(550).lines(2) }.padding(16, 10).round(14).glass(.panel).border(.line, 1).shadow(22, 8).maxWidth(460) }.at(0.5, 1).offset(0, -84).enter(.up).exit(.fade).id("remark" + remark.at) }
 }
 
 /// Before it can be used: an astraID is needed.

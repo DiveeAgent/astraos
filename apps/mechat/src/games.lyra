@@ -13,7 +13,7 @@ func play_of(m) {
 }
 func move(m, x) { let n = (m.moves ?? []).count; if set_.sound { try board.ask("sound", "note") }; order("send", [chat: talk.id, body: [t: "move", of: m.id, n: n, m: x]]) }
 state sel_ = [game: "", from: -1]
-component gameCard(m, c) { let r = play_of(m); let can = r.mine and m.seq != none and talk.room.state == "in"; let k = look_c(talk.room); let C = [k[0], #ffb020]; let S = m.game == "chess" ? 288 : 252
+component gameCard(m, c, W) { let r = play_of(m); let can = r.mine and m.seq != none and talk.room.state == "in"; let k = look_c(talk.room); let C = [k[0], #ffb020]; let S = min(W - 28, m.game == "chess" ? 288 : 252)
     column(gap: 9, align: .fill) {
         row(gap: 8) { symbol("game-controller.fill", 16).color(c.fade(0.85)); text(GAMES[m.game] ?? "Game", 13.5).weight(600).color(c); gap(); if r.a != none { face(r.a, 20).border(m.game == "chess" ? #ffffff : C[0], 2).tip(name_(r.a)) }; if r.b != none { face(r.b, 20).border(m.game == "chess" ? #2b2530 : C[1], 2).tip(name_(r.b)) } }
         if m.game == "three" { stack { canvas(S, S) { for i in 1..3 { rect(i * S / 3 - 1.5, 12, 3, S - 24, app.dark ? #ffffff30 : #00000022, round: 2); rect(12, i * S / 3 - 1.5, S - 24, 3, app.dark ? #ffffff30 : #00000022, round: 2) } }
