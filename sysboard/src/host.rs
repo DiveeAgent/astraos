@@ -23,6 +23,20 @@ pub type Reply = (u64, u32, Result<Value, String>);
 pub struct Host { pub sys: Sys, shared: Arc<Mutex<Sys>>, back: Receiver<Reply>, pub tx: Sender<Reply>, pub demo: bool, poke: Sender<()>, /// a program shows something: the screen stays on
     pub busy: bool }
 
+/// How often the computer slept, or tried to.
+pub fn naps_had() -> u64 { ["success", "fail"].iter().map(|k| std::fs::read_to_string(format!("/sys/power/suspend_stats/{k}")).ok().and_then(|t| t.trim().parse::<u64>().ok()).unwrap_or(0)).sum() }
+/// The request to sleep that counts, by its number; 0: none, or somebody is there again.
+static SLEEPY: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+pub fn stay_awake() { SLEEPY.store(0, std::sync::atomic::Ordering::SeqCst); }
+/// To sleep in a moment, and once: whoever chooses Sleep and then shuts the lid does not want it to sleep again as soon as it
+/// is awake. None: that was asked for already.
+pub fn to_sleep() -> Option<impl FnOnce() + Send + 'static> {
+    use std::sync::atomic::{AtomicU64, Ordering::SeqCst}; static N: AtomicU64 = AtomicU64::new(0); let n = N.fetch_add(1, SeqCst) + 1; if SLEEPY.compare_exchange(0, n, SeqCst, SeqCst).is_err() { return None; } let had = naps_had();
+    Some(move || {
+        std::thread::sleep(Duration::from_millis(700)); if SLEEPY.load(SeqCst) != n || naps_had() != had { return; } let r = root("power", "sleep".into()); let _ = SLEEPY.compare_exchange(n, 0, SeqCst, SeqCst);
+        match r { Err(e) if e == "dark" => { DARK.store(true, std::sync::atomic::Ordering::Relaxed); crate::wake(); } Err(e) => crate::log(&format!("sleep: {e}")), _ => {} }
+    })
+}
 /// Is something under way that an app has asked the administrator for? Then the computer does not go to sleep by itself.
 pub fn working() -> bool { WORK.load(std::sync::atomic::Ordering::Relaxed) > 0 && NOW.lock().unwrap()["held"] != true }
 pub static WORK: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);

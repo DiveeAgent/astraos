@@ -1,0 +1,6 @@
+Sleep: on laptops made for the newer kind of sleep (s2idle, as Intel's since Tiger Lake), astraOS went into the old, deep one all the same. Many of them do not wake up from it: they stand still, the fans blow, and only a long press on the power button helps. Now the computer sleeps the way its kernel and firmware intend.
+When a computer did not wake up, 27.1.1 meant to use another way of sleeping the next time, but still used the same one. That works now, and what 27.1.1 noted about it is tried anew once.
+Choosing Sleep and then shutting the lid is one sleep: some computers fell asleep again right after they were woken.
+Settings › Energy & Sleep › "Let this computer sleep" turns sleep off, or tries it again, for example after an update of the BIOS. Other programs keep to it too.
+After a failure the parts of the computer go to sleep one after the other instead of all at once.
+If a computer still does not wake up: "sudo /System/Core/astrad sleep test" tries sleep step by step, and /var/log/astra/astrad.log says where it stood still. Please send us those lines.

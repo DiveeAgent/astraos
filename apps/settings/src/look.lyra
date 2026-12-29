@@ -113,10 +113,17 @@ component times(name, dark, rest) { group(name) {
     setting("Sleep after", symbol: "moon.fill", color: hue.indigo) { picker(AFTER, conf[rest]) { v in put(rest, v) } }
     if conf[rest] > 0 and (conf[dark] == 0 or conf[dark] > conf[rest]) { small("The computer goes to sleep before the display turns off.").padding(16, 8) }
 } }
-component battery() { leaf("Energy & Sleep", none) {
+/// Does it sleep at all: {on, failed}? One that did not wake up is only tried again by somebody who knows what may happen.
+state nap = none; state napSeen = false
+func maySleep(on) {
+    if on and nap?.failed == true and not confirm("Try sleep again?", "Save your work first. If the computer does not wake up, hold the power button until it turns off. An update of the BIOS from the maker of the computer often helps.", yes: "Try Again") { let n = nap; nap = none; nap = n; return }
+    try { nap = board.root("sleep.want", [on: on]) } catch e { alert("Something went wrong", e) }
+}
+component battery() { if not napSeen { napSeen = true; spawn { nap = try board.root("sleep.look", none) ?? none } }; leaf("Energy & Sleep", none) {
     if sys.battery != none { group { row(gap: 16) { ring(sys.battery, 46).color(sys.battery < 0.15 ? .red : .green); column(gap: 2) { text((sys.battery * 100).round() + "%", 20).weight(600).digits(); small(sys.charging ? "Charging" : sys.left ?? "") }.fillWidth(); symbol(sys.charging ? "battery-charging.fill" : "battery-high.fill", 40).color(sys.battery < 0.2 and not sys.charging ? .red : .green) }.padding(16) } }
     group { setting("Low power", symbol: "leaf.fill", color: hue.green, sub: "Extends battery life by reducing performance") { toggle(sys.saver) { v in sys.saver = v; board.ask("saver", v) } }; setting("Battery percentage in the bar", symbol: "percent.bold", color: hue.grey) { toggle(conf.bar_percent) { v in put("bar_percent", v) } } }
     if sys.battery != none { times("On battery", "screen_battery", "sleep_battery"); times("Plugged in", "screen_plugged", "sleep_plugged") } else { times("Display and sleep", "screen_plugged", "sleep_plugged") }
+    group { setting("Let this computer sleep", symbol: "moon-stars.fill", color: hue.indigo, sub: nap?.on != false ? none : nap.failed ? "It did not wake up last time. The screen turns off instead." : "The screen turns off instead") { toggle(nap?.on != false) { v in maySleep(v) } } }
     small("Videos and calls keep the display on. The computer stays awake while music is playing or software is being installed.").padding(16, 0)
     group("Password") { setting("Require password after the display turns off", symbol: "lock-simple.fill", color: hue.orange, sub: conf.lock_wait < 0 ? "The computer is never locked automatically" : "Always required after sleep") { picker(ASKED, conf.lock_wait) { v in put("lock_wait", v) } } }
     group("Lid and button") {
