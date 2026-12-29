@@ -70,14 +70,14 @@ impl Board {
     pub fn hand_end(&mut self, why: &str) { if self.hand.who.is_empty() { return; } let to = std::mem::take(&mut self.hand.who); self.hand.todo.clear(); self.hand.let_go(); self.hand_shut(); self.link_do("phone.hand", json!({ "to": to, "on": false, "why": why })); self.stale = true; crate::wake(); }
     pub fn hand_hears(&mut self, v: &Value) { if self.hand.on() && v["from"] == self.hand.who.as_str() && self.free() { let s = self.conf.mouse_speed; self.hand.hear(&v["l"], s); crate::wake(); } }
     /// Locked, or nobody answered: it is over.
-    pub fn hand_tick(&mut self) { if self.hand.on() && !self.free() { self.hand_end("locked"); } if self.hand.asking() && (self.now > self.hand.asks.1 || !self.free()) { self.hand_tap(2); } }
+    pub fn hand_tick(&mut self) { if self.hand.on() && !self.free() { self.hand_end("locked"); } if self.hand.asking() && (self.now > self.hand.asks.1 || !self.free()) { self.hand_tap(2); } if !self.hand.todo.is_empty() && !self.puts.iter().any(|p| !matches!(p.1, WayOut::Back)) { crate::wake(); } }
     /// What it did since the last time, as if a mouse and a keyboard had done it.
     pub fn hand_acts(&mut self) -> Vec<Act> {
-        if self.hand.todo.is_empty() { return vec![]; } let l = std::mem::take(&mut self.hand.todo); let mut o = vec![];
-        for d in l { match d { Do::Act(a) => o.push(a), Do::Text(s) => {
+        if self.hand.todo.is_empty() || self.puts.iter().any(|p| !matches!(p.1, WayOut::Back)) { return vec![]; } let l = std::mem::take(&mut self.hand.todo); let mut o = vec![]; let mut l = l.into_iter();
+        while let Some(d) = l.next() { match d { Do::Act(a) => o.push(a), Do::Text(s) => {
             let k = self.conf.keys.clone(); if self.hand.map.as_ref().is_none_or(|m| m.0 != k) { self.hand.map = Some((k.clone(), letters(&k))); } let m = &self.hand.map.as_ref().unwrap().1;
             // (what this keyboard does not have, such as a word in another writing, is put there whole)
-            if self.pen.on() || s.chars().any(|c| !m.contains_key(&c)) { self.put(&s); continue; }
+            if self.pen.on() || s.chars().any(|c| !m.contains_key(&c)) { self.put(&s); /* (the rest waits until that is there) */ self.hand.todo = l.collect(); return o; }
             for c in s.chars() { let (c, s, a) = m[&c]; if s { o.push(Act::Key(SHIFT, true)); } if a { o.push(Act::Key(ALTGR, true)); } o.push(Act::Key(c, true)); o.push(Act::Key(c, false)); if a { o.push(Act::Key(ALTGR, false)); } if s { o.push(Act::Key(SHIFT, false)); } }
         } } } o
     }
@@ -92,6 +92,10 @@ mod tests {
         let a: Vec<String> = h.todo.iter().map(|d| match d { Do::Act(a) => format!("{a:?}"), Do::Text(s) => s.clone() }).collect(); assert_eq!(a.len(), 10, "{a:?}"); assert!(a[0].starts_with("Move(")); assert_eq!(&a[3..8], ["Key(29, true)", "Key(46, true)", "Key(46, false)", "Key(29, false)", "ab"]);
         // whoever goes leaves nothing pressed
         h.todo.clear(); h.hear(&json!([["b", 0, true]]), 0.5); h.let_go(); assert!(matches!(h.todo.last(), Some(Do::Act(Act::In(InB::Button(0, false)))))); assert!(h.held.is_empty() && h.keys.is_empty());
+        // a computer that is locked is not moved, and one that is locked meanwhile lets go
+        let mut b = Board::new(1280, 800, 1.0, crate::conf::Conf::default(), true); b.setup = None; b.lock.on = false; let from = |b: &mut Board, v: Value| b.hand_says("tel", &v); from(&mut b, json!({ "on": true })); assert!(b.hand.asking()); b.hand_tap(1); from(&mut b, json!({ "now": true })); assert!(b.hand.on());
+        b.hand_hears(&json!({ "from": "other", "l": [["b", 0, true]] })); assert!(b.hand_acts().is_empty()); b.hand_hears(&json!({ "from": "tel", "l": [["b", 0, true]] })); assert_eq!(b.hand_acts().len(), 1);
+        b.lock_now(); b.hand_tick(); assert!(!b.hand.on()); assert_eq!(b.hand_acts().len(), 1); b.hand_hears(&json!({ "from": "tel", "l": [["b", 0, true]] })); assert!(b.hand_acts().is_empty()); from(&mut b, json!({ "on": true })); assert!(!b.hand.asking());
         let m = letters("us"); assert_eq!(m[&'a'], (30, false, false)); assert_eq!(m[&'A'], (30, true, false)); assert_eq!(m[&' '].0, 57); let m = letters("it"); assert_eq!(m[&'è'].1, false); assert!(m[&'@'].2);
     }
 }
