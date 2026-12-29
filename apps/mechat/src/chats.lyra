@@ -1,0 +1,112 @@
+// The side: who one writes with.
+var findAt = 0
+func seek_() {
+    let q = find.trim(); if q == "" { found = none; return }
+    findAt += 1; let mine = findAt; sleep(0.16); if mine != findAt { return }
+    let l = chats.filter({ c in c.state != "asked" and (title_(c).like(q) or others(c).some({ name_(it).like(q) })) })
+    let r = try ask("search", [q: q]) ?? []; if mine == findAt { found = [chats: l, msgs: r] }
+}
+/// What stands in the list, as it is chosen above.
+func listed() { return chats.filter({ c in drawer == "asked" ? c.state == "asked" : drawer == "away" ? c.state != "asked" and c.own?.away == true : c.state != "asked" and c.own?.away != true }) }
+func own_(c, w) { c.own = (c.own ?? [:]).merge(w); chats = chats.filter({ true }); order("own", [chat: c.id, with: w]) }
+
+component side_() { let asked = chats.filter({ it.state == "asked" }); let away = chats.filter({ it.own?.away == true and it.state != "asked" }); let l = listed()
+    column(gap: 0, align: .fill) {
+        row(gap: 2) { gap(78); if drawer != "" { iconButton("caret-left", tip: "Back") { drawer = "" }; text(drawer == "asked" ? "Requests" : "Archive", 14.5).weight(600) }; gap(); iconButton("pencil-simple-line", tip: "New Message") { fresh_() } }.height(52).padding(right: 10).titlebar()
+        row { search($find) { v in find = v; if v.trim() == "" { found = none } else { spawn { seek_() } } }.id("find").fillWidth() }.padding(12, 0).padding(bottom: 8)
+        if found != none { results() }
+        else { scroll { column(gap: 0, align: .fill) {
+            if drawer == "" and cake != none { cakeCard() }
+            if drawer == "" and not asked.empty { row(gap: 11) { stack { symbol("hand-waving.fill", 19).color(#ffffff) }.size(38, 38).round(19).background(gradient(#ff9f43, #f0560a)); column(gap: 1) { text("Requests", 13.5).weight(600); small(asked.count == 1 ? t("{} would like to write to you", title_(asked[0])) : t("{} people would like to write to you", asked.count)).lines(1) }.fillWidth(); count_(asked.count) }.padding(11, 8).round(12).hover().press(0.985).onTap { drawer = "asked" }.id("asked").enter(.down) }
+            let pins = drawer == "" ? l.filter({ it.own?.pin == true }) : []
+            if not pins.empty { grid(columns: 3, gap: 4) { for c in pins { let x = c; pinned(x).id(x.id) } }.padding(6, 4).padding(bottom: 8) }
+            for c in l { if drawer != "" or c.own?.pin != true { let x = c; chatLine(x).id(x.id).enter(.fade).exit(.fade) } }
+            if drawer == "" and not away.empty { row(gap: 11) { stack { symbol("archive", 17).color(.text2) }.size(38, 38); text("Archive", 13).weight(550).color(.text2).fillWidth(); small(away.count) }.padding(11, 4).round(12).hover().press(0.985).onTap { drawer = "away" }.id("away") }
+            if l.empty and pins.empty and drawer == "" and asked.empty { column(gap: 10) { gap(40); nothing("chat-circle-dots", "No conversations yet", "Write the first message.") }.fillWidth() }
+        }.padding(8, 0).padding(bottom: 12) }.fill() }
+    }.width(310).fillHeight().glass("side")
+}
+component cakeCard() { let k = cake; row(gap: 11) { stack { face(k.who, 40); text("🎂", 17).at(1, 1).offset(5, 4) }.size(40, 40); column(gap: 1) { text(t("It is {}'s birthday", short_(k.who)), 13).weight(600).lines(2); text("Send your wishes", 12).weight(600).color(.accent) }.fillWidth(); iconButton("x", tip: "Close") { set_.seenCake = when(now(), as: "yyyy-MM-dd"); cake = none } }.padding(11, 10).round(14).background(gradient(#ff4f9f24, #8b3dff24)).press(0.985).onTap { let c = k.chat; set_.seenCake = when(now(), as: "yyyy-MM-dd"); cake = none; go(c); words = t("Happy birthday, {}! 🎂🎉", short_(k.who)); has = true; win.focus("words") }.id("cake").enter(.down).exit(.fade) }
+
+component dots_(c, small_ = false) { typing().scale(small_ ? 0.62 : 0.75).padding(small_ ? 3 : 6, small_ ? 1 : 3).background(.field).round(11).enter(.pop).exit(.fade) }
+/// One that is always at the top: its face, and what was said last above it.
+component pinned(c) { let on = at == c.id and making == none; let w = writing(c); let g = gist(c.last)
+    column(gap: 5, align: .center) {
+        stack { chatFace(c, 62).at(0.5, 1)
+            if not w.empty { dots_(c, true).at(1, 0) }
+            else if c.unread > 0 { row { text(g.text == "" ? "…" : g.text, 10.5).weight(600).lines(1).maxWidth(74) }.padding(8, 3).round(11).background(.card).border(.line, 1).shadow(8, 2).at(0.5, 0).offset(0, -7).enter(.pop).exit(.fade) }
+        }.size(80, 68)
+        row(gap: 4, align: .center) { if c.unread > 0 { stack { gap() }.size(8, 8).round(4).background(c.own?.mute == true ? .text3 : .accent) }; text(c.group ? title_(c) : title_(c).words().first ?? "", 12).weight(c.unread > 0 ? 600 : 500).lines(1).center().color(on ? .onAccent : .text) }
+    }.padding(4, 9).round(16).background(on ? .accent : .clear).hover().press(0.95).onTap { go(c.id) }.context { chatMenu(c) }
+}
+component chatLine(c) { let on = at == c.id and making == none; let dim = on ? .onAccent.fade(0.82) : .text2; let g = gist(c.last); let w = writing(c); let d = (drafts[c.id] ?? "").trim()
+    row(gap: 9) {
+        stack { if c.unread > 0 { stack { gap() }.size(9, 9).round(5).background(on ? .onAccent : c.own?.mute == true ? .text3 : .accent).enter(.pop).exit(.pop) } }.width(9)
+        chatFace(c, 44)
+        column(gap: 1) {
+            row(gap: 5) { text(title_(c), 14).weight(600).lines(1).color(on ? .onAccent : .text); if not c.group { seal(other(c)) }; gap(); if c.own?.mute == true { symbol("bell-slash.fill", 11).color(dim) }; text(shortTime(c.last?.time ?? c.made), 11.5).color(dim).digits() }
+            if not w.empty { row(gap: 7) { typing().scale(0.7).width(24); if c.group { text(short_(w[0]), 12.5).color(dim).lines(1) }; gap() }.height(33) }
+            else if d != "" and not on { row(gap: 4) { text(t("Draft:"), 12.5).weight(600).color(.red); text(d.replace("\n", " "), 12.5).lines(1).color(dim).fillWidth() }.height(33) }
+            else { row(gap: 4, align: .start) { if g.symbol != "" { symbol(g.symbol, 13).color(dim) }; text((c.group and c.last != none and not (c.last.t in ["sys", "named"]) ? short_(c.last.who) + ": " : "") + g.text, 12.5).lines(2).color(dim).fillWidth() }.height(33) }
+        }.fillWidth()
+    }.padding(6, 8).padding(right: 5).round(12).background(on ? .accent : .clear).hover().press(0.985).onTap { go(c.id) }.context { chatMenu(c) }
+}
+component chatMenu(c) {
+    if c.state == "asked" { command("Accept", symbol: "check") { accept(c) }; command("Delete", symbol: "trash", red: true) { order("turn", [chat: c.id, to: "out"]) }; command("Block", symbol: "prohibit", red: true) { block_(c) } }
+    else {
+        if c.unread > 0 { command("Mark as read", symbol: "checks") { order("seen", [chat: c.id, only: true]) } }
+        command(c.own?.pin == true ? "Unpin" : "Pin", symbol: "push-pin") { own_(c, [pin: c.own?.pin != true]) }
+        command(c.own?.mute == true ? "Unmute" : "Mute", symbol: c.own?.mute == true ? "bell" : "bell-slash") { own_(c, [mute: c.own?.mute != true]) }
+        command(c.own?.away == true ? "Move out of the archive" : "Archive", symbol: "archive") { own_(c, [away: c.own?.away != true]); if at == c.id and c.own.away { shut() } }
+        line(); if c.group and c.state == "in" { command("Leave Group…", symbol: "sign-out", red: true) { leave_(c) } } else { command("Delete Conversation…", symbol: "trash", red: true) { remove_(c) } }
+        if not c.group { command("Block…", symbol: "prohibit", red: true) { block_(c) } }
+    }
+}
+func accept(c) { try { ask("turn", [chat: c.id, to: "in"]); if drawer == "asked" { drawer = "" }; refresh(); go(c.id) } catch e { oops(e) } }
+func leave_(c) { if confirm(t("Leave “{}”?", title_(c)), "The conversation goes from your computers.", yes: "Leave", red: true) { if at == c.id { shut() }; order("turn", [chat: c.id, to: "out"]) } }
+func remove_(c) { if c.state == "gone" { if at == c.id { shut() }; order("forget", [chat: c.id]); return }; if confirm(t("Delete the conversation with “{}”?", title_(c)), "It goes from all your computers. The others keep theirs.", yes: "Delete", red: true) { if at == c.id { shut() }; order("turn", [chat: c.id, to: "out"]) } }
+func block_(c) { if confirm(t("Block {}?", title_(c)), "They cannot write to you any more, and are not told.", yes: "Block", red: true) { if at == c.id { shut() }; order("turn", [chat: c.id, to: "no"]) } }
+
+component results() { let r = found; scroll { column(gap: 0, align: .fill) {
+    if r.chats.empty and r.msgs.empty { column { gap(40); nothing("magnifying-glass", "No Results", "") } }
+    if not r.chats.empty { section("Conversations"); for c in r.chats { let x = c; row(gap: 10) { chatFace(x, 34); text(title_(x), 13.5).weight(600).lines(1).fillWidth() }.padding(9, 6).round(10).hover().press(0.985).onTap { go(x.id) }.id("r" + x.id) } }
+    if not r.msgs.empty { section("Messages"); for m in r.msgs { let x = m; let c = chats.find({ it.id == x.chat }); if c != none { row(gap: 10, align: .start) { chatFace(c, 34); column(gap: 1) { row { text(title_(c), 13).weight(600).lines(1).fillWidth(); small(shortTime(x.time)) }; text(gist(x).text, 12.5).lines(2).color(.text2).mark(find.trim()) }.fillWidth() }.padding(9, 7).round(10).hover().press(0.985).onTap { go(x.chat, x.id) }.id("m" + x.id) } } }
+}.padding(8, 0) }.fill() }
+
+// A new conversation: to whom
+func fresh_() { making = [picks: [], find: "", hits: none, busy: false, title: "", pic: "", near: none]; panel = none; spawn { nearby() }; win.focus("to") }
+/// Who of one's contacts is here.
+func nearby() { let k = making; let l = cards.keys(); var o = []; for part in l.chunks(100) { o.addAll(try ask("find", [mails: part]) ?? []) }; for p in o { people[p.id] = p }; if making == k { k.near = o.map({ it.id }) } }
+func known_() { let l = chats.filter({ not it.group and it.state == "in" }).map({ other(it) }).filter({ it != none }); return (l + (making?.near ?? [])).unique().filter({ it != mine_() }) }
+func look_for() {
+    let k = making; let q = k.find.trim(); if q == "" { return }; k.busy = true
+    try { let p = q.has("@") ? ask("find", [mail: q.lower()]) : ask("find", [code: q.upper().replace(" ", "").replace("-", "")]); people[p.id] = p; if p.id == mine_() { hint_(t("That is you")) } else { add_pick(p.id) } } catch e { k.hits = str(e) }; k.busy = false
+}
+func add_pick(id) { let k = making; if not (id in k.picks) { k.picks.add(id) }; k.find = ""; k.hits = none; win.focus("to") }
+func begin_talk() { let k = making; if k.picks.empty { return }; k.busy = true; try { let id = ask("new", [with: k.picks, group: k.picks.count > 1, title: k.title.trim(), pic: k.pic]); refresh(); making = none; go(id) } catch e { k.busy = false; oops(e) } }
+component newTalk() { let k = making; let q = k.find.trim(); let l = known_().filter({ not (it in k.picks) and (q == "" or name_(it).like(q) or (people[it]?.mail ?? "").like(q)) })
+    column(gap: 0, align: .fill) {
+        row { text("New Message", 15).weight(600); gap(); button("Cancel", style: .plain) { making = none } }.height(52).padding(20, 0).titlebar()
+        divider()
+        row(gap: 7, align: .center) { text("To:", 13.5).color(.text2)
+            for i in k.picks { let x = i; row(gap: 6) { face(x, 20); text(name_(x), 13).weight(550); symbol("x.bold", 9).color(.text2) }.padding(4, 3).padding(right: 6).round(14).background(.accent.fade(0.15)).press(0.95).onTap { k.picks.remove(x) }.id(x).enter(.pop).exit(.fade) }
+            field($k.find, hint: k.picks.empty ? "Name, email address or code" : "Add somebody", bare: true, size: 14, onEnter: { if q == "" { begin_talk() } else if l.count == 1 and not q.has("@") { add_pick(l[0]) } else { look_for() } }) { v in k.find = v; k.hits = none }.focus().id("to").fillWidth()
+            if k.busy { ring(none, 18) }
+        }.padding(20, 11).minHeight(50)
+        divider()
+        if k.picks.count > 1 { row(gap: 12) { stack { if k.pic != "" { photo(k.pic).size(44, 44).round(22) } else { symbol("camera", 19).color(.text2) } }.size(44, 44).round(22).background(.field).press(0.94).tip("Choose a picture").onTap { let p = files.pick(kinds: "image", title: "Picture of the group", from: files.folder("Pictures")); if p != none { k.pic = p } }; field($k.title, hint: "Name of the group").fillWidth() }.padding(20, 10).enter(.down).exit(.fade); divider() }
+        scroll { column(gap: 1, align: .fill) {
+            if k.hits != none { row(gap: 11) { symbol("magnifying-glass", 18).color(.text2); column(gap: 1) { text(k.hits.t(), 13).lines(3); if q.has("@") { text("Invite them by email", 12.5).weight(600).color(.accent) } }.fillWidth() }.padding(12, 10).round(12).background(.field).onTap { if q.has("@") { invite_(q) } }.enter(.fade) }
+            else if q != "" and l.count == 0 { row(gap: 12) { stack { symbol("magnifying-glass", 17).color(.onAccent) }.size(38, 38).round(19).background(.accent); column(gap: 1) { text(t(q.has("@") ? "Look for {}" : "Look for the code {}", q), 13.5).weight(600).lines(1); small("Press Enter") }.fillWidth() }.padding(12, 9).round(12).hover().onTap { look_for() } }
+            for i in l { let x = i; row(gap: 12) { face(x, 40); column(gap: 1) { row(gap: 5) { text(name_(x), 13.5).weight(600).lines(1); seal(x) }; if (people[x]?.mail ?? "") != "" { small(people[x].mail).lines(1) } }.fillWidth() }.padding(12, 7).round(12).hover().press(0.99).onTap { if q == "" and k.picks.empty and win.cmd != true { k.picks.add(x); begin_talk() } else { add_pick(x) } }.context { command("Add to a group", symbol: "users-three") { add_pick(x) } }.id("p" + x) }
+            let gone = q == "" ? [] : cards.values().unique().filter({ c in full(c).like(q) and not (c.mails ?? []).some({ m in known_().some({ people[it]?.mail == m.v.lower() }) }) }).take(8)
+            if not gone.empty { section("Not on MeChat yet"); for c in gone { let x = c; row(gap: 12) { if (x.face ?? "") != "" { photo(x.face).size(40, 40).round(20) } else { stack { text(initials(full(x)), 15).weight(600).color(#ffffff) }.size(40, 40).round(20).background(#9a9aa4) }; column(gap: 1) { text(full(x), 13.5).weight(600).lines(1); small(x.mails[0].v).lines(1) }.fillWidth(); button("Invite") { invite_(x.mails[0].v) } }.padding(12, 7).round(12).id("c" + x.id) } }
+            if q == "" and l.empty and k.near != none { column(gap: 10) { gap(30); nothing("user-plus", "Nobody of your contacts is here yet", "Write the email address of their astraID, or their code. Yours is below."); codeCard() }.fillWidth() }
+        }.padding(12, 10) }.fill()
+        if k.picks.count > 0 { row { gap(); button(k.picks.count > 1 ? "Make the Group" : "Write", style: .main, disabled: k.busy) { begin_talk() } }.padding(20, 12).enter(.up).exit(.fade) }
+    }.fill()
+}
+/// A letter that says where to find me; it is sent only when one sends it.
+func invite_(m) { let s = t("Write to me on MeChat, on astraOS: my code is {}.", code_()) ; board.ask("url", "mailto:" + m + "?subject=MeChat&body=" + s.url()) }
+func code_() { let c = me?.code ?? ""; return c.count == 8 ? c.slice(0, 4) + " " + c.slice(4) : c }
+component codeCard() { column(gap: 8, align: .center) { text("My code", 12).weight(600).color(.text2); text(code_(), 26).weight(700).mono(); button("Copy", symbol: "copy") { clip.set(code_()); hint_(t("Copied")) } }.padding(26, 16).round(16).background(.card) }

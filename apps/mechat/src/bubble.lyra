@@ -1,0 +1,120 @@
+// What is in a bubble: words, pictures, voices, cards, games.
+component body_(m, c, n, end, W) { let mine = m.mine; let k = look_c(c); let ink = mine ? #ffffff : .text; let film = m.t == "pic"
+    if n != none { text(m.text.trim(), n == 1 ? 58 : n == 2 ? 48 : 40).padding(4, 2) }
+    else if m.t == "sticker" { let p = m.files?.first?.path ?? ""; stack { if p != "" { image(p).size(150, 150) } else { ring(none, 22) } }.size(150, 150).onShow { if p == "" { spawn { file_(m) } } } }
+    else if film { pics_(m, c, W, ink) }
+    else {
+        column(gap: 6, align: .fill) {
+            if m.t == "text" { if m.link != none and me?.conf != none { linkCard(m, ink, W) }; if m.link == none or m.text.trim() != m.link.url { words_(m, ink) } }
+            else if m.t == "voice" { voiceRow(m, ink, W) }
+            else if m.t == "file" { for i, f in m.files ?? [] { fileRow(m, i, f, ink) }; if (m.text ?? "") != "" { words_(m, ink) } }
+            else if m.t == "poll" { pollCard(m, ink, W) }
+            else if m.t == "draw" { drawCard(m) }
+            else if m.t == "game" { gameCard(m, ink) }
+            else if m.t == "card" { card__(m, ink, W) }
+            else { row(gap: 7) { symbol("lock-simple", 14).color(ink.fade(0.7)); text(t("This message cannot be opened"), 13).italic().color(ink.fade(0.8)) } }
+        }.padding(m.t in ["draw"] ? 5 : 14, m.t in ["draw"] ? 5 : 8).maxWidth(W).hug().round(18).background(mine ? gradient(k[0], k[1]) : .card).tail(end ? (mine ? .right : .left) : .none).opacity(m.state == "sending" and m.t != "text" ? 0.75 : 1)
+    }
+}
+component words_(m, c) {
+    if m.effect == "ink" and open_[m.id] != true and me?.conf?.effects != false { stack { text(m.text, set_.size).color(c).opacity(0); ink(false, m.id.count * 7 + m.id.last.code()).fill() }.cursor(.hand).tip("Press to read").onTap { open_[m.id] = true; open_ = open_.merge([:]); let i = m.id; sleep(9); open_.remove(i); open_ = open_.merge([:]) } }
+    else if m.effect == "ink" and me?.conf?.effects != false { stack { text(m.text, set_.size).color(c); ink(true, m.id.count * 7 + m.id.last.code()).fill() } }
+    else { rich(bits(m, c), set_.size, color: c) { u in goTo(u) } }
+}
+
+// Pictures and films: one large, or several side by side
+component pics_(m, c, W, ink) { let l = m.files ?? []; let one = l.count == 1; let P = one ? min(W, 340) : min(W, 316)
+    column(gap: 4, align: m.mine ? .end : .start) {
+        if one { pic__(m, 0, sized(l[0], P, 340)) } else { column(gap: 3, align: .fill) { for r in l.take(4).chunks(2) { let y = r; row(gap: 3) { for f in y { let i = l.index(f); stack { pic__(m, i, [y.count == 1 ? P : (P - 3) / 2, 156], 0); if i == 3 and l.count > 4 { stack { text("+" + (l.count - 4), 26).weight(600).color(#ffffff) }.fill().background(#00000080).onTap { look_(m, 3) } } } } } } }.round(16).clip() }
+        if (m.text ?? "") != "" { let k = look_c(c); row { words_(m, ink) }.padding(14, 8).maxWidth(W).round(18).background(m.mine ? gradient(k[0], k[1]) : .card) }
+    }.opacity(m.state == "sending" ? 0.75 : 1)
+}
+component pic__(m, i, z, r = 16) { let f = m.files[i]; let v = (f.kind ?? "").starts("video/"); let here = (f.path ?? "") != ""; let p = v ? f.thumb ?? "" : here ? f.path : f.thumb ?? ""; let k = parts[m.id + str(i)]
+    stack {
+        if p != "" { photo(p).frame(z[0], z[1]) } else { stack { symbol(v ? "video-camera" : "image", 32).color(.text3) }.frame(z[0], z[1]).background(.field) }
+        if k != none and k < 1 { stack { ring(k, 34) }.size(48, 48).round(24).background(#00000080) }
+        else if v { stack { symbol("play.fill", 22).color(#ffffff) }.size(52, 52).round(26).background(#00000080) }
+        else if not here { stack { symbol("download-simple.bold", 17).color(#ffffff) }.size(40, 40).round(20).background(#00000080) }
+        if v { row(gap: 4) { symbol("video-camera.fill", 12).color(#ffffff); text(clockText(f.secs ?? 0), 11).weight(600).color(#ffffff).digits() }.padding(7, 2).round(8).background(#00000073).at(0, 1).offset(8, -8) }
+    }.frame(z[0], z[1]).round(r).clip().press(0.985).onTap { look_(m, i) }.onShow { if not here and k == none and not v and (f.size ?? 0) < 30000000 { spawn { file_(m, i) } } }
+}
+
+component voiceRow(m, c, W) { let f = m.files?.first ?? [:]; let here = (f.path ?? "") != ""; let on = playing == m.id; let k = on and voice_.length > 0 ? voice_.pos / voice_.length : 0; let w = min(W - 78, 210); let l = m.wave ?? []; let n = 40
+    row(gap: 11) {
+        stack { if parts[m.id + "0"] != none { ring(none, 20) } else { symbol(on and not voice_.paused ? "pause.fill" : "play.fill", 16).color(m.mine ? look_c(talk.room)[1] : .onAccent) } }.size(36, 36).round(18).background(m.mine ? #ffffff : .accent).press(0.88).onTap { play_(m) }
+        column(gap: 2, align: .fill) {
+            canvas(w, 26) { for i in 0..n { let v = l.empty ? 0.12 : l[floor(i * l.count / n)]; let h = max(3, v * 24); rect(i * w / n, 13 - h / 2, w / n - 2, h, i / n < k ? c : c.fade(0.4), round: 1.4) } }.onTap { p in if on { voice_.seek(voice_.length * p.x / w) } else { play_(m) } }.onDrag { p in if on { voice_.seek(voice_.length * max(0, min(1, p.x / w))) } }
+            row(gap: 6) { text(clockText(on and voice_.pos > 0 ? voice_.pos : m.secs ?? f.secs ?? 0), 11).digits().color(c.fade(0.8)); gap(); if on { row { text(voice_.speed + "×", 10.5).weight(600).color(c) }.padding(7, 1).round(8).background(c.fade(0.18)).press(0.9).onTap { voice_.set("speed", voice_.speed == 1 ? 1.5 : voice_.speed == 1.5 ? 2 : 1) } } }
+        }.width(w)
+    }.padding(0, 1)
+}
+func play_(m) { if playing == m.id and voice_.path != "" { if voice_.length > 0 and voice_.pos >= voice_.length - 0.15 { voice_.seek(0) }; voice_.toggle(); return }; let p = file_(m); if p == none { return }; let sp = voice_.speed; playing = m.id; voice_.over = { voiceOver() }; voice_.load(p); if sp != 1 { voice_.set("speed", sp) } }
+/// One voice after the other, as long as the same person goes on.
+func voiceOver() { let l = talk?.msgs ?? []; let i = l.findIndex({ it.id == playing }); let n = i == none ? none : l[i + 1]; if n != none and n.t == "voice" and n.who == l[i].who { play_(n) } else { voice_.pause(); voice_.seek(0); playing = "" } }
+
+component fileRow(m, i, f, c) { let k = parts[m.id + str(i)]; let here = (f.path ?? "") != ""; row(gap: 11) { stack { image(fileIcon(f.name)).size(40, 40); if k != none { ring(k, 26) } }.size(40, 40); column(gap: 1) { text(f.name, 13.5).weight(600).lines(2).color(c); text((f.name.ext != "" ? f.name.ext.upper() + " · " : "") + (f.size ?? 0).bytes(), 11.5).color(c.fade(0.75)) }.fillWidth(); if not here and k == none { symbol("download-simple", 18).color(c) } }.minWidth(230).press(0.985).onTap { openFile(m, i) } }
+component linkCard(m, c, W) { let l = m.link; let big = (l.pic ?? "") != ""; let w = min(W - 28, 300)
+    column(gap: 0, align: .fill) { if big { photo(l.pic).frame(w, 150) }; column(gap: 2) { text((l.title ?? "") != "" ? l.title : l.url, 13).weight(600).lines(2).color(c); if (l.text ?? "") != "" { text(l.text, 12).lines(2).color(c.fade(0.8)) }; text(l.url.after("://").before("/").replace("www.", ""), 11).lines(1).color(c.fade(0.65)) }.padding(11, 8) }.width(w).round(12).clip().background(m.mine ? #ffffff2a : .field).press(0.985).onTap { goTo(l.url) }
+}
+
+component pollCard(m, c, W) { let v = m.votes ?? [:]; let all = max(1, v.count); let own = v[mine_()] ?? []; let w = min(W - 28, 290); let k = look_c(talk.room)
+    column(gap: 9, align: .fill) { row(gap: 7, align: .start) { symbol("chart-bar.fill", 15).color(c.fade(0.8)); text(m.q, 14.5).weight(600).color(c).lines(4).fillWidth() }
+        for i, o in m.options ?? [] { let x = i; let l = v.keys().filter({ (v[it] ?? []).has(x) }); let on = x in own
+            stack { row { stack { gap() }.width(max(0, w * l.count / all)).height(36).round(11).background(m.mine ? #ffffff40 : k[0].fade(0.28)); gap() }
+                row(gap: 8) { symbol(on ? "check-circle.fill" : "circle", 17).color(on ? c : c.fade(0.6)); text(o, 13).weight(on ? 600 : 500).color(c).lines(1).fillWidth(); row(gap: -5) { for p in l.take(3) { face(p, 17).tip(name_(p)).id(p).enter(.pop) } }; if l.count > 0 { text(l.count, 12).weight(600).digits().color(c).roll() } }.padding(10, 0).height(36)
+            }.width(w).height(36).round(11).background(m.mine ? #ffffff1f : .field).press(0.98).onTap { vote(m, x) } }
+        text(v.empty ? t(m.many ? "Choose one or more" : "Choose one") : v.count == 1 ? t("One vote") : t("{} votes", v.count), 11).color(c.fade(0.75)) }.width(w)
+}
+func vote(m, i) { let own = (m.votes ?? [:])[mine_()] ?? []; let p = i in own ? own.filter({ it != i }) : m.many ? own + [i] : [i]; order("send", [chat: talk.id, body: [t: "vote", of: m.id, picks: p]]) }
+
+// A drawing is drawn once more before one's eyes
+state strokes_ = [:]
+func redraw(m) { let id = m.id; let n = 0; for s in m.strokes { n += s.p.count }; let secs = max(0.7, min(5, n / 90)); let from = now(); while now() - from < secs { strokes_[id] = (now() - from) / secs; strokes_ = strokes_.merge([:]); sleep(0.03) }; strokes_.remove(id); strokes_ = strokes_.merge([:]) }
+component drawing(l, w, h, k = 1, scale_ = 1) { var all = 0; for s in l { all += s.p.count }; var left = all * k; canvas(w, h) { for s in l { let n = s.p.count; let part = n == 0 ? 0 : max(0, min(1, left / n)); left -= n; if part > 0 { path(way(s.p, scale_), hex_(s.c), line: s.w * scale_, until: part) } } } }
+func hex_(c) { return rgb(hx(c, 1) / 255, hx(c, 3) / 255, hx(c, 5) / 255) }
+func hx(c, i) { let D = "0123456789abcdef"; let s = str(c).lower(); return ((D.index(s.slice(i, i + 1)) ?? 0) * 16 + (D.index(s.slice(i + 1, i + 2)) ?? 0)) }
+/// Points as a path that is round at its corners.
+func way(p, k = 1) { if p.count < 4 { return p.count < 2 ? "" : "M" + p[0] * k + " " + p[1] * k + " L" + (p[0] * k + 0.1) + " " + p[1] * k }; let o = ["M" + p[0] * k + " " + p[1] * k]; var i = 2; while i + 3 < p.count { o.add("Q" + p[i] * k + " " + p[i + 1] * k + " " + (p[i] + p[i + 2]) / 2 * k + " " + (p[i + 1] + p[i + 3]) / 2 * k); i += 2 }; o.add("L" + p[p.count - 2] * k + " " + p[p.count - 1] * k); return o.join(" ") }
+component drawCard(m) { let w = m.w ?? 300; let h = m.h ?? 220; stack { drawing(m.strokes ?? [], w, h, strokes_[m.id] ?? 1); if strokes_[m.id] == none and hover_ == m.id { stack { symbol("play.fill", 12).color(.text2) }.size(26, 26).round(13).background(#0000001a).at(1, 1).offset(-8, -8).enter(.fade).exit(.fade) } }.frame(w, h).round(14).clip().background(#ffffff).press(0.985).tip("Draw again").onTap { redraw(m) }.onShow { if m.born != none and now() - m.born < 2 and not m.mine { spawn { redraw(m) } } } }
+
+// Cards from the other apps of the computer
+component act_(name, c, run) { stack { text(name, 13).weight(600).color(c) }.height(34).round(11).background(c.fade(0.16)).press(0.96).fillWidth().onTap { run() } }
+component card__(m, c, W) { let w = min(W - 28, 270); let k = m.kind ?? ""
+    column(gap: 10, align: .fill) {
+        if k == "event" { let d = date(m.start); let v = m.votes ?? [:]; let own = (v[mine_()] ?? [none])[0]; row(gap: 12, align: .start) { column(gap: 0, align: .center) { stack { text(monthName(d.month).slice(0, 3).upper(), 10).weight(700).color(#ffffff) }.height(17).fillWidth().background(#ff3b30); stack { text(d.day, 23).weight(600).color(#1b1b1f) }.fillWidth().height(33) }.width(48).round(11).clip().background(#ffffff); column(gap: 1) { text(m.title, 14.5).weight(600).color(c).lines(3); text(when(m.start, as: m.all == true ? "EEEE d MMMM" : "EEEE d MMMM, HH:mm").cap(), 12).color(c.fade(0.85)).lines(2); if (m.place ?? "") != "" { text(m.place, 12).color(c.fade(0.85)).lines(2) } }.fillWidth() }
+            row(gap: 6) { for i, s in ["Going", "Maybe", "No"] { let x = i; let on = own == x; let l = v.keys().filter({ v[it][0] == x }); stack { row(gap: 5) { text(s, 12.5).weight(600).color(on ? (m.mine ? look_c(talk.room)[1] : .onAccent) : c); if not l.empty { text(l.count, 11.5).weight(600).digits().color(on ? (m.mine ? look_c(talk.room)[1] : .onAccent) : c.fade(0.8)) } } }.height(32).fillWidth().round(11).background(on ? (m.mine ? #ffffff : .accent) : c.fade(0.14)).press(0.95).tip(l.map({ name_(it) }).join(", ")).onTap { order("send", [chat: talk.id, body: [t: "vote", of: m.id, picks: on ? [] : [x]]]) } } }
+            act_("Add to Calendar", c, { toCalendar(m) }) }
+        else if k == "contact" { row(gap: 12) { if m.files != none and (m.files[0].path ?? m.files[0].thumb ?? "") != "" { photo(m.files[0].path ?? m.files[0].thumb).size(46, 46).round(23) } else { stack { text(initials(m.title), 17).weight(600).color(#ffffff) }.size(46, 46).round(23).background(gradient(#a9adb8, #7d828f)) }; column(gap: 1) { text(m.title, 14.5).weight(600).color(c).lines(2); let s = ((m.phones ?? []) + (m.mails ?? [])).first; if s != none { text(s.v, 12).color(c.fade(0.8)).lines(1) } }.fillWidth() }; act_("Add to Contacts", c, { toContacts(m) }) }
+        else if k == "song" { row(gap: 12) { let p = m.files?.first?.thumb ?? m.files?.first?.path ?? ""; if p != "" { photo(p).size(58, 58).round(11) } else { stack { symbol("music-notes.fill", 24).color(#ffffff) }.size(58, 58).round(11).background(gradient(#ff5a76, #ff2d55)) }; column(gap: 1) { text(m.title, 14).weight(600).color(c).lines(2); text(m.artist ?? "", 12.5).color(c.fade(0.82)).lines(1); text(m.mine ? t("What you listened to") : t("What {} listened to", short_(m.who)), 11).color(c.fade(0.65)).lines(1) }.fillWidth() }; act_("Search the Web", c, { board.ask("url", "https://www.youtube.com/results?search_query=" + (m.title + " " + (m.artist ?? "")).url()) }) }
+        else if k == "note" { row(gap: 8) { symbol("note.fill", 16).color(#ffc53d); text(m.title, 14).weight(600).color(c).lines(2).fillWidth() }; if (m.body ?? "") != "" { text(m.body, 12.5).color(c.fade(0.88)).lines(9) }; act_("Add to Notes", c, { toNotes(m.title + "\n" + (m.body ?? "")) }) }
+        else if k == "weather" { row(gap: 12) { symbol((m.symbol ?? "cloud-sun") + "", 42).color(c); column(gap: 0) { text(m.city, 14).weight(600).color(c).lines(1); text(m.word ?? "", 12).color(c.fade(0.82)).lines(2) }.fillWidth(); column(gap: 0, align: .end) { text(m.temp + "°", 30).weight(300).color(c); text(m.lo + "° / " + m.hi + "°", 11).color(c.fade(0.8)) } } }
+        else if k == "place" { row(gap: 12) { stack { symbol("map-pin.fill", 23).color(#ffffff) }.size(48, 48).round(13).background(gradient(#36c46b, #0e9a4a)); column(gap: 1) { text(m.title, 14).weight(600).color(c).lines(2); if (m.body ?? "") != "" { text(m.body, 12).color(c.fade(0.82)).lines(3) } }.fillWidth() }; act_("Show on the Map", c, { board.ask("url", "https://www.openstreetmap.org/?mlat=" + m.lat + "&mlon=" + m.lon + "#map=16/" + m.lat + "/" + m.lon) }) }
+        else if k == "task" { row(gap: 11, align: .start) { symbol("check-circle", 22).color(c); column(gap: 1) { text(m.title, 14).weight(600).color(c).lines(4); if (m.due ?? 0) > 0 { text(fullTime(m.due), 12).color(c.fade(0.82)) } }.fillWidth() }; act_("Add to Reminders", c, { toTasks(m.title, m.due ?? 0) }) }
+        else if k == "app" { let p = m.files?.first?.path ?? m.files?.first?.thumb ?? ""; row(gap: 12) { if p != "" { photo(p).size(54, 54).round(16) } else { symbol("storefront.fill", 34).color(c) }; column(gap: 1) { text(m.title, 14.5).weight(600).color(c).lines(1); text(m.body ?? "", 12).color(c.fade(0.82)).lines(2) }.fillWidth() }.onShow { if m.files != none and (m.files[0].path ?? "") == "" { spawn { file_(m) } } }; act_("Show in the Market", c, { board.launch("market", ["app:" + m.app]) }) }
+        else { text(m.title ?? t("This message cannot be shown here"), 13.5).color(c) }
+    }.width(w)
+}
+/// The other apps get what belongs to them.
+func toNotes(s) { let p = files.path("app:out/" + uuid() + ".txt"); files.write(p, s); board.launch("notes", [p]) }
+func toTasks(s, due = 0) { board.launch("reminders", [due > 0 ? s.slice(0, 300).replace("\n", " ") + " " + when(due, as: "d MMMM") + " " + when(due, as: "HH:mm") : s.slice(0, 300).replace("\n", " ")]) }
+func stamp_(x) { return when(x, as: "yyyyMMdd") + "T" + when(x, as: "HHmmss") }
+func ical(s) { return (s ?? "").replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n") }
+func toCalendar(m) { let e = (m.end ?? 0) > m.start ? m.end : m.start + 3600; let p = files.path("app:out/" + uuid() + ".ics"); files.write(p, ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//astraOS//MeChat//EN", "BEGIN:VEVENT", "UID:" + (m.id ?? uuid()), "DTSTART:" + stamp_(m.start), "DTEND:" + stamp_(e), "SUMMARY:" + ical(m.title), "LOCATION:" + ical(m.place), "DESCRIPTION:" + ical(m.body), "END:VEVENT", "END:VCALENDAR"].join("\r\n")); board.launch("calendar", [p]) }
+func toContacts(m) { let p = files.path("app:out/" + uuid() + ".vcf"); let l = ["BEGIN:VCARD", "VERSION:3.0", "N:" + ical(m.last) + ";" + ical(m.first) + ";;;", "FN:" + ical(m.title)]; if (m.company ?? "") != "" { l.add("ORG:" + ical(m.company)) }; for x in m.phones ?? [] { l.add("TEL;TYPE=" + (x.k == "mobile" ? "CELL" : (x.k ?? "home").upper()) + ":" + x.v) }; for x in m.mails ?? [] { l.add("EMAIL;TYPE=" + (x.k ?? "home").upper() + ":" + x.v) }; if (m.birth ?? "") != "" { l.add("BDAY:" + m.birth) }; l.add("END:VCARD"); files.write(p, l.join("\r\n")); board.launch("contacts", [p]) }
+
+// Large pictures and films
+state film = Player(picture: "live:mechat")
+func album() { let o = []; for m in talk?.msgs ?? [] { if m.t == "pic" { for i, f in m.files ?? [] { o.add([m: m, i: i]) } } }; return o }
+func look_(m, i = 0) { let f = m.files[i]; let p = file_(m, i); if p == none { return }; let v = (f.kind ?? "").starts("video/"); show_ = [m: m, i: i, f: f, path: p, film: v]; if voice_.path != "" { voice_.pause() }; if v { film.load(p) } else { film.stop() } }
+func turn_(d) { let l = album(); let i = l.findIndex({ it.m.id == show_.m.id and it.i == show_.i }); if i == none or i + d < 0 or i + d >= l.count { return }; look_(l[i + d].m, l[i + d].i) }
+func unlook() { show_ = none; film.stop() }
+component bright(sign, name, run) { stack { symbol(sign, 18).color(#ffffff) }.size(36, 36).round(18).background(#ffffff22).press(0.9).tip(name).onTap { run() } }
+component large() { let s = show_; let m = s.m; let W = win.width; let H = win.height; let f = s.f; let k = (f.w ?? 0) > 0 and (f.h ?? 0) > 0 ? min((W - 140) / f.w, (H - 150) / f.h) : 0
+    stack {
+        stack { gap() }.fill().background(#000000e6).onTap { unlook() }
+        stack { if s.film { image("live:mechat").frame(k > 0 ? f.w * k : W - 140, k > 0 ? f.h * k : H - 150).onTap { film.toggle() } } else if k > 0 { photo(s.path).frame(round(f.w * min(k, 3)), round(f.h * min(k, 3))).round(8) } else { image(s.path, fit: true).frame(W - 140, H - 150) } }.id(s.path).enter(.zoom)
+        row(gap: 8) { gap(70); column(gap: 0) { text(name_(m.who), 14).weight(600).color(#ffffff); text(fullTime(m.time), 11.5).color(#ffffffb0) }; gap(); bright("arrow-bend-up-right", "Forward") { let x = m; unlook(); form = [kind: "forward", msg: x, picks: [], find: "", text: ""] }; bright("arrow-square-out", "Open with its app") { let p = s.path; unlook(); try board.ask("open", [path: p]) }; bright("download-simple", "Save…") { let p = s.path; let to = files.save(f.name, from: files.folder("Pictures")); if to != none { try files.copy(p, to) } }; bright("x", "Close") { unlook() } }.padding(16, 9).at(0.5, 0).fillWidth()
+        if album().count > 1 { stack { symbol("caret-left.bold", 20).color(#ffffff) }.size(44, 44).round(22).background(#ffffff22).at(0, 0.5).offset(14, 0).press(0.9).onTap { turn_(-1) }; stack { symbol("caret-right.bold", 20).color(#ffffff) }.size(44, 44).round(22).background(#ffffff22).at(1, 0.5).offset(-14, 0).press(0.9).onTap { turn_(1) } }
+        if s.film { row(gap: 12) { stack { symbol(film.paused ? "play.fill" : "pause.fill", 18).color(#ffffff) }.size(36, 36).press(0.9).onTap { film.toggle() }; text(clockText(film.pos), 12).digits().color(#ffffff); slider(film.length > 0 ? film.pos / film.length : 0) { v in film.seek(v * film.length) }.fillWidth(); text(clockText(film.length), 12).digits().color(#ffffff) }.padding(14, 5).round(14).background(#1c1c1ecc).width(min(620, W - 60)).at(0.5, 1).offset(0, -18) }
+    }.fill().key("escape") { unlook() }.key("left") { turn_(-1) }.key("right") { turn_(1) }.key("space") { if s.film { film.toggle() } }.enter(.fade).exit(.fade)
+}
