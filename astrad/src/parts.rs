@@ -31,7 +31,7 @@ pub fn look() -> Value {
     v.extend(crate::storage::lines(&ids));
     v.extend(parts::usb().iter().filter(|u| !u.0.starts_with("usb")).map(|u| plain(&format!("usb {} {} {}: {}", u.0, u.1, u.2, if u.3.is_empty() { "no driver".into() } else { u.3.join(", ") }))));
     let net: Vec<String> = parts::nets().iter().map(|n| format!("{} {}", if n.air { "Wi-Fi" } else { "Ethernet" }, read(&format!("/sys/class/net/{}/operstate", n.name)))).collect(); v.push(format!("network: {}", if net.is_empty() { "no card is used".into() } else { net.join(", ") })); v.push(format!("running for {}", since(&read("/proc/uptime"))));
-    v.extend(kernel(&log)); v.retain(|l| !l.trim().is_empty()); v.dedup(); let battery = std::fs::read_dir("/sys/class/power_supply").into_iter().flatten().flatten().any(|e| read(&e.path().join("type").display().to_string()) == "Battery");
+    v.extend(kernel(&log)); v.retain(|l| !l.trim().is_empty()); v.dedup(); let battery = std::fs::read_dir("/sys/class/power_supply").into_iter().flatten().flatten().any(|e| read(&e.path().join("type").display().to_string()) == "Battery" && read(&e.path().join("scope").display().to_string()) != "Device");
     // (a computer with a battery has a keyboard of its own, on whatever it is)
     json!({ "hands": battery || parts::hands(&read("/proc/bus/input/devices")), "lines": v })
 }

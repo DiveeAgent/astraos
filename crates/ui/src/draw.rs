@@ -31,7 +31,7 @@ impl Node {
         c.rec.save(); c.rec.shift(r.x + sh[0], r.y + sh[1]); if (z - 1.0).abs() > 0.0005 { let (x, y) = match self.m.tail { 0 => (r.w / 2.0, r.h / 2.0), 1 => (0.0, r.h), _ => (r.w, r.h) }; c.rec.zoom(z, x, y); } c.rec.fade(a);
         if (r.w - r.h).abs() < 0.01 && self.m.rad != [0.0; 4] { c.rec.settle(rect(0.0, 0.0, r.w, r.h)); }
         let keep = c.org; c.org = [c.org[0] + r.x + sh[0], c.org[1] + r.y + sh[1]];
-        if c.rec.sees(rect(-60.0, -60.0, r.w + 120.0, r.h + 120.0)) { self.body(rect(0.0, 0.0, r.w, r.h), c, apart); }
+        if c.rec.sees(rect(-60.0, -60.0, r.w + 120.0, r.h + 120.0)) { let was = c.t.dark; if let Some(d) = self.m.dark { c.t.dark = d; } self.body(rect(0.0, 0.0, r.w, r.h), c, apart); c.t.dark = was; }
         if lent { c.gel = None; } self.pulled = None; c.org = keep; c.rec.restore();
     }
 

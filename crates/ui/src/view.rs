@@ -56,6 +56,8 @@ pub struct Mods {
     #[serde(default)] pub bar: bool,
     /// a bubble of somebody who speaks: 1 on the left, 2 on the right
     #[serde(default)] pub tail: u8,
+    /// what is in it stands on dark (or on light), whatever the rest of the desktop looks like
+    #[serde(default)] pub dark: Option<bool>,
     pub off: bool, pub focus: bool, /// place inside a pile, 0 to 1
     pub at: Option<[f32; 2]>, pub cursor: u8, pub sel: bool,
 }
@@ -139,6 +141,7 @@ impl View {
     pub fn glass(mut self, g: Glass) -> View { self.m.glass = Some(g); self }
     pub fn alpha(mut self, a: f32) -> View { self.m.alpha = Some(a); self }
     pub fn zoom(mut self, a: f32) -> View { self.m.zoom = Some(a); self }
+    pub fn dark(mut self, on: bool) -> View { self.m.dark = Some(on); self }
     pub fn shift(mut self, x: f32, y: f32) -> View { self.m.shift = [x, y]; self }
     pub fn clip(mut self) -> View { self.m.clip = true; self }
     pub fn hover(mut self, c: impl Into<Col>) -> View { self.m.hover = Some(c.into()); self }

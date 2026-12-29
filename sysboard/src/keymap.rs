@@ -69,6 +69,8 @@ fn guess(l: &[String]) -> &'static str {
 mod tests {
     use super::*;
     fn ty(m: &mut Keymap, v: &[u32]) -> String { let mut o = String::new(); for c in v { if *c > 1000 { m.press(c - 1000, true, false); } else if *c > 500 { m.press(c - 500, false, false); } else { o += &m.press(*c, true, false).text; m.press(*c, false, false); } } o }
+    /// Every layout that can be chosen is there and writes; the one of Poland with the right Alt (evdev 100).
+    #[test] fn poland() { for (k, _) in crate::places::KEYS { assert!(gfx::assets::dir().join("keys").join(format!("{k}.xkb")).exists(), "{k}"); } let mut m = Keymap::load("pl"); assert_eq!(ty(&mut m, &[1100, 30, 46, 18, 38, 49, 24, 31, 45, 44, 600, 30, 44]), "ąćęłńóśźżaz"); assert_eq!(ty(&mut m, &[1042, 1100, 38, 44, 600, 542]), "ŁŻ"); }
     #[test]
     fn layouts() {
         let mut m = Keymap::load("it"); assert_eq!(ty(&mut m, &[16, 1042, 16, 542, 40, 12, 1100, 39, 600]), "qQà'@"); m.press(58, true, false); m.press(58, false, false); assert_eq!(ty(&mut m, &[16, 40, 2]), "Qà1"); m.press(58, true, false); assert_eq!(ty(&mut m, &[71, 83]), "7."); m.press(69, true, false); assert_eq!(m.press(71, true, false).name, "home");
