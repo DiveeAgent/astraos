@@ -13,7 +13,7 @@ struct Player {
                 "metadata" { let m = v ?? [:]; let g = { k in for a, b in m { if a.lower() == k { return b } }; "" }; self.artist = g("artist"); self.album = g("album") } }
         } else if e.event == "end-file" { if e.reason == "error" { self.wrong = "This item cannot be played" } } else if e.event == "gone" { self.engine = none; self.paused = true }
     }
-    func load(p, start = 0) { self.ready(); self.path = p; self.wrong = ""; self.pos = start; self.length = 0; self.engine.do("set_property", "start", str(start)); self.engine.do("loadfile", p.starts("http") ? p : files.path(p), "replace"); self.engine.do("set_property", "pause", false) }
+    func load(p, start = 0) { self.ready(); self.path = p; self.wrong = ""; self.paused = false; self.pos = start; self.length = 0; self.engine.do("set_property", "start", str(start)); self.engine.do("loadfile", p.starts("http") ? p : files.path(p), "replace"); self.engine.do("set_property", "pause", false) }
     func set(k, v) { if self.engine != none { self.engine.do("set_property", k, v) } }
     func toggle() { if self.engine == none { if not self.path.empty { self.load(self.path, self.pos) } } else { self.set("pause", not self.paused) } }
     func pause() { self.set("pause", true) }
