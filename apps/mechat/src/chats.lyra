@@ -12,7 +12,7 @@ func own_(c, w) { c.own = (c.own ?? [:]).merge(w); chats = chats.filter({ true }
 
 component side_() { let asked = chats.filter({ it.state == "asked" }); let away = chats.filter({ it.own?.away == true and it.state != "asked" }); let l = listed()
     column(gap: 0, align: .fill) {
-        row(gap: 2) { gap(78); if drawer != "" { iconButton("caret-left", tip: "Back") { drawer = "" }; text(drawer == "asked" ? "Requests" : "Archive", 14.5).weight(600) }; gap(); iconButton("pencil-simple-line", tip: "New Message") { fresh_() } }.height(52).padding(right: 10).titlebar()
+        row(gap: 2) { gap(78); if drawer != "" { iconButton("caret-left", tip: "Back") { drawer = "" }; text(drawer == "asked" ? "Requests" : "Archive", 14.5).weight(600) }; gap(); iconButton("gear-six", tip: "Settings") { form = [kind: "set"] }; iconButton("pencil-simple-line", tip: "New Message") { fresh_() } }.height(52).padding(right: 10).titlebar()
         row { search($find) { v in find = v; if v.trim() == "" { found = none } else { spawn { seek_() } } }.id("find").fillWidth() }.padding(12, 0).padding(bottom: 8)
         if found != none { results() }
         else { scroll { column(gap: 0, align: .fill) {
