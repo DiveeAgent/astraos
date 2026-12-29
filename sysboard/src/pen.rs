@@ -33,7 +33,8 @@ pub struct Pen { who: &'static str, near: Option<Korean>, far: Option<Far>, fell
     pub plain: bool, say: Say, /// what is begun can be seen where one writes; where that is, and where the list hangs
     seen: bool, place: (u32, u32), hang: Option<[f32; 3]>, r: Rect, cells: Vec<Rect>, a: Option<Anim>, /// Alt and Shift, or Shift alone, are held and nothing else was pressed
     both: bool, lone: Option<f64>, /// told in the middle of the screen: which keyboard it is now
-    told: (String, String, f32), pub way: Spot }
+    told: (String, String, f32), pub way: Spot, /// the screen is locked, and this keyboard comes back afterwards
+    locked: bool, before: String }
 impl Pen {
     /// Programs are to say where one writes.
     pub fn on(&self) -> bool { !self.who.is_empty() && !self.plain && self.fell < 3 }
@@ -96,7 +97,13 @@ impl Board {
     pub fn pen_stop(&mut self) { if !self.pen.busy() { return; } let s = self.pen.ask(&Ask { stop: true, ..Default::default() }); let p = self.pen_program(); self.pen_write(Say { pre: String::new(), list: vec![], ..s }, p); }
     /// One writes somewhere else already: what stood there stays.
     fn pen_drop(&mut self) { let id = self.pen.place.0; self.pen.ask(&Ask { stop: true, ..Default::default() }); if let Some(w) = self.win(id) { w.ui.composed(); } self.pen.say = Say::default(); self.pen.hang = None; self.dirty = true; }
+    /// A password is mostly written with Latin letters: the lock begins with those, and gives back what was there.
+    fn pen_lock(&mut self) {
+        if self.lock.on == self.pen.locked { return; } self.pen.locked = self.lock.on; let to = if self.lock.on { if places::alone(&self.conf.keys) { return; } self.pen.before = self.conf.keys.clone(); self.conf.boards().into_iter().find(|k| places::alone(k)) } else { Some(std::mem::take(&mut self.pen.before)).filter(|k| !k.is_empty()) };
+        if let Some(k) = to { self.conf.keys = k; self.pen_look(); }
+    }
     pub fn pen_tick(&mut self, dt: f32) -> bool {
+        self.pen_lock();
         if self.pen.busy() { let now = if self.pen_program() { (self.active().map_or(0, |w| w.id), 0) } else { self.pen_ui().map_or((0, 0), |p| p.2) }; if now != self.pen.place { self.pen_drop(); } }
         let on = self.pen.told.2 > 0.0; if on { self.pen.told.2 -= dt; ui::later(self.pen.told.2.max(0.0)); } let a = self.pen.a.get_or_insert_with(|| Anim::at(0.0).with(Spring::new(0.3, 0.8))); a.set(on as u8 as f32); a.tick(dt)
     }

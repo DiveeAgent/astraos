@@ -27,6 +27,8 @@ arm64: firmware-qcom-soc
 libegl1 libgles2 libgl1 libgl1-mesa-dri libegl-mesa0 libglx-mesa0 libgbm1 mesa-vulkan-drivers mesa-va-drivers libvulkan1 mesa-utils-bin
 amd64: intel-media-va-driver i965-va-driver
 xwayland xkb-data
+# (Japanese, and Chinese by its sound or by its signs: sysboard/src/writer.rs asks them)
+emacs-mozc-bin mozc-server libpinyin15 libpinyin-data libchewing3 libchewing3-data
 
 # sound, films, pictures, papers
 pipewire pipewire-pulse pipewire-alsa pipewire-bin wireplumber libspa-0.2-bluetooth alsa-utils alsa-ucm-conf alsa-topology-conf

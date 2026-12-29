@@ -29,7 +29,7 @@ component bluetooth() { spawn { board.ask("bt.watch") }; leaf("Bluetooth", none)
     }
 } }
 component sounds() { leaf("Sound", none) {
-    group { setting("Volume", symbol: "speaker-high.fill", color: hue.rose) { slider(sys.volume ?? 0, symbol: "") { v in sys.volume = v; board.ask("volume", v) }.width(230); small(((sys.volume ?? 0) * 100).round() + "%").width(38) }; setting("Mute", symbol: "speaker-slash.fill", color: hue.grey) { toggle(sys.mute) { v in sys.mute = v; board.ask("mute") } } }
+    group { setting("Volume", symbol: "speaker-high.fill", color: hue.rose) { slider(sys.volume ?? 0, to: conf.loud ? 1.5 : 1.0, symbol: "") { v in sys.volume = v; board.ask("volume", v) }.width(230); small(((sys.volume ?? 0) * 100).round() + "%").width(38) }; setting("Mute", symbol: "speaker-slash.fill", color: hue.grey) { toggle(sys.mute) { v in sys.mute = v; board.ask("mute") } } }
     group("Output") { devices(sys.outs ?? [], "speaker-high.fill") }
     group("Input") { devices(sys.ins ?? [], "microphone.fill"); setting("Sensitivity", symbol: "microphone.fill", color: hue.orange) { slider(sys.mic ?? 0) { v in sys.mic = v; board.ask("mic", v) }.width(230); small(((sys.mic ?? 0) * 100).round() + "%").width(38) } }
     group { setting("System sounds", symbol: "music-note.fill", color: hue.purple, sub: "Notifications, lock, screenshots") { toggle(conf.sound_ui) { v in put("sound_ui", v); if v { board.ask("sound", "note") } } } }

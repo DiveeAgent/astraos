@@ -38,7 +38,8 @@ pub struct Conf {
     pub openers: std::collections::BTreeMap<String, String>, /// the screen comes closer with Super and the wheel; how large the pointer is; it grows while it is shaken
     pub zoom: bool, pub pointer: f32, pub shake: bool, /// other colours (gray, red, green, blue, invert, strong) and how much of them
     pub filter: String, pub filter_how: f32, /// Shift, Ctrl, Alt and Super one after the other; messages light up the screen
-    pub sticky: bool, pub flash: bool, /// how long each app is in front is counted; minutes a day for some
+    pub sticky: bool, pub flash: bool, /// louder than what the sound card calls full: up to 150 %
+    pub loud: bool, /// how long each app is in front is counted; minutes a day for some
     pub usage: bool, pub limits: std::collections::BTreeMap<String, u32>, /// what is written out while one writes; two spaces are a full stop; capital letters
     /// the voice too, when the screen is recorded
     pub film_mic: bool, pub swaps: Vec<(String, String)>, pub dots: bool, pub caps: bool,
@@ -57,7 +58,7 @@ impl Default for Conf {
             mode: String::new(), focus: false, night: false, night_warm: 0.5, sound_ui: true, natural: true, tap_click: true, right_corner: true, mouse_speed: 0.5, screen_battery: 300, screen_plugged: 600, sleep_battery: 900, sleep_plugged: 0, finger: true, lock_wait: 0, lid_battery: "sleep".into(), lid_plugged: "sleep".into(), power_key: "ask".into(), saver: "flow".into(), saver_after: 300,
             miria: true, miria_model: "medium".into(), miria_voice: true, miria_web: true, dictation: true, search: "https://www.google.com/search?q=".into(),
             petal: "always".into(), clip_share: false, developer: false, updates_auto: true, updates_wait: 0.0, done: false, face: String::new(), told: vec![], quiet_apps: vec![], launched: vec![], corners: Default::default(), signs: vec![], desk_icons: true, desk_sort: "none".into(), desk_piles: false, openers: Default::default(),
-            zoom: true, pointer: 1.0, shake: true, filter: String::new(), filter_how: 1.0, sticky: false, flash: false, usage: true, limits: Default::default(),
+            zoom: true, pointer: 1.0, shake: true, filter: String::new(), filter_how: 1.0, sticky: false, flash: false, loud: false, usage: true, limits: Default::default(),
             lock_font: "Poppins".into(), lock_weights: Default::default(), film_mic: false, swaps: [("(c)", "©"), ("(r)", "®"), ("(tm)", "™"), ("...", "…"), ("->", "→")].map(|(a, b)| (a.into(), b.into())).to_vec(), dots: true, caps: false, quiet_plan: false, quiet_from: 22 * 60, quiet_to: 7 * 60, quiet_days: [true; 7], quiet_auto: false, quiet_until: 0.0, loud_apps: vec![], }
     }
 }
@@ -85,6 +86,7 @@ impl Conf {
     fn from_before(&mut self, b: &[u8]) { let Ok(o) = serde_json::from_slice::<serde_json::Value>(b) else { return }; if o.get("screen_battery").is_some() { return; } self.petal = if o["petal"] == "never" { "own" } else { "always" }.into(); if let Some(n) = o["lock_after"].as_u64() { self.screen_battery = n as u32; self.screen_plugged = n as u32; } if let Some(n) = o["sleep_after"].as_u64() { self.sleep_battery = n as u32; } }
     fn read_(b: &[u8]) -> Option<Conf> { if let Ok(c) = serde_json::from_slice(b) { return Some(c); } let serde_json::Value::Object(o) = serde_json::from_slice(b).ok()? else { return None }; let mut c = Conf::default(); for (k, v) in o { c.set(&k, v); } Some(c) }
     pub fn save(&self) { home::files::soon(dir().join("settings.json"), serde_json::to_vec_pretty(self).unwrap()); }
+    pub fn loudest(&self) -> f32 { if self.loud { 1.5 } else { 1.0 } }
     pub fn boards(&self) -> Vec<String> { let mut v = self.layouts.clone(); if !v.contains(&self.keys) { v.insert(0, self.keys.clone()); } v }
     /// The keyboards fit together: only such as there are, the one that writes among them, and one with Latin letters.
     pub fn sort_boards(&mut self) {
