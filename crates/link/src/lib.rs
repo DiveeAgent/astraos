@@ -6,6 +6,7 @@ pub mod face;
 pub mod keys;
 pub mod lines;
 pub mod net;
+pub mod noise;
 pub mod phone;
 pub mod photos;
 pub mod site;
