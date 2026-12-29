@@ -1,0 +1,19 @@
+# MeChat
+
+Messages between people with an astraID. The app is `apps/mechat` (Lyra). What closes, opens, keeps and brings messages is `crates/link/src/chat.rs` in `astra-link`, which goes on without a window. The notices are drawn by the desktop (`sysboard/src/chat.rs`).
+
+## Who can read what
+
+- **Two pairs of keys for each person**, the same on all their devices: P-256 to close boxes, Ed25519 to sign. They are made from the key of the account, which the server does not have (`Ids::of`). The open halves are the card of the person, signed by itself.
+- **One key for each conversation.** It comes as a box for each of its people, closed with what the two have in common (ECDH), and signed. When somebody leaves, a new one is made before the next word; those are the epochs. Who comes later gets the key of that moment and sees nothing from before.
+- **Words** (`wrap`, `unwrap`) are signed by who says them and closed with AES-256-GCM. The conversation, the epoch, the person and the number of the word belong to the seal: nothing can be moved elsewhere.
+- **Photos, files and voices** are closed with a key of their own, which is in the word.
+- **The server** knows who is in a conversation, and when and how much is written. It does not know the words, the pictures, the reactions or the name of a group. It keeps the closed words, so that they are on all devices of a person.
+
+## What it does not do
+
+- There is no new key for every message ("forward secrecy"). Whoever gets hold of the key of an account can open what was written with it.
+- The list of the people of a conversation comes from the server, and so do their cards the first time. A card that changes later is shown. Who wants to be sure compares the safety number in the details of a conversation.
+- A word can be changed or taken back for one hour. Those who have read it have read it.
+
+Miria sees a conversation only when she is asked there, and she runs on this computer.

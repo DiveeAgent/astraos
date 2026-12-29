@@ -12,7 +12,7 @@ RULES = [  # the computer is a she there; what is said of it follows
     (r"\bordenadores\b", "computadoras"), (r"\bordenador\b", "computadora"), (r"\bOrdenador\b", "Computadora"),
     (r"(omputadora(?: \w+)* (?:está|esté|se ha|ha sido|no está|aún no está|no se ha|se ha iniciado))( )(activad|apagad|encendid|conectad|rechazad|bloquead)o\b", r"\1\2\3a"), (r"(la computadora) encendido", r"\1 encendida"),
     (r"\ben cuanto lo hagas\b", "en cuanto lo hagas"), (r"\bapaga y vuelve a encender\b", "apaga y vuelve a encender"),
-    (r"\bNo se ha podido\b", "No se pudo"), (r"\bno se ha podido\b", "no se pudo"), (r"\bNo se han podido\b", "No se pudieron"), (r"\bno se han podido\b", "no se pudieron"), (r"\bNo se ha encontrado\b", "No se encontró"), (r"\bNo se han encontrado\b", "No se encontraron"),
+    (r"\bse ha iniciado\b", "se inició"), (r"\bNo se ha podido\b", "No se pudo"), (r"\bno se ha podido\b", "no se pudo"), (r"\bNo se han podido\b", "No se pudieron"), (r"\bno se han podido\b", "no se pudieron"), (r"\bNo se ha encontrado\b", "No se encontró"), (r"\bNo se han encontrado\b", "No se encontraron"),
     (r"\bmantén pulsad", "mantén presionad"), (r"\bmantener pulsad", "mantener presionad"), (r"\bPúlsalo\b", "Presiónalo"), (r"\bPulsa\b", "Presiona"), (r"\bpulsa\b", "presiona"), (r"\bpulsas\b", "presionas"), (r"\bIntro\b", "Enter"),
     (r"\bVídeo", "Video"), (r"\bvídeo", "video"), (r"\bratón\b", "mouse"), (r"\bRatón\b", "Mouse"), (r"\baltavoces\b", "parlantes"), (r"\baltavoz\b", "parlante"),
     (r"\bAjustes\b", "Configuración"), (r"\blos ajustes\b", "la configuración"), (r"\bajustes\b", "configuración"), (r"\btus configuración\b", "tu configuración"),

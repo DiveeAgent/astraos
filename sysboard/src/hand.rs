@@ -61,7 +61,7 @@ impl Board {
         if !self.free() { self.link_do("phone.hand", json!({ "to": from, "on": false, "why": "locked" })); return; }
         if self.conf.hand { self.link_do("phone.hand", json!({ "to": from, "on": true })); return; }
         self.hand.asks = (from.into(), self.now + 60.0); let n = self.phone_name(from); let b = |s: &str, on: bool, act: u32| Item { title: t(s), on, act, ..Default::default() };
-        self.hand_note(n, t("Wants to control this computer: it will move the pointer and write here, until you stop it."), vec![b("Don't Allow", false, 2), b("Allow", true, 1)], 60.0); crate::sound::play("note");
+        self.hand_note(n, t("Wants to control this computer: it will move the pointer and write here, until you stop it."), vec![b("Don’t Allow", false, 2), b("Allow", true, 1)], 60.0); crate::sound::play("note");
     }
     /// A button of that notice.
     pub fn hand_tap(&mut self, act: u32) {

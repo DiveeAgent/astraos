@@ -39,7 +39,7 @@ def main():
         ours.append([p["name"], p["version"], p.get("license") or "", p.get("repository") or "", t])
     # the engine of WhatsAstra, as its build lists it (the repository lies beside this one)
     eng, names = [], [("GNU GENERAL PUBLIC LICENSE", "GPL-3.0"), ("Mozilla Public License", "MPL-2.0"), ("Apache License", "Apache-2.0"), ("Neither the name", "BSD-3-Clause"), ("Permission is hereby granted, free of charge", "MIT"), ("Permission to use, copy, modify, and distribute", "ISC"), ("Redistribution and use", "BSD-2-Clause")]
-    f = os.path.join(ROOT, "../whatsastra/build/engine/engine-licences.txt")
+    f = os.environ.get("WHATSAPP_ENGINE") or os.path.join(ROOT, "../whatsastra/build/engine/engine-licences.txt")
     if os.path.exists(f):
         q = re.split(r"(?m)^===== (\S+)(?: (\S+))?\n", open(f).read())
         for n, v, x in zip(q[1::3], q[2::3], q[3::3]):
@@ -53,6 +53,8 @@ def main():
     for n, u, f in fonts:
         x = open(f"{ROOT}/assets/fonts/{f}").read().strip(); seen[f] = len(texts); texts.append(x); art.append([n, "", "OFL-1.1", u, [seen[f]]])
     art.append(["Phosphor Icons", "", "MIT", "https://github.com/phosphor-icons/core", []])
+    # the voices that Miria fetches
+    art += [["Piper", "2023.11.14-2", "MIT", "https://github.com/rhasspy/piper", []], ["Russian voice “denis” for Piper", "", "CC0-1.0", "https://huggingface.co/rhasspy/piper-voices/tree/main/ru/ru_RU/denis", []]]
     # what MyAstra for Android is built with
     art += [["AndroidX and Jetpack Compose", "", "Apache-2.0", "https://github.com/androidx/androidx", []], ["Kotlin", "", "Apache-2.0", "https://github.com/JetBrains/kotlin", []], ["OkHttp and Okio", "", "Apache-2.0", "https://github.com/square/okhttp", []]]
     for l in open(ROOT + "/assets/faces/SOURCES.txt"):
