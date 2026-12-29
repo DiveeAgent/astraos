@@ -20,11 +20,12 @@ pub struct Near { pub all: Value, pub around: bool, pub room: String, asked: Opt
     pub clip: String, pub clip_at: f64, pub call: Option<Value>, /// the card of a call: 1 shown, 2 away while the app shows it
     pub card: u8, mute: bool, rang: f64, pub taking: Value, /// the phone's screen: whether it is shown, and how large it is
     screen: Value, pics: HashMap<String, String>, names: HashMap<String, String>, /// MeChat: which conversation a notice is of, and how much was not read
-    pub chats: HashMap<u32, String>, pub unread: usize }
+    pub chats: HashMap<u32, String>, pub unread: usize, /// the sound of the phone comes out here
+    pub sound: bool }
 
 fn s<'a>(v: &'a Value, k: &str) -> &'a str { v[k].as_str().unwrap_or("") }
 /// A number of its own for something that has a name.
-fn num(x: &str) -> u32 { x.bytes().fold(0x811c_9dc5u32, |h, b| (h ^ b as u32).wrapping_mul(0x0100_0193)) | 1 << 31 }
+pub fn num(x: &str) -> u32 { x.bytes().fold(0x811c_9dc5u32, |h, b| (h ^ b as u32).wrapping_mul(0x0100_0193)) | 1 << 31 }
 fn now_ms() -> f64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |t| t.as_millis() as f64) }
 fn over(d: &Value) -> bool { matches!(s(d, "go"), "done" | "no" | "stop" | "away" | "bad") }
 fn left(d: &Value) -> String { let (n, at, r) = (d["size"].as_f64().unwrap_or(0.0), d["at"].as_f64().unwrap_or(0.0), d["rate"].as_f64().unwrap_or(0.0)); if r < 1.0 { return crate::control::size(n); } let l = (n - at) / r; if l < 2.0 { crate::control::size(n) } else if l < 60.0 { tf("{} s left", &format!("{l:.0}")) } else { tf("{} min left", &format!("{:.0}", l / 60.0)) } }
@@ -48,13 +49,14 @@ impl Board {
     pub fn near_ask(&mut self, c: u32, id: u32, w: &Value) -> Option<Result<Value, String>> {
         let d = s(w, "do"); let v = w["with"].clone(); if d == "say" && s(&v, "do") == "mute" { self.near.mute = v["with"]["on"] == true; }
         match d {
-            "look" => Some(Ok(json!({ "all": self.near.all, "around": self.near.around, "room": self.near.room, "drops": self.near.drops, "seen": self.conf.petal, "phones": self.near.phones, "there": self.near.there, "call": self.near.call, "mute": self.near.mute, "taking": self.near.taking, "screen": self.near.screen, "me": self.host.sys.name, "id": self.link.state["me"] }))),
+            "look" => Some(Ok(json!({ "all": self.near.all, "around": self.near.around, "room": self.near.room, "drops": self.near.drops, "seen": self.conf.petal, "phones": self.near.phones, "there": self.near.there, "call": self.near.call, "mute": self.near.mute, "taking": self.near.taking, "screen": self.near.screen, "sound": self.near.sound, "hand": self.hand.who, "me": self.host.sys.name, "id": self.link.state["me"] }))),
             "room" => { self.near.room = v.as_str().unwrap_or("").chars().filter(|c| c.is_ascii_alphanumeric()).take(12).collect(); self.near_open(true); Some(Ok(json!(true))) }
             // (the person looks for a device that should be there)
             "wake" => { self.link_wake(); Some(Ok(json!(true))) }
             "forget" => { self.near.drops.retain(|d| !over(d) || !(v.is_null() || d["x"] == v)); Some(Ok(json!(true))) }
             "yes" | "no" | "stop" | "send" => self.link.ask(c, id, &format!("petal.{d}"), v).err().map(Err),
-            "say" | "photos" | "screen" | "calls" => self.link.ask(c, id, &format!("phone.{d}"), v).err().map(Err),
+            "unhand" => { self.hand_end("stop"); Some(Ok(json!(true))) }
+            "say" | "photos" | "screen" | "calls" | "sound" | "hush" => self.link.ask(c, id, &format!("phone.{d}"), v).err().map(Err),
             _ => Some(Err(format!("unknown: {d}"))),
         }
     }
@@ -104,8 +106,9 @@ impl Board {
             "notes" => { let l: Vec<Value> = v["all"].as_array().cloned().unwrap_or_default(); let gone: Vec<u32> = self.near.told.iter().filter(|(_, o)| o.from == from && !l.iter().any(|n| s(n, "key") == o.key)).map(|x| *x.0).collect(); for g in gone { self.un_note(g); } for n in l.iter().rev() { if !self.near.told.contains_key(&num(s(n, "key"))) { self.phone_note(&from, n, true); } } }
             "unnote" => self.un_note(num(s(&v, "key"))),
             "screen" => { self.near.screen = v.clone(); }
+            "sound" => self.near.sound = v["on"] == true, "hand" => self.hand_says(&from, &v),
             // (the link has ended: it says anew who is there)
-            "none" => { self.near.phones.clear(); self.near.there.clear(); if self.near.call.is_some() { self.hang(); } }
+            "none" => { self.near.phones.clear(); self.near.there.clear(); self.near.sound = false; let w = self.hand.who.clone(); self.hand_says(&w, &json!({ "now": false })); if self.near.call.is_some() { self.hang(); } }
             "call" => { let st = s(&v, "state"); if st == "idle" { let c = self.near.call.clone(); if let Some(c) = c.filter(|c| c["from"] == from.as_str()) { if s(&c, "state") == "ring" && c["silent"] != true && self.near.rang > 0.0 && !self.near.mute { let a = if s(&c, "name").is_empty() { s(&c, "number").to_string() } else { s(&c, "name").to_string() }; let n = Note { id: num("missed") ^ num(&a), title: tf("Missed call: {}", &if a.is_empty() { t("Unknown number") } else { a }), text: name(self), symbol: "phone-x.fill".into(), ..Default::default() }; self.add_note(None, "calls", n); } self.hang(); } }
                 else { let new = self.near.call.is_none(); if new { self.near.mute = false; self.near.rang = 0.0; } self.near.call = Some(v.clone()); if new && self.setup.is_none() && !(st == "active" && v["out"] == true && !self.conf.told.is_empty() && self.conf.focus) { self.near.card = 1; self.notes.sticky(CALL, self.theme, self.w); } } }
             "taking" => { let was = self.near.taking["on"] == true; self.near.taking = v.clone(); let n = v["n"].as_u64().unwrap_or(0); if v["on"] != true && was && n > 0 { let a = if n == 1 { t("A new photo from the phone") } else { tf("{} new photos from the phone", &n.to_string()) }; let q = Note { id: num("photos"), title: a, text: t("They are in Pictures."), tap: 0, quiet: n < 3, ..Default::default() }; self.add_note(None, "photos", q); self.news_to("photos"); } }
@@ -123,11 +126,12 @@ impl Board {
     }
     fn un_note(&mut self, id: u32) { self.near.told.remove(&id); let l: Vec<u64> = self.notes.list.iter().filter(|e| e.app.starts_with("phone:") && e.n.id == id).map(|e| e.id).collect(); for i in l { if self.near.reply.as_ref().is_some_and(|r| r.0 == i) { self.near.reply = None; } self.notes.close(i); } }
     /// A notice was put away here: so it is on the phone.
-    pub fn near_closed(&mut self, id: u64) { let Some(e) = self.notes.list.iter().find(|e| e.id == id) else { return }; if e.app.starts_with("phone:") { let n = e.n.id; if let Some(o) = self.near.told.remove(&n) { if o.clear { self.phone_do(&o.from, "dismiss", json!({ "key": o.key })); } } } else if e.app == "petal" { let n = e.n.id; if let Some(x) = self.near.drops.iter().find(|d| num(s(d, "x")) == n && s(d, "go") == "asked" && d["mine"] != true).map(|d| s(d, "x").to_string()) { self.link_do("petal.no", json!({ "x": x })); } } }
+    pub fn near_closed(&mut self, id: u64) { let Some(e) = self.notes.list.iter().find(|e| e.id == id) else { return }; if e.app.starts_with("phone:") { let n = e.n.id; if let Some(o) = self.near.told.remove(&n) { if o.clear { self.phone_do(&o.from, "dismiss", json!({ "key": o.key })); } } } else if e.app == "phone" && e.n.id == num("hand") { if self.hand.asking() { self.hand_tap(2); } } else if e.app == "petal" { let n = e.n.id; if let Some(x) = self.near.drops.iter().find(|d| num(s(d, "x")) == n && s(d, "go") == "asked" && d["mine"] != true).map(|d| s(d, "x").to_string()) { self.link_do("petal.no", json!({ "x": x })); } } }
     /// A button of a notice of ours. True: it was one.
     pub fn near_tap(&mut self, id: u64, act: u32) -> bool {
         let Some(e) = self.notes.list.iter().find(|e| e.id == id) else { return false }; let (app, n, tap) = (e.app.clone(), e.n.id, e.n.tap); let a = if act == 0 { tap } else { act };
         if app == "petal" { let Some(d) = self.near.drops.iter().find(|d| num(s(d, "x")) == n) else { self.notes.close(id); return true }; let x = s(d, "x").to_string(); match a { 1 => self.near_do(N::Yes(x)), 2 => self.near_do(N::No(x)), 3 => self.near_do(N::Stop(x)), 4 => self.near_do(N::Open(x)), 5 => self.near_do(N::Show(x)), 6 => self.near_do(N::Copy(x)), _ => { if act == 0 { self.close_panels(); self.open_app("petal"); } return true; } } return true; }
+        if app == "phone" && n == num("hand") { if a == 0 { self.close_panels(); self.open_app("phone"); } else { self.hand_tap(a); } return true; }
         if app == crate::chat::APP { self.chat_tap(id, n, a); return true; } if app == "calls" { self.notes.close(id); self.open_app("calls"); return true; } if !app.starts_with("phone:") { return false; } if a >= 100 { self.near_do(N::Act(id, a as usize - 100)); return true; } self.start_with("phone", &format!("app:{}", &app[6..])); self.notes.hush(); true
     }
     pub fn near_do(&mut self, n: N) {

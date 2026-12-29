@@ -86,7 +86,7 @@ impl Lines {
     fn heard(&self, n: &mut Option<Option<crate::noise::Noise>>, b: &[u8]) { if self.hush.load(SeqCst) { *n = None; return; } let p = n.get_or_insert_with(crate::noise::Noise::new); if p.as_mut().is_some_and(|p| !p.play(b)) { *n = None; } }
     /// Only the sound of the phone. This has to be allowed there too.
     fn sound(self: &Arc<Self>, w: &Value) -> Result<Value, String> {
-        let turn = self.tune.fetch_add(1, SeqCst) + 1; if w["on"] == false { return Ok(json!(true)); } let f = self.own.lock().unwrap().clone().ok_or("out")?.1; let to = f.first().ok_or("The phone is not available")?; let mut s = f.stream(&to, "sound", json!({}), Duration::from_secs(90))?; if self.tune.load(SeqCst) != turn { return Err("stop".into()); }
+        let turn = self.tune.fetch_add(1, SeqCst) + 1; if w["on"] == false { (self.say)(json!({ "ev": "phone", "do": "sound", "on": false })); return Ok(json!(true)); } let f = self.own.lock().unwrap().clone().ok_or("out")?.1; let to = f.first().ok_or("The phone is not available")?; let mut s = f.stream(&to, "sound", json!({}), Duration::from_secs(90))?; if self.tune.load(SeqCst) != turn { return Err("stop".into()); }
         self.hush.store(false, SeqCst); let me = self.clone(); (self.say)(json!({ "ev": "phone", "do": "sound", "on": true })); std::thread::spawn(move || { let mut n = None; while me.tune.load(SeqCst) == turn { match s.next() { Some((5, b)) => me.heard(&mut n, &b), Some(_) => {} None => break } } drop(s); if me.tune.load(SeqCst) == turn { (me.say)(json!({ "ev": "phone", "do": "sound", "on": false })); } }); Ok(json!(true))
     }
     /// The phone as a touchpad and a keyboard, once the desktop said yes: it gives what the

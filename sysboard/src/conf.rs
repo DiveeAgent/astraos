@@ -28,7 +28,8 @@ pub struct Conf {
     pub saver: String, pub saver_after: u32,
     pub miria: bool, pub miria_model: String, pub miria_voice: bool, pub miria_web: bool, pub dictation: bool, pub search: String,
     /// who sees this computer in PetalDrop: always, open (while the app is) or never
-    pub petal: String, /// what is copied here can be pasted on the other devices, and the other way
+    pub petal: String, /// the own phone may be the mouse of this computer without asking each time
+    pub hand: bool, /// what is copied here can be pasted on the other devices, and the other way
     pub clip_share: bool, pub developer: bool, pub updates_auto: bool, /// no word about updates until then (seconds since 1970)
     pub updates_wait: f64, pub done: bool, /// the picture of the astraID that the account has (its sum)
     pub face: String, /// what was said once and need not be said again
@@ -57,7 +58,7 @@ impl Default for Conf {
             lang: "en".into(), region: "US".into(), zone: "America/New_York".into(), keys: "us".into(), layouts: vec![], h24: false, city: "New York".into(), place: [40.71, -74.01],
             mode: String::new(), focus: false, night: false, night_warm: 0.5, sound_ui: true, natural: true, tap_click: true, right_corner: true, mouse_speed: 0.5, screen_battery: 300, screen_plugged: 600, sleep_battery: 900, sleep_plugged: 0, finger: true, lock_wait: 0, lid_battery: "sleep".into(), lid_plugged: "sleep".into(), power_key: "ask".into(), saver: "flow".into(), saver_after: 300,
             miria: true, miria_model: "medium".into(), miria_voice: true, miria_web: true, dictation: true, search: "https://www.google.com/search?q=".into(),
-            petal: "always".into(), clip_share: false, developer: false, updates_auto: true, updates_wait: 0.0, done: false, face: String::new(), told: vec![], quiet_apps: vec![], launched: vec![], corners: Default::default(), signs: vec![], desk_icons: true, desk_sort: "none".into(), desk_piles: false, openers: Default::default(),
+            petal: "always".into(), hand: false, clip_share: false, developer: false, updates_auto: true, updates_wait: 0.0, done: false, face: String::new(), told: vec![], quiet_apps: vec![], launched: vec![], corners: Default::default(), signs: vec![], desk_icons: true, desk_sort: "none".into(), desk_piles: false, openers: Default::default(),
             zoom: true, pointer: 1.0, shake: true, filter: String::new(), filter_how: 1.0, sticky: false, flash: false, loud: false, usage: true, limits: Default::default(),
             lock_font: "Poppins".into(), lock_weights: Default::default(), film_mic: false, swaps: [("(c)", "©"), ("(r)", "®"), ("(tm)", "™"), ("...", "…"), ("->", "→")].map(|(a, b)| (a.into(), b.into())).to_vec(), dots: true, caps: false, quiet_plan: false, quiet_from: 22 * 60, quiet_to: 7 * 60, quiet_days: [true; 7], quiet_auto: false, quiet_until: 0.0, loud_apps: vec![], }
     }

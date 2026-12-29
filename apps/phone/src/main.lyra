@@ -8,6 +8,8 @@ state asked = 0             // when the lines were made anew the last time
 state quiet = []            // apps whose notifications stay on the phone
 state seen = [:]            // the phone's apps that have said something: id -> name
 state rings = false
+state free = false          // the phone may move the pointer here without being let in each time
+state waits = false         // the phone is being asked whether its sound may be heard here
 
 on start { look(); more() }
 on reopen { open("main") }
@@ -15,10 +17,17 @@ on active { look(); more() }
 on news(what) { look() }
 func tell(do_, with = none) { return board.ask("near", [do: do_, with: with]) }
 func say(do_, with = [:]) { try { tell("say", [do: do_, with: with]) } catch e { alert("Something went wrong", str(e).t()) } }
-func look() { near = try tell("look") ?? near; turned(near.screen); for a in try board.ask("phone_apps") ?? [] { seen[a.id] = a }; quiet = try board.ask("conf", "quiet_apps") ?? [] }
+func look() { near = try tell("look") ?? near; turned(near.screen); for a in try board.ask("phone_apps") ?? [] { seen[a.id] = a }; quiet = try board.ask("conf", "quiet_apps") ?? []; free = try board.ask("conf", "hand") == true }
 func more() { if mine == none and near.id != none { let l = try board.ask("id", [do: "call", with: [path: "/api/id/devices"]]) ?? none; if l != none { mine = l.filter({ it.kind == "phone" or it.kind == "tablet" }).sortBy({ 0 - (it.seen ?? 0) }) } }; let v = try board.ask("id", [do: "phone.look"]) ?? none; if v != none { keep = v.keep ?? keep } }
 func phone() { return (near.phones ?? []).first }
 func ago(x) { let s = now() - x; return s < 90 ? t("just now") : s < 3600 ? t("{} minutes ago", (s / 60).round()) : s < 86400 ? t("{} hours ago", (s / 3600).round()) : when(x, as: "d MMM") }
+func can(x) { return x in (phone()?.can ?? []) }
+/// What the phone plays is heard here.
+func listen() {
+    if near.sound == true { try tell("sound", [on: false]); return }; if waits { return }
+    if not can("sound") { alert("The sound of the phone is not available", "Update MyAstra on your phone (Android 10 or later) and turn on “Sound of the phone” there."); return }
+    waits = true; spawn { try { tell("sound") } catch e { alert("The sound of the phone did not start", str(e).t()) }; waits = false; look() }
+}
 /// Looks for the phone once more: with new lines, as after sleep.
 func again() { asked = now(); mine = none; try tell("wake"); more(); look() }
 func call_name(c) { return c.name != "" ? c.name : c.number != "" ? c.number : t("Unknown number") }
@@ -54,17 +63,22 @@ window main "MyAstra", width: 760, height: 600, minWidth: 620, minHeight: 500 { 
         divider().width(1).background(.window)
         scroll { column(gap: 18, align: .fill) {
             if c != none { row(gap: 12) { stack { symbol("phone.fill", 20).color(#ffffff) }.size(42, 42).round(21).background(#30c85a); column(gap: 0) { text(call_name(c), 15).weight(600).lines(1); small(c.state == "ring" ? "Incoming call" : "On the phone now") }.fillWidth(); if c.state == "ring" { button("Decline", style: .red) { say("decline") }; button("Answer", style: .main) { say("answer") } } else { button("Hang Up", style: .red) { say("hangup") } } }.padding(14).round(12).background(.field).enter(.zoom) }
+            if (near.hand ?? "") != "" { row(gap: 12) { stack { symbol("cursor-click.fill", 20).color(#ffffff) }.size(42, 42).round(21).background(.accent); column(gap: 0) { text(t("{} controls this computer", p.name), 15).weight(600).lines(1); small("Pointer and keyboard are on the phone.") }.fillWidth(); button("Stop", style: .red) { try tell("unhand"); look() } }.padding(14).round(12).background(.field).enter(.zoom) }
             grid(columns: 2, gap: 12) {
                 tile_("paper-plane-tilt.fill", "Send something", "Files, photos or a text", #ff3d9e, act: { board.launch("petal") })
                 tile_(rings ? "bell-ringing.fill" : "bell.fill", rings ? "Ringing" : "Find my phone", rings ? "Click to stop" : "Plays a sound even in silent mode", #ff9f0a, on: rings, act: { say(rings ? "quiet" : "ring"); rings = not rings })
                 tile_("clipboard-text.fill", "Send Clipboard", "To paste it on the phone", #0a84ff, act: { let s = try clip.get() ?? ""; if s == "" { alert("The clipboard is empty") } else { say("clip", [text: s]); notify("MyAstra", "Sent to your phone.", symbol: "clipboard-text.fill") } })
                 tile_("device-mobile.fill", "Screen of the phone", "View and control it from here", #30b0c7, on: shown(), act: { see() })
+                tile_("speaker-high.fill", "Sound of the phone", waits ? "Allow it on the phone" : near.sound == true ? "Playing here. Click to stop" : "Hear it on this computer", #ff375f, on: near.sound == true or waits, act: { listen() })
                 tile_("phone.fill", "Calls", "Call history and dialling", #30c85a, act: { board.launch("calls") })
                 tile_("images.fill", "Photos", near.taking?.on == true ? t("{} so far…", near.taking.n) : "View phone photos", #5e5ce6, act: { board.launch("photos") })
             }
             group("On this computer") {
                 setting("Phone photos", sub: not ("photos" in (p.can ?? [])) ? "Allow access to photos in MyAstra on your phone first" : (near.taking?.error ?? "") != "" ? near.taking.error.t() : "New photos are saved to Pictures automatically") { if near.taking?.on == true { ring(none, 17) }; toggle(keep.photos == true) { v in let k = try board.ask("id", [do: "phone.photos", with: [on: v]]) ?? none; if k != none { keep = k } } }
                 setting("Contacts", sub: "contacts" in (p.can ?? []) ? "Same as your astraID" : "Allow access to contacts in MyAstra on your phone first") { button("Open") { board.launch("contacts") } }
+            }
+            group("Control from the phone") {
+                setting("Without asking each time", sub: "MyAstra on the phone can move the pointer and write here, as long as this computer is not locked.") { toggle(free) { v in free = v; board.ask("set", [k: "hand", v: v]) } }
             }
             if not seen.keys.empty { group("Notifications from the phone") { for k in seen.keys { let a = seen[k]; row(gap: 12) { appIcon(a.icon, 32); label(a.name).fillWidth(); toggle(not (k in quiet)) { v in let l = quiet.filter({ q in q != k }); if not v { l.add(k) }; quiet = l; board.ask("set", [k: "quiet_apps", v: l]) } }.padding(12, 7).id(k) } } }
         }.padding(22, 20) }.fill().background(.window)

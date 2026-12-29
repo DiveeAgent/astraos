@@ -38,7 +38,7 @@ import java.io.File
 class Main : ComponentActivity() {
     private var page by mutableStateOf("home"); private var shared by mutableStateOf<List<Thing>>(emptyList()); private var words by mutableStateOf("")
     override fun onCreate(b: Bundle?) { super.onCreate(b); enableEdgeToEdge(); if (b == null) take(intent)
-        setContent { CompositionLocalProvider(LocalTones provides Tones(isSystemInDarkTheme())) { Box(Modifier.fillMaxSize().background(tones.back)) { if (Hub.me == null) Welcome() else Home(page, { page = it }, shared, words) { shared = emptyList(); words = "" }; Asked() } } } }
+        setContent { CompositionLocalProvider(LocalTones provides Tones(isSystemInDarkTheme())) { Box(Modifier.fillMaxSize().background(tones.back)) { if (Hub.me == null) Welcome() else if (page == "hand") HandPage { page = "home" } else Home(page, { page = it }, shared, words) { shared = emptyList(); words = "" }; Asked() } } } }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); take(i) }
     /** Something was shared with us, or a notification was tapped. */
     @Suppress("DEPRECATION") private fun take(i: Intent) { i.getStringExtra("page")?.let { page = it }
@@ -47,7 +47,7 @@ class Main : ComponentActivity() {
         shared = l.filter { it.scheme == "content" && it.authority?.startsWith(packageName) != true }.mapNotNull { thing(this, it) }; words = if (shared.isEmpty()) i.getStringExtra(Intent.EXTRA_TEXT) ?: "" else ""; page = "drop" }
     override fun onStart() { super.onStart(); Hub.look(true); if (Hub.me != null) Hub.update() }
     override fun onResume() { super.onResume(); Phone.ring(false); Ears.wake(); Phone.hi(); Calls.start(); Photos.start(); Contacts.sync() }
-    override fun onStop() { super.onStop(); Hub.look(false) }
+    override fun onStop() { super.onStop(); Hand.end(); Hub.look(false) }
 }
 private fun web(c: Context, u: String) = runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) }
 
@@ -94,7 +94,7 @@ private val TABS = listOf(Triple("home", "house", "Home"), Triple("drop", "flowe
     Hub.word?.let { w -> Card { Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Tile("megaphone.fill", PINK); Column(Modifier.weight(1f)) { Txt(w.optString("title"), 15.5f, 600); Spacer(Modifier.height(3.dp)); Txt(w.optString("text"), 13.5f, color = tones.dim); if (w.optString("link").startsWith("https://")) { Spacer(Modifier.height(12.dp)); Btn(t("Learn more"), main = false) { web(c, w.optString("link")) } } }; Round("x", t("Close"), 32.dp) { Hub.read() } } } }
     Card { Row(horizontalArrangement = Arrangement.spacedBy(13.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(tones.field), Alignment.Center) { Sym("laptop.fill", 26.dp, if (pcs.isEmpty()) tones.dim else tones.text) }
         Column(Modifier.weight(1f)) { Txt(if (pcs.isEmpty()) t("No computer connected") else pcs.joinToString(", ") { it.name }, 16.5f, 600, lines = 2); Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { if (Hub.on && pcs.isNotEmpty()) Box(Modifier.size(7.dp).clip(CircleShape).background(GREEN)); Txt(if (!Hub.on) t("Connecting…") else if (pcs.isEmpty()) t("Turn on your astraOS computer and sign in with the same astraID.") else t("Connected"), 13.5f, color = tones.dim) } } }
-        if (pcs.isNotEmpty()) { Spacer(Modifier.height(14.dp)); Btn(t("Send files"), "paper-plane-tilt.fill", m = Modifier.fillMaxWidth()) { go("drop") } } }
+        if (pcs.isNotEmpty()) { Spacer(Modifier.height(14.dp)); Btn(t("Send files"), "paper-plane-tilt.fill", m = Modifier.fillMaxWidth()) { go("drop") }; Spacer(Modifier.height(9.dp)); Btn(t("Control the computer"), "cursor-click.fill", main = false, m = Modifier.fillMaxWidth()) { go("hand") } } }
     key(look) {
         if (Build.VERSION.SDK_INT >= 33 && !may(Manifest.permission.POST_NOTIFICATIONS)) Ask(t("Allow notifications"), t("See who is sending you a file, even when the app is closed."), t("Allow")) { ask.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) }
         Head(t("On your computer"))
@@ -105,6 +105,7 @@ private val TABS = listOf(Triple("home", "house", "Home"), Triple("drop", "flowe
             Thing_("address-book.fill", Color(0xffef9330), t("Contacts"), t("The same contacts on phone and computer."), Contacts.may(), "contacts") { ask.launch(Contacts.NEEDS) }; Rule()
             Thing_("images-square.fill", Color(0xff7f63e8), t("Photos"), t("Your photos and videos appear in Photos on the computer. They are not stored on our servers."), Photos.may(), "photos") { ask.launch(Photos.NEEDS) }; Rule()
             Thing_("screencast.fill", Color(0xff3b82ec), t("Phone screen"), t("View this screen in a window. Android asks every time."), true, "screen") {}
+            if (Tape.can) { Rule(); Thing_("speaker-high.fill", Color(0xffe0457b), t("Sound of the phone"), t("Hear on the computer what this phone plays. Android asks every time; the microphone is not used."), may(Manifest.permission.RECORD_AUDIO), "sound") { ask.launch(arrayOf(Manifest.permission.RECORD_AUDIO)) } }
             if (BuildConfig.FULL) { Rule(); Thing_("cursor-click.fill", Color(0xff22a9a6), t("Remote control"), t("Use the computer’s mouse and keyboard on this screen. MyAstra does not read its contents."), Touch.here != null, null) { help = true; runCatching { c.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } } }
         }
         if (!BuildConfig.FULL) Ask(t("Notifications and remote control"), t("Android does not allow these for apps installed from a browser. The full version of MyAstra includes them and is installed from a computer with a cable."), t("Learn more"), false) { web(c, BuildConfig.BASE + "/phone#cable") }
