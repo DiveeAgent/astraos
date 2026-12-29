@@ -6,7 +6,12 @@
     "es": "Notas de voz",
     "fr": "Dictaphone",
     "de": "Sprachmemos",
-    "pt": "Gravador"
+    "pt": "Gravador",
+    "ru": "Диктофон",
+    "uk": "Диктофон",
+    "ja": "ボイスメモ",
+    "ko": "음성 메모",
+    "zh": "语音备忘录"
   },
   "version": "27.0",
   "author": "astraOS",

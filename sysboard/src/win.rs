@@ -1,5 +1,6 @@
 //! A window: where it is, how it moves, and the surface its content is
 //! painted on.
+use crate::frame::Frame;
 use gfx::{rect, Image, Rec, Rect, Region, Renderer};
 use std::sync::Arc;
 use sysanim::{Anim, Motion, Spring};
@@ -30,10 +31,10 @@ pub struct Win {
 /// where it lies in the window.
 #[derive(Clone)]
 pub struct Layer { pub img: Arc<Image>, pub src: Rect, pub dst: Rect }
-/// `decor`: the board draws the frame, `lights`: only the three buttons.
+/// `frame`: who draws the bar with the three buttons.
 /// `pops`: menus and the like, which may reach beyond the window.
 #[derive(Clone, Default)]
-pub struct Way { pub decor: bool, pub lights: bool, pub layers: Vec<Layer>, pub pops: Vec<Layer>, pub damage: Vec<(u64, Region)>, pub size: (f32, f32) }
+pub struct Way { pub frame: Frame, pub layers: Vec<Layer>, pub pops: Vec<Layer>, pub damage: Vec<(u64, Region)>, pub size: (f32, f32) }
 pub const RADIUS: f32 = 14.0;
 
 impl Win {
@@ -64,14 +65,25 @@ impl Win {
         let mut rec = Rec::fast(w, h, scale); let mut b = vec![]; self.ui.draw(&mut rec, Some(&mut b)); if (w, h) != self.px { self.rend.forget(); } self.px = (w, h); self.behind = b;
         let also = gfx::assets::films(&mut self.films); let d = self.rend.draw(&rec.list, &img, &also, true); for r in d.0 { self.damage.add(r); } !self.damage.is_empty()
     }
+    /// A program that has the whole screen and does not take its size (a game made for a smaller one, one
+    /// that has not answered) is shown as large as it goes, in the middle: how much larger, and where it begins.
+    pub fn seat(&self) -> Option<(f32, f32, f32)> {
+        let (w, h) = self.way.as_ref().filter(|_| self.fit == Fit::Full)?.size; if w < 1.0 || h < 1.0 || (self.r.w - w).abs() < 1.6 && (self.r.h - h).abs() < 1.6 { return None; }
+        let k = (self.r.w / w).min(self.r.h / h); Some((k, (self.r.w - w * k) / 2.0, (self.r.h - h * k) / 2.0))
+    }
     pub fn size_px(&self) -> (f32, f32) { match &self.way { Some(w) => w.size, None => (self.px.0 as f32, self.px.1 as f32) } }
     pub fn src(&self) -> Rect { match &self.way { Some(w) => rect(0.0, 0.0, w.size.0, w.size.1), None => rect(0.0, 0.0, self.px.0 as f32, self.px.1 as f32) } }
     pub fn now(&self) -> Rect { Rect::from(self.at.x) }
     pub fn radius(&self) -> f32 { if self.fit == Fit::Full { 0.0 } else { RADIUS } }
     /// Does the board draw the three buttons?
-    pub fn lit(&self) -> bool { !self.spec.bare && self.fit != Fit::Full && self.way.as_ref().is_none_or(|w| w.lights) }
-    pub fn lights_at(&self, x: f32, y: f32) -> Option<u8> { if !self.lit() { return None; } crate::board::lights_at(x, y + if self.top() > 0.0 { 9.0 } else { 0.0 }) }
+    pub fn lit(&self) -> bool { !self.spec.bare && self.fit != Fit::Full && self.way.as_ref().is_none_or(|w| w.frame != Frame::Own) }
+    /// How far down the middle of the three buttons is, and how much of the program's own bar lies under a cloth of ours.
+    pub fn line(&self) -> f32 { match self.way.as_ref().map(|w| w.frame) { Some(Frame::Bar) => 17.0, Some(Frame::Over { line, .. }) => line, _ => 26.0 } }
+    pub fn hides(&self) -> f32 { match self.way.as_ref().map(|w| w.frame) { Some(Frame::Over { hide, .. }) if self.fit != Fit::Full => hide, _ => 0.0 } }
+    /// A press there is one on the bar, not on what the program has under it.
+    pub fn on_cloth(&self, x: f32, y: f32) -> bool { let h = self.hides(); h > 0.0 && (0.0..h).contains(&x) && (0.0..2.0 * self.line()).contains(&y) }
+    pub fn lights_at(&self, x: f32, y: f32) -> Option<u8> { if !self.lit() { return None; } crate::board::lights_at(x, y + 26.0 - self.line()) }
     /// Room at the top that belongs to the frame (only programs that do not
     /// draw one themselves). Who has the whole screen has all of it.
-    pub fn top(&self) -> f32 { if self.fit != Fit::Full && self.way.as_ref().is_some_and(|w| w.decor) { 34.0 } else { 0.0 } }
+    pub fn top(&self) -> f32 { if self.fit != Fit::Full && self.way.as_ref().is_some_and(|w| w.frame == Frame::Bar) { 34.0 } else { 0.0 } }
 }

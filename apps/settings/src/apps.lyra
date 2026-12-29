@@ -38,11 +38,11 @@ component miria() { spawn { peek() }; leaf("Miria", none) {
     group("Language model") { for m in MODELS { let h = models[m.id]; setting(m.name, sub: (h?.fits ?? true) ? t(m.about) : t("This computer has little memory for it"), onTap: { put("miria_model", m.id) }) { if h?.best ?? false { badge("Recommended") }; piece(m.id, h); symbol(conf.miria_model == m.id ? "check-circle.fill" : "circle", 22).color(conf.miria_model == m.id ? .accent : .text3) }.id(m.id) } }
     if not (models[conf.miria_model]?.there ?? true) and models[conf.miria_model]?.at == none { small("Download a language model so that Miria can answer questions. Basic commands work without one.").padding(4, 0) }
     group("Speech") { setting("Speech recognition", symbol: "microphone.fill", color: hue.orange, sub: "Required for voice input") { piece("ear", models.ear) } }
-    group("Language packs") { for l in PACKS { setting(l.name, sub: l.id == "en" ? "Default" : l.id == conf.lang ? "Same as system" : none) { piece("voice-" + l.id, models["voice-" + l.id]) }.id(l.id) } }
+    group("Language packs") { for l in PACKS { setting(l.name, sub: l.id == "en" ? "Default" : l.id == conf.lang or conf.lang.starts(l.id + "-") ? "Same as system" : none) { piece("voice-" + l.id, models["voice-" + l.id]) }.id(l.id) } }
     small("Miria answers in the language you speak, with the voice of that language. If its pack isn't on this computer, Miria says so in English.").padding(4, 0)
     group { setting("Search engine", symbol: "magnifying-glass.bold", color: hue.grey) { picker([[id: "https://www.google.com/search?q=", name: "Google"], [id: "https://duckduckgo.com/?q=", name: "DuckDuckGo"], [id: "https://www.bing.com/search?q=", name: "Bing"], [id: "https://www.ecosia.org/search?q=", name: "Ecosia"]], conf.search) { v in put("search", v) } } }
 } }
-let PACKS = [[id: "en", name: "English"], [id: "it", name: "Italiano"], [id: "es", name: "Español"], [id: "fr", name: "Français"], [id: "de", name: "Deutsch"], [id: "pt", name: "Português"]]
+let PACKS = [[id: "en", name: "English"], [id: "it", name: "Italiano"], [id: "es", name: "Español"], [id: "fr", name: "Français"], [id: "de", name: "Deutsch"], [id: "pt", name: "Português"], [id: "ru", name: "Русский"]]
 /// One part of Miria: to be fetched, on its way, or here.
 component piece(id, h) {
     if h == none { return }

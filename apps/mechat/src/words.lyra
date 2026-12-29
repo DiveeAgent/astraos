@@ -1,0 +1,74 @@
+// Words for things: who somebody is, when something was, and what a message is in one line.
+let INKS = [#e5484d, #d6409f, #8e4ec6, #6e56cf, #3e63dd, #0090ff, #12a594, #30a46c, #f76b15, #ad7f58]
+let SIGNS = [pic: "image.fill", file: "file.fill", voice: "microphone.fill", sticker: "sticker.fill", draw: "scribble", poll: "chart-bar.fill", game: "game-controller.fill", event: "calendar-blank.fill", contact: "user.fill", song: "music-note.fill", note: "note.fill", weather: "cloud-sun.fill", place: "map-pin.fill", task: "check-circle.fill", app: "storefront.fill", lost: "lock-simple.fill", gone: "prohibit"]
+let KINDS = [pic: "Photo", file: "File", voice: "Voice message", sticker: "Sticker", draw: "Drawing", poll: "Poll", game: "Game", event: "Event", contact: "Contact", song: "Song", note: "Note", weather: "Weather", place: "Place", task: "Reminder", app: "App", lost: "This message cannot be opened", gone: "Message taken back"]
+let GAMES = [three: "Tic-tac-toe", four: "Four in a Row", chess: "Chess"]
+/// What one's own bubbles look like: a colour for every conversation.
+let LOOKS = [green: [#17b83f, #078f38], blue: [#2f97ff, #0b5cf0], astra: [#ff4f9f, #8b3dff], sun: [#f8861a, #e8470b], red: [#f4506a, #c91f45], sea: [#12a5ae, #0a6f9c], grape: [#9b6bff, #5d35de], night: [#5d6780, #343c50]]
+let LOOKS_ = [green: "Green", blue: "Blue", astra: "Astra", sun: "Orange", red: "Red", sea: "Sea", grape: "Violet", night: "Night"]
+let BACKS = [dawn: [#ffe3ec, #e6dcff, #3b1d33, #1d1836], sky: [#d9ecff, #eef6ff, #11283f, #0e1524], mint: [#d8f7e9, #edfbe8, #0f3129, #101c1c], peach: [#ffe9d2, #ffdfe0, #3d2417, #28141c], dusk: [#d8d3ff, #ffd9ec, #221c4b, #3a1734], smoke: [#e9ebf0, #dcdfe7, #23262d, #15171c]]
+let BACKS_ = [dawn: "Dawn", sky: "Sky", mint: "Mint", peach: "Peach", dusk: "Dusk", smoke: "Smoke"]
+
+func mine_() { return me?.me?.id ?? "" }
+func full(c) { let n = ((c.first ?? "") + " " + (c.last ?? "")).trim(); return n != "" ? n : c.company ?? "" }
+/// The card in Contacts that belongs to somebody, by their address.
+func card_(id) { let m = people[id]?.mail; return m == none or m == "" ? none : cards[m.lower()] }
+func name_(id) { if id == mine_() { return t("You") }; let c = card_(id); let n = c == none ? "" : full(c); return n != "" ? n : (people[id]?.name ?? "") != "" ? people[id].name : t("Somebody") }
+func short_(id) { return id == mine_() ? t("You") : name_(id).words().first ?? "" }
+func real_(id) { return id == mine_() ? me?.me?.name ?? "" : name_(id) }
+func pic_(id) { let p = people[id]?.face ?? ""; if p != "" { return p }; return card_(id)?.face ?? "" }
+func other(c) { return c.group ? none : c.people.find({ it.id != mine_() })?.id }
+func others(c) { return c.people.filter({ it.id != mine_() }).map({ it.id }) }
+func title_(c) {
+    if (c.own?.name ?? "") != "" { return c.own.name }
+    if not c.group { return name_(other(c)) }
+    if (c.title ?? "") != "" { return c.title }
+    let l = others(c).map({ short_(it) }); return l.empty ? t("Group") : l.count <= 3 ? l.join(", ") : l.take(2).join(", ") + " +" + (l.count - 2)
+}
+var tints = [:]
+func tint(id) { let k = tints[id]; if k != none { return k }; var n = 0; for c in (id ?? "").letters().take(16) { n = (n * 7 + c.code()) % 9973 }; tints[id] = INKS[n % INKS.count]; return tints[id] }
+func initials(s) { let l = s.words().filter({ it.first.lower() != it.first.upper() }); return l.empty ? "" : l[0].first.upper() + (l.count > 1 ? l.last.first.upper() : "") }
+
+func same(a, b) { let x = date(a); let y = date(b); return x.day == y.day and x.month == y.month and x.year == y.year }
+func dayText(s) { let n = now(); if same(s, n) { return t("Today") }; if same(s, n - 86400) { return t("Yesterday") }; if same(s, n + 86400) { return t("Tomorrow") }; if abs(n - s) < 6 * 86400 { return dayName(date(s).weekday).cap() }; return when(s, as: date(s).year == date(n).year ? "d MMMM" : "d MMMM yyyy") }
+func shortTime(s) { if s == none or s < 1 { return "" }; let n = now(); if same(s, n) { return when(s, as: "time") }; if same(s, n - 86400) { return t("Yesterday") }; if n - s < 6 * 86400 { return when(s, as: "E").cap() }; let d = date(s); return d.day.pad(2) + "/" + d.month.pad(2) + "/" + str(d.year).slice(2) }
+func fullTime(s) { return dayText(s) + ", " + when(s, as: "time") }
+
+/// What a message is in one line: a symbol and words.
+func gist(m) {
+    if m == none { return [symbol: "", text: ""] }
+    if m.t == "sys" or m.t == "named" { return [symbol: "", text: happened(m)] }
+    let k = m.t == "card" ? m.kind ?? "note" : m.t
+    if m.effect == "ink" and not m.mine { return [symbol: "sparkle", text: t("Message in invisible ink")] }
+    if k == "text" { return [symbol: "", text: (m.text ?? "").replace("\n", " ").trim()] }
+    let n = (m.files ?? []).count; let film = n == 1 and (m.files[0].kind ?? "").starts("video/")
+    var s = m.text ?? ""
+    if s == "" { s = k == "pic" ? (n > 1 ? t("{} photos", n) : t(film ? "Video" : "Photo")) : k == "file" and n > 0 ? m.files[0].name : k == "poll" ? m.q ?? "" : k == "game" ? t(GAMES[m.game] ?? "Game") : k == "voice" ? t("Voice message") + ((m.secs ?? 0) > 0 ? " · " + clockText(m.secs) : "") : (m.title ?? "") != "" and m.t == "card" ? m.title : t(KINDS[k] ?? "Message") }
+    return [symbol: film ? "video-camera.fill" : SIGNS[k] ?? "", text: s.replace("\n", " ")]
+}
+/// People come and go, and names change.
+func happened(m) {
+    let w = name_(m.who); let i = m.who == mine_()
+    if m.t == "named" { return i ? t("You named the group “{}”", m.title ?? "") : t("{} named the group “{}”", w, m.title ?? "") }
+    let of = kind(m.of) == "list" ? m.of.map({ name_(it) }).join(", ") : m.of == none or m.of == "" ? "" : name_(m.of); let self = of == "" or m.of == m.who
+    if m.what == "new" { return i ? t("You made the group") : t("{} made the group", w) }
+    if m.what == "in" { return self ? t("{} joined", w) : i ? t("You added {}", of) : t("{} added {}", w, of) }
+    if m.what == "out" { return self ? i ? t("You left the group") : t("{} left the group", w) : i ? t("You removed {}", of) : t("{} removed {}", w, of) }
+    return ""
+}
+func plainText(m) { return (m.text ?? "") != "" ? m.text : m.t == "card" ? [m.title ?? "", m.place ?? "", m.body ?? ""].filter({ it != "" }).join("\n") : m.t == "poll" ? m.q : gist(m).text }
+/// Only signs that laugh, cry and dance: how many (up to three), or none.
+func signs(s) { let v = s.trim(); if v == "" or v.count > 24 { return none }; let l = v.letters().filter({ it != " " }); if l.count > 6 or l.some({ it.code() < 8000 or it.lower() != it.upper() }) { return none }; let n = l.filter({ x in let c = x.first.code(); c > 9000 and not (c in [65039, 8205]) and not (c >= 127995 and c <= 127999) }).count; return n >= 1 and n <= 3 ? n : none }
+let GLAD = [balloons: ["happy birthday", "buon compleanno", "tanti auguri", "feliz cumpleaños", "joyeux anniversaire", "alles gute zum geburtstag", "feliz aniversário", "parabéns pelo"], confetti: ["congratulations", "congrats", "congratulazioni", "complimenti", "felicidades", "enhorabuena", "félicitations", "glückwunsch", "parabéns"], fireworks: ["happy new year", "buon anno", "feliz año", "bonne année", "frohes neues", "guten rutsch", "feliz ano novo"], hearts: ["i love you", "ti amo", "te quiero", "te amo", "je t'aime", "je t’aime", "ich liebe dich", "amo-te"], snow: ["merry christmas", "buon natale", "feliz navidad", "joyeux noël", "frohe weihnachten", "feliz natal"]]
+func glad(s) { let v = s.lower(); for k, l in GLAD { if l.some({ w in v.has(w) }) { return k } }; return "" }
+
+/// The round picture of a person.
+component face(id, w) { let p = pic_(id); if p != "" { photo(p).size(w, w).round(w / 2) } else { let n = people[id] == none and id != mine_() ? "" : initials(real_(id)); let k = tint(id); stack { if n != "" { text(n, w * 0.38).weight(600).color(#ffffff) } else { symbol("user.fill", w * 0.5).color(#ffffff) } }.size(w, w).round(w / 2).background(gradient(k.fade(0.72), k)) } }
+/// And that of a conversation: a group without one shows those who are in it.
+component chatFace(c, w) {
+    if not c.group { face(other(c), w) }
+    else if (c.pic ?? "") != "" { photo(c.pic).size(w, w).round(w / 2) }
+    else { let l = others(c); if l.count < 2 { stack { symbol("users.fill", w * 0.46).color(#ffffff) }.size(w, w).round(w / 2).background(gradient(#8a93a8, #626b80)) } else { let z = w * 0.66; stack { face(l[0], z).at(0, 0); face(l[1], z).border(.window, max(1.5, w * 0.035)).at(1, 1) }.size(w, w) } }
+}
+component count_(n, c = .accent, on = .onAccent) { row(spread: .center) { text(n > 99 ? "99+" : n, 11).weight(600).digits().color(on) }.minWidth(19).height(19).padding(5.5, 0).round(10).background(c) }
+component seal(id) { if people[id]?.changed == true { symbol("warning.fill", 12).color(#ff9f0a).tip("The safety number has changed") } else if people[id]?.sure == true { symbol("seal-check.fill", 12).color(.accent).tip("You compared the safety number") } }

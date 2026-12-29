@@ -66,7 +66,7 @@ impl Page {
     fn send(&mut self, a: &Api) { let r = std::mem::take(&mut self.new); if r.is_empty() { return; } a.active(0x84C1); a.bind_tex(TEX, self.t.id); a.pixel_store(0x0CF2, self.t.w); a.tex_sub(TEX, 0, r.x0, r.y0, r.w(), r.h(), RED, BYTE, self.a[(r.y0 * self.t.w + r.x0) as usize..].as_ptr() as _); a.pixel_store(0x0CF2, 0); }
 }
 struct Prog { id: u32, u: [i32; 6] }
-pub struct Gl { a: Api, round: u32, many: Prog, down: Prog, blur: Prog, vao: u32, bare: u32, buf: u32, pics: HashMap<u64, Tex>, fixed: Page, brief: Page, big: Vec<(usize, Tex, Arc<Mask>)>, lut: Tex, rows: HashMap<u64, i32>, v: Vec<f32>, on: [u32; 2], size: (i32, i32), most: i32, frame: u32, /// calls for the last picture
+pub struct Gl { a: Api, round: u32, many: Prog, down: Prog, blur: Prog, light: Prog, vao: u32, bare: u32, buf: u32, pics: HashMap<u64, Tex>, fixed: Page, brief: Page, big: Vec<(usize, Tex, Arc<Mask>)>, lut: Tex, rows: HashMap<u64, i32>, v: Vec<f32>, on: [u32; 2], size: (i32, i32), most: i32, frame: u32, /// calls for the last picture
     pub calls: u32 }
 thread_local! { static GL: RefCell<Option<Box<Gl>>> = const { RefCell::new(None) }; }
 
@@ -161,6 +161,23 @@ void main() {
     o = vec4(clamp(s, 0.0, 1.0), 1.0);
 }"#;
 
+/// Between the light of our pictures (sRGB, white = 1) and that of a screen or a film with HDR: BT.2020 colours, and
+/// the PQ curve, whose 1 is 10000 candelas on each square metre. `uLook`: which way, how bright our white is.
+const LIGHT: &str = r#"
+uniform sampler2D uPic; uniform vec4 uK, uLook; out vec4 o;
+const mat3 WIDE = mat3(0.627404, 0.069097, 0.016391, 0.329283, 0.919540, 0.088013, 0.043313, 0.011362, 0.895595);
+const mat3 NARROW = mat3(1.660491, -0.124550, -0.018151, -0.587641, 1.132900, -0.100579, -0.072850, -0.008349, 1.118730);
+vec3 pq(vec3 y) { vec3 p = pow(clamp(y, 0.0, 1.0), vec3(0.1593017578125)); return pow((0.8359375 + 18.8515625 * p) / (1.0 + 18.6875 * p), vec3(78.84375)); }
+vec3 unpq(vec3 e) { vec3 p = pow(clamp(e, 0.0, 1.0), vec3(1.0 / 78.84375)); return pow(max(p - 0.8359375, 0.0) / (18.8515625 - 18.6875 * p), vec3(1.0 / 0.1593017578125)); }
+void main() {
+    vec2 u = (gl_FragCoord.xy - uK.xy) / uK.zw; if (u.x < 0.0 || u.y < 0.0 || u.x > 1.0 || u.y > 1.0) { o = vec4(0.0, 0.0, 0.0, uLook.z); return; }
+    vec4 c = textureLod(uPic, u, 0.0); if (uLook.x > 2.5) { o = vec4(c.rgb, 1.0); return; } if (c.a < 0.002) { o = vec4(0.0); return; } vec3 v = c.rgb / c.a;
+    if (uLook.x < 1.5) { o = vec4(pq(WIDE * pow(max(v, 0.0), vec3(2.2)) * uLook.y / 10000.0) * c.a, c.a); return; }
+    // (what is brighter than our white is pressed together below it; the hue stays)
+    vec3 l = max(NARROW * unpq(v) * 10000.0 / uLook.y, 0.0); float m = max(l.r, max(l.g, l.b)); if (m > 0.75) { float x = (m - 0.75) * 4.0; l *= (0.75 + 0.25 * x / (x + 1.0)) / m; }
+    o = vec4(pow(l, vec3(1.0 / 2.2)) * c.a, c.a);
+}"#;
+
 impl Api {
     fn program(&self, head: &str, v: &str, f: &str, attrs: &[&CStr], names: [&CStr; 6]) -> Result<Prog, String> {
         let p = self.new_prog();
@@ -187,12 +204,12 @@ pub fn on() -> bool { GL.with(|g| g.try_borrow().map_or(true, |g| g.is_some())) 
 pub fn start(load: &dyn Fn(&CStr) -> *const c_void, es: bool) -> Result<String, String> {
     let a = Api::load(load)?; let name = |n: u32| { let p = a.get_str(n); if p.is_null() { String::new() } else { unsafe { CStr::from_ptr(p as _) }.to_string_lossy().into_owned() } }; let card = format!("{}, {}", name(0x1F01), name(0x1F02));
     let head = if es { "#version 300 es\nprecision highp float; precision highp int; precision highp sampler2D;\n" } else { "#version 410 core\n" }; let round = ROUND.fetch_add(1, Relaxed) + 1;
-    let many = a.program(head, VERT, FRAG, &[c"aB", c"aS", c"aSr", c"aC", c"aCr", c"aI", c"aIr", c"aP", c"aM", c"aK"], [c"uSize", c"uPic", c"uMask", c"uLut", c"", c""])?; let down = a.program(head, FLAT, DOWN, &[], [c"uK", c"uPic", c"", c"", c"", c""])?; let blur = a.program(head, FLAT, BLUR, &[], [c"uDir", c"uPic", c"uTap", c"uN", c"uLook", c"uTint"])?;
+    let many = a.program(head, VERT, FRAG, &[c"aB", c"aS", c"aSr", c"aC", c"aCr", c"aI", c"aIr", c"aP", c"aM", c"aK"], [c"uSize", c"uPic", c"uMask", c"uLut", c"", c""])?; let down = a.program(head, FLAT, DOWN, &[], [c"uK", c"uPic", c"", c"", c"", c""])?; let blur = a.program(head, FLAT, BLUR, &[], [c"uDir", c"uPic", c"uTap", c"uN", c"uLook", c"uTint"])?; let light = a.program(head, FLAT, LIGHT, &[], [c"uK", c"uPic", c"uLook", c"", c"", c""])?;
     for (i, u) in [1, 2, 3].into_iter().enumerate() { a.use_prog(many.id); a.uni_i(many.u[u], i as i32); }
     let (mut vao, mut bare, mut buf) = (0, 0, 0); a.gen_vaos(1, &mut vao); a.gen_vaos(1, &mut bare); a.gen_bufs(1, &mut buf); a.bind_vao(vao); a.bind_buf(ARR, buf); for i in 0..10 { a.attr_on(i); a.attr_ptr(i, 4, 0x1406, 0, 160, (i as usize * 16) as _); a.attr_div(i, 1); }
     a.pixel_store(0x0CF5, 1); a.pixel_store(0x0D05, 1); a.disable(0x0BD0); a.disable(0x0B71); a.disable(0x0B44); a.blend_func(1, 0x0303);
     let mut most = 0; a.get_int(0x0D33, &mut most); let page = |z: i32, a: &Api| Page { t: a.tex(z, z, 1, false), x: 0, y: 0, row: 0, at: HashMap::new(), a: vec![0; (z * z) as usize], new: irect(0, 0, z, z) }; let (fixed, brief) = (page(2048, &a), page(1024, &a)); let lut = a.tex(256, 256, 3, false); let e = a.error(); if e != 0 { return Err(format!("error {e:#x}")); }
-    let g = Gl { a, round, many, down, blur, vao, bare, buf, pics: HashMap::new(), fixed, brief, big: vec![], lut, rows: HashMap::new(), v: Vec::with_capacity(40 * 512), on: [0; 2], size: (0, 0), most: most.max(2048), frame: 0, calls: 0 };
+    let g = Gl { a, round, many, down, blur, light, vao, bare, buf, pics: HashMap::new(), fixed, brief, big: vec![], lut, rows: HashMap::new(), v: Vec::with_capacity(40 * 512), on: [0; 2], size: (0, 0), most: most.max(2048), frame: 0, calls: 0 };
     GL.with(|c| *c.borrow_mut() = Some(Box::new(g))); Ok(card)
 }
 /// Give the card back. Pictures that lived there are lost and have to be drawn anew.
@@ -239,6 +256,16 @@ pub(crate) fn fetch(i: &Image) -> bool {
 /// Draw a list just so, everything of it within `r`; what was there stays below.
 pub fn paint(dst: &Image, l: &List, r: &Region) -> bool {
     with(|g| { g.begin(); if !g.aim(dst) { return false; } let r = r.clip(&dst.rect()); g.items(&l.items, &r, &HashMap::new()); g.flush(); g.a.bind_fbo(FBO, 0); true }).unwrap_or(false)
+}
+/// Which way light is changed (see `LIGHT`): ours to that of a screen with HDR, whose white is so bright; a film's to ours; not at all.
+#[derive(Clone, Copy, PartialEq, Debug)] pub enum Light { Up(f32), Down(f32), Same }
+/// A picture onto another one, with its light changed. `to`: where, and how large; around it is black, unless it is laid `over` what is there.
+pub fn light(dst: &Image, src: &Arc<Image>, to: crate::geom::Rect, r: &Region, how: Light, over: bool) -> bool {
+    with(|g| {
+        g.begin(); let Some((id, _)) = g.pic(src, 1.0) else { return false }; if !g.aim(dst) { g.a.bind_fbo(FBO, 0); return false; } let a = &g.a; let k = &g.light; a.active(0x84C0); a.bind_tex(TEX, id); a.bind_vao(g.bare); a.use_prog(k.id); a.uni_i(k.u[1], 0); a.uni_4f(k.u[0], to.x, to.y, to.w, to.h);
+        let (w, l) = match how { Light::Up(l) => (1.0, l), Light::Down(l) => (2.0, l), Light::Same => (3.0, 1.0) }; a.uni_4f(k.u[2], w, l.max(1.0), if over { 0.0 } else { 1.0 }, 0.0); if over { a.enable(BLEND); } else { a.disable(BLEND); } a.enable(SCISSOR);
+        for r in &r.0 { let r = r.and(&dst.rect()); if r.is_empty() { continue; } a.scissor(r.x0, r.y0, r.w(), r.h()); a.draw(4, 0, 3); } a.disable(SCISSOR); a.bind_fbo(FBO, 0); dst.set_place(FAR); true
+    }).unwrap_or(false)
 }
 /// What `Renderer::draw` does, once it is known where: `c`.
 pub(crate) fn draw(l: &List, dst: &Image, c: &Region, below: &mut HashMap<u64, crate::render::Below>, clear: bool) -> bool {
@@ -388,3 +415,18 @@ pub fn try_here() -> Result<String, String> {
     unsafe { let (mut p, mut n, mut c) = (std::ptr::null_mut(), 0, std::ptr::null_mut()); if CGLChoosePixelFormat([99u32, 0x4100, 73, 0].as_ptr(), &mut p, &mut n) != 0 || p.is_null() { return Err("no format".into()); } if CGLCreateContext(p, std::ptr::null_mut(), &mut c) != 0 { return Err("no context".into()); } CGLSetCurrentContext(c); start(&|n| dlsym(-2isize as *mut c_void, n.as_ptr()), false) }
 }
 #[allow(unused_imports)] use NEAR as _;
+#[cfg(all(test, target_os = "macos"))]
+mod tests { use super::*;
+    /// White of 203 candelas is 0.58 on the PQ curve, and a film goes through a window without other colours.
+    #[test] fn light_of_hdr() {
+        let Ok(card) = try_here() else { return }; eprintln!("{card}"); let all = |w, h| Region(vec![irect(0, 0, w, h)]); let near = |p: u32, q: [u32; 3], by: u32| (0..3).all(|i| (p >> (16 - 8 * i) & 255).abs_diff(q[i]) <= by);
+        let px: Vec<u32> = vec![0xffffffff, 0xff000000, 0xffff0000, 0xff808080, 0xff3060c0, 0xff40ff20, 0xfff0e0d0, 0xff101010]; let i = Image::from(8, 1, px.clone()); let go = |s: &Arc<Image>, how| { let o = Image::elsewhere(8, 1, true); with(|g| { let t = g.a.tex(8, 1, 0, false); g.pics.insert(o.id, t); }); assert!(light(&o, s, rect(0.0, 0.0, 8.0, 1.0), &all(8, 1), how, false)); o };
+        let up = go(&i, Light::Up(203.0)); let p = up.px(); assert!(near(p[0], [148; 3], 1), "{:x}", p[0]); assert!(near(p[1], [0; 3], 0)); assert!(near(p[2], [136, 83, 56], 1), "{:x}", p[2]);
+        // (there and back: the same, up to where light begins to be pressed together)
+        let back = go(&up, Light::Down(203.0)); let q = back.px(); for k in [1, 3, 4, 7] { let w = px[k]; assert!(near(q[k], [w >> 16 & 255, w >> 8 & 255, w & 255], 4), "{:x} became {:x}", w, q[k]); } assert!(q[0] & 255 > 235);
+        // 1000 candelas are brighter than white, but not more than there is; and a film that goes to the screen itself stays what it is
+        let hot = Image::from(8, 1, vec![0xffc0c0c0; 8]); let d = go(&hot, Light::Down(203.0)); assert!(near(d.px()[0], [252; 3], 5), "{:x}", d.px()[0]); assert_eq!(go(&hot, Light::Same).px()[3], 0xffc0c0c0);
+        // the pointer over it: only where it is
+        let hand = Image::from(2, 1, vec![0xffffffff, 0]); let o = go(&hot, Light::Same); assert!(light(&o, &hand, rect(3.0, 0.0, 2.0, 1.0), &all(8, 1), Light::Up(203.0), true)); let p = o.px(); assert!(near(p[3], [148; 3], 1) && p[2] == 0xffc0c0c0 && p[4] == 0xffc0c0c0 && p[7] == 0xffc0c0c0, "{:x?}", p); stop();
+    }
+}

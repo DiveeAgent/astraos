@@ -26,7 +26,7 @@ pub mod files {
     pub fn keep(p: &Path, b: &[u8]) -> std::io::Result<()> { keep_as(p, b, 0o644) }
     /// `mode`: who may read it; 0o600 is the owner alone.
     pub fn keep_as(p: &Path, b: &[u8], mode: u32) -> std::io::Result<()> {
-        if let Some(d) = p.parent() { std::fs::create_dir_all(d)?; } let n = p.file_name().ok_or(std::io::ErrorKind::InvalidInput)?.to_string_lossy(); let t = p.with_file_name(format!(".{}.new", n.trim_start_matches('.')));
+        if let Some(d) = p.parent() { std::fs::create_dir_all(d)?; } let n = p.file_name().ok_or(std::io::ErrorKind::InvalidInput)?.to_string_lossy(); static NTH: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0); let t = p.with_file_name(format!(".{}.{}-{}.new", n.trim_start_matches('.'), std::process::id(), NTH.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
         let _ = std::fs::remove_file(&t); let mut o = std::fs::OpenOptions::new(); o.write(true).create_new(true); #[cfg(unix)] std::os::unix::fs::OpenOptionsExt::mode(&mut o, mode); #[cfg(not(unix))] let _ = mode;
         let r = o.open(&t).and_then(|mut f| { f.write_all(b)?; f.sync_all() }).and_then(|_| swap(&t, p)); if r.is_err() { let _ = std::fs::remove_file(&t); } r
     }

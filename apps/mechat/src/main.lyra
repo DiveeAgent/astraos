@@ -1,0 +1,142 @@
+app "MeChat"
+// People who have an astraID write to each other. What is said is closed on
+// this computer and opened on theirs: the server that brings it cannot read
+// it. What closes, opens, keeps and brings it is in crates/link/src/chat.rs;
+// here it is shown.
+
+state me = none                 // who I am here, and how others find me
+state why = ""                  // why it cannot be used
+state chats = []; state no_ = []; state people = [:]
+state cards = [:]               // what Contacts knows, by address
+state at = ""; state talk = none
+state find = ""; state found = none
+state typers = [:]              // conversation → who writes there → until when
+state parts = [:]               // how far a file is: message and number → 0 to 1
+state panel = none              // about the conversation, at the right
+state form = none               // a question above everything
+state show_ = none              // a picture or a film, large
+state party_ = none             // what goes over the whole conversation
+state remark = none             // a line that goes away by itself
+state drawer = ""               // "asked", "away": the lists beside the usual one
+state making = none             // a new conversation: to whom
+state cake = none               // whose birthday it is today
+save set_ = [size: 14, sound: true, seenCake: ""]
+save drafts = [:]
+var stale = false; var front = false; var later_ = false
+
+on start { app.stay(); begin_() }
+on reopen { open("main") }
+on active { spawn { contacts_() } }
+on quit { leaveDraft(); if film.engine != none { film.close() }; if voice_.engine != none { voice_.close() } }
+on open(l) { for f in l {
+    if f.starts("chat:") { open("main"); making = none; go(f.after("chat:")) } else if f == "new" { open("main"); fresh_() }
+    else if f.starts("code:") { open("main"); fresh_(); making.find = f.after("code:"); spawn { look_for() } }
+    else if files.exists(f) { open("main"); form = [kind: "forward", files: [f], picks: [], find: "", text: ""] }
+} }
+on news(k) {
+    if k.starts("chat ") { hear(k.slice(5).json()) } else if k == "contacts" { contacts_() } else if k == "id" { begin_() }
+}
+every 0.25 {
+    let on = win.active == true
+    if on != front { front = on; seen_() }
+    if stale { stale = false; if front and talk != none { seen_() }; refresh() }
+    if remark != none and now() - remark.at > 4 { remark = none }
+    if rec != none and not rec.held { levels.add(sound.level(rec.file)); if levels.count > 60 { levels.shift() }; rec.secs = rec.had + now() - rec.at }
+    if lit != "" and now() - litAt > 1.6 { lit = "" }
+    if party_ != none and now() > party_.till { party_ = none }
+    for c, l in typers { for w, till in l { if till < now() { l.remove(w); typers = typers.merge([:]) } } }
+    tickWords()
+}
+
+func ask(what, with = [:]) { return board.ask("chat", [do: what, with: with]) }
+func order(what, with = [:]) { spawn { try { ask(what, with) } catch e { oops(e) } } }
+func oops(e) { let s = str(e); remark = [text: s.t(), bad: true, at: now()] }
+func hint_(s) { remark = [text: s, bad: false, at: now()] }
+
+func begin_() {
+    try { me = ask("me"); why = "" } catch e { me = none; why = str(e); return }
+    contacts_(); if me.on == true { refresh(); if at == "" and not chats.empty and win.width > 700 { let c = chats.find({ it.state == "in" }); if c != none { go(c.id) } } }
+}
+func contacts_() {
+    let l = try files.read("~/.local/share/astra/contacts.json").json() ?? []; let o = [:]
+    for c in l { for m in c.mails ?? [] { o[m.v.trim().lower()] = c } }; cards = o; cake_()
+}
+/// Somebody one writes to has their birthday today.
+func cake_() {
+    let d = when(now(), as: "MM-dd"); cake = none; if set_.seenCake == when(now(), as: "yyyy-MM-dd") { return }
+    for id, p in people { let c = card_(id); if c != none and (c.birth ?? "").count >= 5 and c.birth.slice(c.birth.count - 5) == d and id != mine_() { let r = chats.find({ not it.group and it.state == "in" and other(it) == id }); if r != none { cake = [who: id, chat: r.id]; return } } }
+}
+func refresh() {
+    let r = try ask("list"); if r == none { return }
+    people = r.people; chats = r.chats; no_ = r.no ?? []
+    if talk != none { let c = chats.find({ it.id == talk.id }); if c != none { talk.room = c } else { shut() } }
+    if cake == none { cake_() }
+}
+
+/// What one has before the eyes counts as read.
+func seen_() { if me?.on != true { return }; let c = talk != none and front and form?.kind != "lock" ? talk.id : ""; order("seen", [chat: c]) }
+
+/// The engine tells what happens.
+func hear(e) {
+    if e.do == "word" { if e.msg.seq != none { for i in 0..(e.msg.files ?? []).count { parts.remove(e.msg.id + str(i)) } }; take(e.chat, e.msg); stale = true }
+    else if e.do == "list" { if me != none and me.on != true { begin_() }; stale = true }
+    else if e.do == "read" { let c = chats.find({ it.id == e.chat }); if c != none { c.unread = 0; chats = chats + [] } }
+    else if e.do == "mark" { for c in [chats.find({ it.id == e.chat }), talk?.id == e.chat ? talk.room : none] { if c != none { let p = c.people.find({ it.id == e.who }); if p != none { p.seen = e.seen; p.got = e.got } } }; if talk?.id == e.chat { talk.room = talk.room.merge([:]) } }
+    else if e.do == "typing" { let l = typers[e.chat] ?? [:]; if e.on == true { l[e.who] = now() + 7 } else { l.remove(e.who) }; typers[e.chat] = l; typers = typers.merge([:]) }
+    else if e.do == "up" or e.do == "down" { parts[e.id + str(e.n)] = e.part }
+    else if e.do == "file" { parts.remove(e.id + str(e.n)); let m = talk?.id == e.chat ? msg_(e.id) : none; if m != none and (m.files ?? []).count > e.n { m.files[e.n].path = e.path } }
+    else if e.do == "failed" { let m = talk?.id == e.chat ? msg_(e.id) : none; if m != none { m.state = "failed"; m.why = e.why }; stale = true }
+    else if e.do == "lost" { if talk?.id == e.chat { talk.msgs = talk.msgs.filter({ it.id != e.id }) }; stale = true }
+}
+func writing(c) { let l = typers[c.id]; return l == none ? [] : l.keys() }
+
+menu "File" { let off = me?.on != true
+    command("New Message", symbol: "pencil-simple-line", keys: "cmd+n", disabled: off) { open("main"); fresh_() }
+    command("Find", symbol: "magnifying-glass", keys: "cmd+f", disabled: off) { open("main"); win.focus("find") }
+    line(); command("MeChat Settings…", symbol: "gear-six", keys: "cmd+,", disabled: off) { open("main"); form = [kind: "set"] }
+}
+menu "Conversation" { let c = talk?.room; let off = c == none
+    command("Details", symbol: "info", keys: "cmd+i", disabled: off) { about_() }
+    command(c?.own?.pin == true ? "Unpin" : "Pin", symbol: "push-pin", keys: "cmd+shift+p", disabled: off) { own_(c, [pin: c.own?.pin != true]) }
+    command(c?.own?.mute == true ? "Unmute" : "Mute", symbol: "bell-slash", disabled: off) { own_(c, [mute: c.own?.mute != true]) }
+    line(); command("Next", keys: "ctrl+tab", disabled: off) { step_(1) }; command("Previous", keys: "ctrl+shift+tab", disabled: off) { step_(-1) }
+}
+func step_(d) { let l = listed(); let i = l.findIndex({ it.id == at }); if not l.empty { go(l[((i ?? 0) + d + l.count) % l.count].id) } }
+
+window main "MeChat", width: 1060, height: 720, minWidth: 680, minHeight: 480 {
+    stack {
+        if me == none { stopped() } else if me.on != true { welcome() }
+        else { row(gap: 0, align: .fill) {
+            side_()
+            stack { if making != none { newTalk() } else if talk != none { talk_() } else { column { gap(); nothing("chats-circle", "Your messages", "Choose a conversation, or write to somebody new.") { button("New Message", style: .main, symbol: "pencil-simple-line") { fresh_() } }; gap() }.fill() } }.fill().background(.window)
+            if panel != none and talk != none and making == none { stack { gap() }.width(1).fillHeight().background(.line); panel_() }
+        }.fill() }
+        if show_ != none { large() }
+        if remark != none { row { row(gap: 9) { if remark.bad { symbol("warning.fill", 16).color(#ff9f0a) }; text(remark.text, 13).weight(550).lines(2) }.padding(16, 10).round(14).glass(.panel).border(.line, 1).shadow(22, 8).maxWidth(460) }.at(0.5, 1).offset(0, -84).enter(.up).exit(.fade).id("remark" + remark.at) }
+    }.fill()
+    if form != none { sheets_() }
+}
+
+/// Before it can be used: an astraID is needed.
+component stopped() { column(gap: 0) { gap(); if why == "" { ring(none, 28) } else { let out = why == "out"; nothing(out ? "app" : "cloud-slash", out ? "Write to your people" : "MeChat cannot be reached", out ? "MeChat works with your astraID. Sign in, and you are there." : why.t()) { if out { button("Sign In…", style: .main) { board.launch("settings", ["page:id"]) } } else { button("Try Again", style: .main) { begin_() } } } }; gap() }.fill() }
+
+// The first time: what it is, and how others find me.
+state hello = 0
+let SCENE = [[who: 0, s: "Are we still on for tonight? 🍕"], [who: 1, s: "Of course! 8 o'clock?"], [who: 0, s: "Perfect"], [who: 1, s: "🥳"]]
+component welcome() {
+    row(gap: 0, align: .fill) {
+        column(gap: 10, align: .fill) { gap()
+            for i, x in SCENE { let mine = x.who == 1; if hello > i { row { if mine { gap() }; if signs(x.s) != none { text(x.s, 54).enter(.pop) } else { text(x.s.t(), 15).color(mine ? #ffffff : .text).padding(15, 9).background(mine ? gradient(#17b83f, #078f38) : .card).round(19).tail(mine ? .right : .left).enter(.zoom) }; if not mine { gap() } }.id("s" + i).enter(.none) } }
+            if hello > 0 and hello < SCENE.count and SCENE[hello].who == 0 { row { typing().padding(15, 13).background(.card).round(19).tail(.left).enter(.zoom); gap() }.id("dots").enter(.none).exit(.fade) }
+            gap()
+        }.padding(46, 0).fill().background(gradient(app.dark ? #123a1c : #d9f8de, app.dark ? #101a13 : #effbe9, kind: "slant"))
+        column(gap: 13, align: .start) { gap(); appIcon(size: 74); text("MeChat", 30).weight(700); text("Write to everybody who has an astraID: with photos, voice messages, games and effects.", 14).color(.text2).lines(4)
+            gap(4); point("lock-simple.fill", "Encrypted from end to end", "Nobody in between can read it, not even us."); point("devices", "On all your computers", "Your conversations are wherever your astraID is."); point("puzzle-piece", "At home on astraOS", "Contacts, Calendar, Reminders, Notes, Music and Miria are at hand.")
+            gap(6); row(gap: 10) { check($findable); column(gap: 0) { text("People who know my email address can find me", 13).lines(2); small("Otherwise only those to whom you give your code.").lines(2) } }
+            if busy_ { ring(none, 22) } else { button("Start", style: .main) { start_() } }; gap()
+        }.padding(34, 0).width(380)
+    }.fill().onShow { spawn { while me != none and me.on != true and hello <= SCENE.count { sleep(hello == 0 ? 0.5 : 1.15); hello += 1 } } }
+}
+state findable = true; state busy_ = false
+component point(sign, name, sub) { row(gap: 12, align: .start) { stack { symbol(sign, 17).color(.accent) }.size(30, 30).round(9).background(.accent.fade(0.13)); column(gap: 0) { text(name, 13.5).weight(600); text(sub, 12).color(.text2).lines(3) }.fillWidth() } }
+func start_() { busy_ = true; try { ask("start", [found: findable]); me = ask("me"); refresh(); if chats.empty { fresh_() } } catch e { oops(e) }; busy_ = false }

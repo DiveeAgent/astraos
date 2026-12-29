@@ -17,6 +17,13 @@ engine
 for b in x-www-browser gnome-www-browser; do update-alternatives --quiet --install /usr/bin/$b $b /usr/bin/astra-www 200 || true; done
 glib-compile-schemas /usr/share/glib-2.0/schemas 2>/dev/null || true
 update-desktop-database -q 2>/dev/null || true
+# (programs of Flatpak look like the others, and have the buttons of their windows at the same place: they see our theme and may read, not change, what we tell GTK)
+f=/var/lib/flatpak; mkdir -p $f/overrides; [ -e $f/overrides/global ] || printf '[Context]\nfilesystems=xdg-config/gtk-3.0:ro;xdg-config/gtk-4.0:ro;\n' > $f/overrides/global
+case $(dpkg --print-architecture) in arm64) m=aarch64;; *) m=x86_64;; esac
+for t in Astra Astra-dark; do mkdir -p $f/extension/org.gtk.Gtk3theme.$t/$m; [ -e $f/extension/org.gtk.Gtk3theme.$t/$m/3.22 ] || ln -sfn /usr/share/themes/$t/gtk-3.0 $f/extension/org.gtk.Gtk3theme.$t/$m/3.22; done
+# (languages that came after this computer was set up)
+new=; for l in es_MX es_AR ru_RU uk_UA ja_JP ko_KR zh_CN zh_TW; do grep -q "^$l.UTF-8" /etc/locale.gen 2>/dev/null || { echo "$l.UTF-8 UTF-8" >> /etc/locale.gen; new=1; }; done
+[ -z "$new" ] || locale-gen > /dev/null 2>&1 || true
 # (what the first small system carries has changed)
 if command -v update-initramfs >/dev/null; then update-initramfs -u; fi
 if [ -S /run/astra-init ]; then udevadm control --reload 2>/dev/null || true; sysctl -q --system 2>/dev/null || true; fi

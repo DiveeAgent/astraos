@@ -20,7 +20,7 @@ say "answer the call" a second time.
 
 | `do` | |
 |---|---|
-| `hi` | `{name, model, battery, charging, net, can: [...], silent}`: when a computer appears, and when something changes. `can`: notes, calls, photos, screen, touch, contacts |
+| `hi` | `{name, model, battery, charging, net, can: [...], silent}`: when a computer appears, and when something changes. `can`: notes, calls, photos, screen, touch, contacts, sound, hand |
 | `note` | a notification: `{key, pkg, app, title, text, sub, time, silent, clear, call, acts: [{title, reply}], pic}` |
 | `notes` | `{all: [...]}`: all that are there now |
 | `unnote` | `{key}`: it is gone |
@@ -35,7 +35,7 @@ say "answer the call" a second time.
 
 `look` (says `hi` and `notes`), `icons {pkgs}`, `dismiss {key}`, `act {key, i, text}`,
 `answer`, `decline`, `hangup`, `mute {on}`, `dial {number}`, `calls {most}`, `ring` and `quiet` (where is
-my phone?), `photos {since, after}`, `photo {id, small}`, `screen {most, fps}`,
+my phone?), `photos {since, after}`, `photo {id, small}`, `screen {most, fps, sound}`, `sound {}`,
 `touch {k, x, y, x2, y2, ms}` (`tap`, `hold`, `swipe`), `key {k}` (`back`, `home`, `recents`, `notes`, `lock`),
 `type {text}`, `clip {text}`, `far {x}`, `got {x, n}`, `stop {x}`.
 What wants an answer has a number `re`, which the answer carries.
@@ -86,3 +86,31 @@ there are two builds of the same app, with the same name and key:
 The web one never loads the full one by itself: that would be going around the
 protection of somebody's phone. `tools/phone.py` does not sign a web build that
 has one of the four.
+
+## The sound of the phone
+
+`sound {}` opens a stream without pictures, `screen {sound: true}` puts the sound
+into the stream of the screen. Frames of kind 5 are pieces of 20 ms: 48000 a
+second, two channels, 16 bits, little endian. Silence is not sent; one piece every
+five seconds says that the phone is still there. Android asks each time, and asks
+once whether MyAstra may "record audio": it takes what other apps play, never the
+microphone. An app may forbid it (some with bought films and music do), and then
+nothing is heard of that app. The phone goes on playing by itself.
+
+## The phone as mouse and keyboard
+
+`hand {on: true}` from the phone: it wants to. The computer shows a question; with a
+yes it opens a stream `hand` at the phone, with a no it says `hand {on: false, why}`
+(`no`, `locked`, `stop`). Frames of kind 6 are lists (JSON) of what the hand did:
+
+| | |
+|---|---|
+| `["m", dx, dy]` | the pointer moves |
+| `["b", 0, true]` | a button goes down or up (0 left, 1 right, 2 middle) |
+| `["w", dx, dy]`, `["W"]` | the page follows two fingers; they were lifted |
+| `["k", "enter", "ctrl+shift"]` | a key, with others held |
+| `["t", "text"]` | what was written |
+
+A computer that is locked is never moved from outside: it says no, and being locked
+ends it. There is no key for turning the computer off. "Without asking each time" is
+a setting of that computer alone; it does not go over to the others.

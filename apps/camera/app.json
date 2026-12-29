@@ -6,7 +6,12 @@
     "es": "Cámara",
     "fr": "Caméra",
     "de": "Kamera",
-    "pt": "Câmara"
+    "pt": "Câmara",
+    "ru": "Камера",
+    "uk": "Камера",
+    "ja": "カメラ",
+    "ko": "카메라",
+    "zh": "相机"
   },
   "version": "27.0",
   "author": "astraOS",

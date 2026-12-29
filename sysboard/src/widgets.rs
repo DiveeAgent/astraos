@@ -19,7 +19,7 @@ pub fn weather(s: &Sky, wide: bool) -> View {
 /// A month of days, the present one in the colour of the system.
 pub fn month(tm: &Time, off: i32, a: &mut Acts) -> View {
     let m = tm.mon as i32 + off; let (y, mon) = (tm.y + m.div_euclid(12), m.rem_euclid(12) as usize); let first = (lang::weekday(y, mon, 1) + 6) % 7; let n = lang::month_len(y, mon);
-    let mut g = columns(7).gap(1.0).fill_w().key(("m", y, mon)).enter(if off >= 0 { Trans::Right } else { Trans::Left }).exit(Trans::Fade); for d in [1, 2, 3, 4, 5, 6, 0] { g = g.add(text(lang::cap(&lang::day(d).chars().take(1).collect::<String>()), 11.0).weight(600).col(Tone::Text3).center().fill_w()); } for i in 0..first { g = g.add(space(1.0).key(("p", i))); }
+    let mut g = columns(7).gap(1.0).fill_w().key(("m", y, mon)).enter(if off >= 0 { Trans::Right } else { Trans::Left }).exit(Trans::Fade); for d in [1, 2, 3, 4, 5, 6, 0] { g = g.add(text(lang::letter_day(d), 11.0).weight(600).col(Tone::Text3).center().fill_w()); } for i in 0..first { g = g.add(space(1.0).key(("p", i))); }
     for d in 1..=n { let now = off == 0 && d == tm.day; let mut v = pile().h(27.0).fill_w().key(("d", d)); if now { v = v.add(pile().size(27.0, 27.0).round(13.5).bg(Tone::Accent)); } g = g.add(v.add(text(d.to_string(), 12.5).weight(if now { 700 } else { 500 }).col(if now { Tone::OnAccent } else if (first as u32 + d - 1) % 7 > 4 { Tone::Text2 } else { Tone::Text }).center())); }
     column().gap(8.0).align(Side::Fill).add(row().fill_w().add(text(format!("{} {y}", lang::cap(lang::month(mon))), 14.5).weight(600)).add(gap()).add(icon_button("caret-left.bold", a.on(Msg::Cal(-1))).size(26.0, 26.0)).add(icon_button("caret-right.bold", a.on(Msg::Cal(1))).size(26.0, 26.0))).add(g)
 }

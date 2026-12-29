@@ -55,7 +55,7 @@ impl Board {
             // a few words to everybody who has an astraID
             "word" => { let w = &v["with"]; let g = |k: &str| w[k].as_str().unwrap_or("").to_string(); let way = g("link"); let way = if way.starts_with("https://") { way } else { String::new() }; self.link.ways.push(way.clone()); let act = crate::chores::WORD + self.link.ways.len() as u32; let b = if way.is_empty() { vec![] } else { vec![ui::Item { title: crate::lang::t("Learn More"), on: true, act, ..Default::default() }] };
                 self.add_note(None, "astra", wire::Note { id: act, title: g("title"), text: g("text"), symbol: crate::notes::WORD.into(), buttons: b, tap: act, ..Default::default() }); }
-            "here" => self.link_here(), "petal" => self.petal_says(v), "phone" => self.phone_says(v),
+            "here" => self.link_here(), "petal" => self.petal_says(v), "phone" => self.phone_says(v), "hand" => self.hand_hears(&v), "chat" => self.chat_says(v),
             // (the server does not know this computer any more: ask it again)
             "device" => self.device_ask("device.check"),
             _ => {}

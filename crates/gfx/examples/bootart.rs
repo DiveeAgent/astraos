@@ -14,6 +14,9 @@ fn main() {
     std::fs::write(out.join("start.splash"), o).unwrap(); std::fs::write(out.join("art"), art(&logo)).unwrap();
 }
 
+/// The letters of Europe, and of the others those that are needed: what is said
+/// at the start is in crates/init/src/early.rs.
+fn letters() -> Vec<u32> { let mut v: Vec<u32> = (0x20..0x7f).chain(0xa1..0x180).chain(0x401..0x460).chain([0x490, 0x491, 0x2019, 0x2026]).collect(); v.extend(include_str!("../../init/src/early.rs").chars().map(|c| c as u32).filter(|c| *c >= 0x3000)); v.sort(); v.dedup(); v }
 /// Tiles, icons and letters, each at the size of small and of fine screens.
 fn art(logo: &std::sync::Arc<Image>) -> Vec<u8> {
     let (mut head, mut data): (Vec<[u8; 20]>, Vec<u8>) = (vec![], vec![]);
@@ -24,7 +27,7 @@ fn art(logo: &std::sync::Arc<Image>) -> Vec<u8> {
         for on in [false, true] { let i = picture(136.0, 136.0, &|c| { c.fill(rect(2.0, 2.0, 132.0, 132.0), 30.0, white(if on { 0.17 } else { 0.07 })); if on { c.ring(rect(2.0, 2.0, 132.0, 132.0), 30.0, 2.0, white(0.92)); } }); add(0, on as u32, i.w, i.h, 0, 0, 0.0, raw(&i)); }
         let (w, h) = (88.0, (88.0 * logo.h as f32 / logo.w as f32).round()); let i = picture(w, h, &|c| c.image(logo, None, rect(0.0, 0.0, w, h), 0.0, None)); add(0, 2, i.w, i.h, 0, 0, 0.0, raw(&i));
         for (n, name) in [(3, "windows-logo.fill"), (4, "linux-logo.fill"), (5, "hard-drive.fill")] { let i = picture(60.0, 60.0, &|c| c.symbol(name, rect(0.0, 0.0, 60.0, 60.0), white(0.95))); add(0, n, i.w, i.h, 0, 0, 0.0, raw(&i)); }
-        let _l = Letters::round(false); for ch in (0x20..0x7f).chain(0xa1..0x180).chain([0x2019, 0x2026]) { let Some(c) = char::from_u32(ch) else { continue }; if !text::known(&c.to_string()) { continue; } let t = text(&c.to_string(), &Style::new(16.0, 500), &Lay::default());
+        let _l = Letters::round(false); for ch in letters() { let Some(c) = char::from_u32(ch) else { continue }; if !text::known(&c.to_string()) { continue; } let t = text(&c.to_string(), &Style::new(16.0, 500), &Lay::default());
             let (bw, bh) = (t.w.ceil() + 12.0, 26.0); let i = picture(bw, bh, &|r| r.text(&t, 6.0, 0.0, white(1.0))); let px = i.px(); let on = |x: i32, y: i32| px[(y * i.w + x) as usize] >> 24;
             let xs: Vec<i32> = (0..i.w).filter(|x| (0..i.h).any(|y| on(*x, y) > 0)).collect(); let ys: Vec<i32> = (0..i.h).filter(|y| (0..i.w).any(|x| on(x, *y) > 0)).collect();
             let (x0, x1, y0, y1) = match (xs.first(), xs.last(), ys.first(), ys.last()) { (Some(a), Some(b), Some(c), Some(d)) => (*a, *b + 1, *c, *d + 1), _ => (0, 0, 0, 0) }; let d = (y0..y1).flat_map(|y| (x0..x1).map(move |x| (x, y))).map(|(x, y)| on(x, y) as u8).collect();

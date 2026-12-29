@@ -15,12 +15,13 @@ mod room;
 use room::{Room, Way};
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum R { Go(P), Lang(String), Pick(usize), Sure(bool), Start, Check(String), Wipe(usize), Kind(&'static str), Word(String), Leave, Restart, Off, /// how it goes on a disk, how much of it, and what is done with single partitions
+pub enum R { Go(P), Lang(String), Pick(usize), Sure(bool), Start, Check(String), Wipe(usize), Kind(&'static str), Word(String), Leave, Restart, Off, Look, /// how it goes on a disk, how much of it, and what is done with single partitions
     Way(Way), Slide(f64), Row(u64), Act(&'static str), Part }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum P { Lang, Home, Where, How, Parts, Sure, Again, Disks, Wipe, Net, Renew, Versions, Before, Reset, Work, Done, Fault }
 #[derive(Default)]
-pub struct Rescue { at: Option<P>, forth: bool, all: Vec<Value>, found: Vec<Value>, looked: bool, pick: usize, sure: bool, kind: &'static str, work: &'static str, err: String, said: String, busy: String, shown: f32, /// not from the stick: the system of this computer, and what astrad says about it
+pub struct Rescue { at: Option<P>, forth: bool, all: Vec<Value>, found: Vec<Value>, looked: bool, /// somebody looks right now; and why there is no disk, as astrad says it
+    looking: bool, why: Value, pick: usize, sure: bool, kind: &'static str, work: &'static str, err: String, said: String, busy: String, shown: f32, /// not from the stick: the system of this computer, and what astrad says about it
     pub own: bool, state: Value, word: String, room: Room, /// what astrad said when it was done
     out: Value, /// the versions that can be had (None: asked for just now), and the chosen one
     versions: Option<Result<Vec<Value>, String>>, version: Option<String> }
@@ -30,10 +31,11 @@ const KINDS: [(&str, &str, &str); 3] = [("exfat", "exFAT", "For drives shared wi
 impl Rescue {
     fn at(&self) -> P { self.at.unwrap_or(P::Lang) }
     /// Those the system could go on: not the stick it runs from.
-    fn disks(&self) -> Vec<&Value> { self.all.iter().filter(|d| d["stick"] != true && d["system"] != true && d["ro"] != true).collect() }
+    fn disks(&self) -> Vec<&Value> { self.all.iter().filter(|d| goes(d)).collect() }
     pub fn see(&mut self, p: &str) {
-        self.at = Some(match p { "Home" => P::Home, "Where" => P::Where, "How" => P::How, "Parts" => P::Parts, "Sure" => P::Sure, "Again" => P::Again, "Disks" => P::Disks, "Wipe" => P::Wipe, "Work" => P::Work, "Done" => P::Done, "Fault" => P::Fault, "Own" => { self.own = true; self.state = serde_json::json!({ "before": "27.2.1", "version": "27.3", "people": ["Sole Neri"] }); P::Home } "Net" => P::Net, "Renew" => P::Renew, "Versions" => { self.versions = Some(Ok(some_versions())); self.version = Some("27.0.5".into()); P::Versions } "Before" => P::Before, "Reset" => P::Reset, _ => P::Lang }); self.looked = true; self.work = "install"; self.said = "Copying astraOS".into(); self.shown = 0.4; if self.err.is_empty() { self.err = "The disk could not be written".into(); }
+        self.at = Some(match p { "Home" => P::Home, "Where" | "Why" => P::Where, "How" => P::How, "Parts" => P::Parts, "Sure" => P::Sure, "Again" => P::Again, "Disks" => P::Disks, "Wipe" => P::Wipe, "Work" => P::Work, "Done" => P::Done, "Fault" => P::Fault, "Own" => { self.own = true; self.state = serde_json::json!({ "before": "27.2.1", "version": "27.3", "people": ["Sole Neri"] }); P::Home } "Net" => P::Net, "Renew" => P::Renew, "Versions" => { self.versions = Some(Ok(some_versions())); self.version = Some("27.0.5".into()); P::Versions } "Before" => P::Before, "Reset" => P::Reset, _ => P::Lang }); self.looked = true; self.work = "install"; self.said = "Copying astraOS".into(); self.shown = 0.4; if self.err.is_empty() { self.err = "The disk could not be written".into(); }
         if self.all.is_empty() { self.all = vec![serde_json::json!({ "dev": "nvme0n1", "model": "SAMSUNG MZVL2512HCJQ", "size": 512_000_000_000u64, "way": "nvme", "parts": [{ "dev": "p1", "fs": "fat", "role": "efi", "start": 1_048_576, "size": 104_857_600 }, { "dev": "p2", "role": "msr", "start": 105_906_176, "size": 16_777_216 }, { "dev": "p3", "fs": "ntfs", "role": "data", "name": "Windows", "start": 122_683_392, "size": 380_000_000_000u64 }, { "dev": "p4", "fs": "ntfs", "role": "data", "name": "Foto", "start": 380_122_683_392u64, "size": 131_000_000_000u64 }, { "dev": "p5", "fs": "ntfs", "role": "recovery", "start": 511_122_683_392u64, "size": 800_000_000u64 }] }), serde_json::json!({ "dev": "sdb", "model": "Vacanze", "size": 64_000_000_000u64, "way": "usb", "parts": [] }), serde_json::json!({ "dev": "mmcblk0", "model": "SD Card", "size": 8_000_000_000u64, "way": "card", "parts": [] })]; }
+        if p == "Why" { self.all.clear(); self.why = serde_json::json!({ "why": "hidden", "lines": ["00:0e.0 8086:467f Volume Management Device NVMe RAID Controller: vmd", "00:17.0 8086:51d3 Alder Lake-P SATA AHCI Controller: ahci", "vmd 0000:00:0e.0: Unknown Bus Offset Setting (3)"] }); }
     }
     pub fn moves(&self) -> bool { self.at() == P::Work }
     /// The page of the networks is open.
@@ -44,6 +46,13 @@ fn some_versions() -> Vec<Value> { [("27.0.7", "2026-12-28"), ("27.0.6", "2026-1
 /// The version before the last update.
 fn back(b: &str) -> String { tf("Revert to astraOS {}", b) }
 fn day(d: &str) -> String { let mut n = d.split('-').filter_map(|x| x.parse::<usize>().ok()); match (n.next(), n.next(), n.next()) { (Some(y), Some(m @ 1..=12), Some(d)) => format!("{d} {} {y}", tongue::month(m - 1)), _ => String::new() } }
+fn goes(d: &Value) -> bool { d["stick"] != true && d["system"] != true && d["ro"] != true }
+/// Why there is no disk, and what one can do about it.
+fn reason(k: &str) -> (&'static str, &'static str) { match k {
+    "hidden" => ("The computer hides its disk", "Restart, open the BIOS settings of the computer and turn off “Intel VMD” or “RST”, or choose “AHCI” for the storage. If Windows is on this disk, it may only start again once this is changed back."),
+    "driver" => ("There is no driver for this storage yet", "A photo of this page helps us to add it."),
+    "silent" => ("The disk does not answer", "Turn the computer fully off, wait a few seconds and try again. If nothing changes, look in the BIOS settings whether the disk is listed there."),
+    _ => ("This computer reports no storage", "Look in the BIOS settings whether the disk is listed there and switched on.") } }
 fn tell(d: &Value) -> String { let w = match d["way"].as_str().unwrap_or("") { "usb" => "USB", "card" => "Memory card", "nvme" => "SSD", _ => "Built in" }; format!("{} · {}", size(d["size"].as_f64().unwrap_or(0.0)), t(w)) }
 fn sign(d: &Value) -> &'static str { match d["way"].as_str().unwrap_or("") { "usb" => "usb.fill", "card" => "sim-card.fill", _ => "hard-drive.fill" } }
 /// What would be lost, in words.
@@ -54,8 +63,29 @@ fn holds(d: &Value) -> String {
 
 impl Board {
     /// Which disks there are; said again after everything that changes them.
-    fn rescue_look(&mut self) { let own = self.rescue().is_some_and(|r| r.own); let tx = self.host.tx.clone(); let demo = self.host.demo; self.host.job(move || { let r = if demo { let all: Value = serde_json::from_str(include_str!("disks.json")).unwrap(); Ok(json!({ "all": all, "found": [{ "disk": "/dev/nvme0n1", "part": "/dev/nvme0n1p2", "version": "27.0", "model": "SAMSUNG MZVL2512HCJQ", "size": 512000000000u64, "people": [{ "name": "Sole Neri", "face": "faces/lotus.jpg" }] }] })) } else { crate::host::root("disk.all", Value::Null).map(|a| json!({ "all": a, "found": crate::host::root("disk.found", Value::Null).unwrap_or_default(), "state": if own { crate::host::root("rescue.state", Value::Null).unwrap_or_default() } else { Value::Null } })) }; let _ = tx.send((0, 11, r)); crate::wake(); }); }
-    pub fn rescue_disks(&mut self, r: Result<Value, String>) { let demo = self.host.demo; let Some(s) = self.rescue() else { return }; if let Ok(v) = r { let list = |k: &str| v[k].as_array().cloned().unwrap_or_default(); s.all = list("all"); if demo { for d in &mut s.all { d["system"] = false.into(); } } s.found = list("found"); if v["state"].is_object() { s.state = v["state"].clone(); } } s.looked = true; self.stale = true; }
+    /// What there is to choose from. When there is nothing, everything is asked once more (`wake`), and why is told.
+    fn rescue_look(&mut self) { self.rescue_see(false) }
+    /// While somebody waits for a disk to appear: has anything changed?
+    pub fn rescue_watch(&mut self) { let demo = self.host.demo; if !demo && self.rescue().is_some_and(|s| matches!(s.at(), P::Where | P::Disks) && s.looked && s.busy.is_empty()) { self.rescue_see(true); } }
+    fn rescue_see(&mut self, quick: bool) {
+        let demo = self.host.demo; let Some(s) = self.rescue() else { return }; if quick && s.looking { return; } s.looking = true; let own = s.own; let wake = !own && s.at() == P::Where && s.why.is_null(); let tx = self.host.tx.clone(); let ask = |w: &str| crate::host::root(w, Value::Null);
+        self.host.job(move || {
+            let r = if demo { let all: Value = serde_json::from_str(include_str!("disks.json")).unwrap(); Ok(json!({ "all": all, "found": [{ "disk": "/dev/nvme0n1", "part": "/dev/nvme0n1p2", "version": "27.0", "model": "SAMSUNG MZVL2512HCJQ", "size": 512000000000u64, "people": [{ "name": "Sole Neri", "face": "faces/lotus.jpg" }] }] })) } else if quick { ask("disk.all").map(|a| json!({ "all": a, "quick": true })) } else { ask("disk.all").map(|mut a| {
+                let mut v = json!({}); if wake && !a.as_array().is_some_and(|l| l.iter().any(goes)) { if let Ok(w) = ask("disk.wake") { a = w["all"].clone(); v["why"] = json!({ "why": w["why"], "lines": w["lines"] }); } }
+                v["all"] = a; v["found"] = ask("disk.found").unwrap_or_default(); if own { v["state"] = ask("rescue.state").unwrap_or_default(); } v }) };
+            let _ = tx.send((0, 11, r)); crate::wake();
+        });
+    }
+    pub fn rescue_disks(&mut self, r: Result<Value, String>) {
+        let demo = self.host.demo; let Some(s) = self.rescue() else { return }; s.looking = false; let list = |v: &Value, k: &str| v[k].as_array().cloned().unwrap_or_default(); let names = |l: &[Value]| l.iter().map(|d| (d["dev"].clone(), d["size"].clone())).collect::<Vec<_>>();
+        if let Ok(v) = r {
+            if v["quick"] == true { if names(&list(&v, "all")) != names(&s.all) { self.rescue_look(); } return; }
+            // (a disk that comes or goes must not make another one the chosen one)
+            let of = matches!(s.at(), P::Where | P::How | P::Parts | P::Sure | P::Disks | P::Wipe); let was = s.disks().get(s.pick).map(|d| d["dev"].clone());
+            s.all = list(&v, "all"); if demo { for d in &mut s.all { d["system"] = false.into(); } } s.found = list(&v, "found"); if v["state"].is_object() { s.state = v["state"].clone(); } if v["why"].is_object() { s.why = v["why"].clone(); } if !s.disks().is_empty() { s.why = Value::Null; }
+            if let Some(was) = was.filter(|_| of) { let at = s.disks().iter().position(|d| d["dev"] == was); s.pick = at.unwrap_or(0); if at.is_none() { match s.at() { P::How | P::Parts | P::Sure => s.at = Some(P::Where), P::Wipe => s.at = Some(P::Disks), _ => {} } } }
+        } s.looked = true; self.stale = true;
+    }
     fn rescue(&mut self) -> Option<&mut Rescue> { self.setup.as_mut()?.rescue.as_mut() }
     pub fn start_rescue(&mut self) { self.start_setup(); if let Some(s) = &mut self.setup { s.rescued(); }
         // on the computer itself: in the words and with the keys of whoever used it last
@@ -85,7 +115,7 @@ impl Board {
                 if (was, p) == (P::Where, P::How) { s.room = Room::default(); plan = true; } if p == P::Parts { s.room.act = ""; s.said.clear(); }
                 s.forth = p as u8 > was as u8; s.at = Some(p); s.sure = false; if p == P::Home || p == P::Reset { s.pick = 0; s.said.clear(); s.word.clear(); s.sure = false; } if matches!(p, P::Where | P::Again | P::Disks) { look = true; if was == P::Home { s.pick = 0; } } if p == P::Versions { ask = true; s.version = None; } if (was, p) == (P::Home, P::Renew) { s.version = None; } }
             R::Lang(l) => { self.setup_do(S::Lang(l)); return; }
-            R::Pick(i) => if was == P::Versions { s.version = s.versions.as_ref().and_then(|v| v.as_ref().ok()?.get(i)?["version"].as_str().map(String::from)) } else { s.pick = i }, R::Sure(b) => s.sure = b, R::Kind(k) => if was == P::Parts { s.room.kind = k } else { s.kind = k },
+            R::Pick(i) => if was == P::Versions { s.version = s.versions.as_ref().and_then(|v| v.as_ref().ok()?.get(i)?["version"].as_str().map(String::from)) } else { s.pick = i }, R::Look => { s.looked = false; s.why = Value::Null; look = true; } R::Sure(b) => s.sure = b, R::Kind(k) => if was == P::Parts { s.room.kind = k } else { s.kind = k },
             R::Way(w) => s.room.way = w, R::Slide(k) => s.slide(k), R::Row(at) => { s.room.row = Some(at); s.room.act = ""; s.said.clear(); } R::Act(a) => s.act(a),
             R::Part => { if !s.busy.is_empty() { return; } let Some((w, x)) = s.part_job() else { return }; s.busy = "part".into(); s.work = w; job = Some((w, x)); }
             R::Word(w) => { s.word = w; s.said.clear(); } R::Leave => { if !self.host.demo { self.host.job(|| { let _ = crate::host::root("rescue.leave", Value::Null); }); } return; }
@@ -139,7 +169,11 @@ impl Board {
             }
             P::Where => {
                 foot = (Some(R::Go(P::Home)), Some((t("Continue"), R::Go(P::How), Look::Main, ok))); let l = s.disks(); let v: Vec<View> = l.iter().enumerate().map(|(i, d)| { let small = d["size"].as_u64().unwrap_or(0) < 20_000_000_000; let x = line(("d", i), s.pick == i && !small, mark(sign(d), 22.0), d["model"].as_str().unwrap_or("").into(), format!("{} · {}", tell(d), if small { t("Too small: 20 GB are needed") } else { holds(d) }), if small { 0 } else { set(&mut a, R::Pick(i)) }); if small { x.alpha(0.5) } else { x } }).collect();
-                ("hard-drive.fill", t("Select a Disk"), t("What is on the disk stays until you confirm."), if !s.looked { wait() } else if v.is_empty() { none("No disk was found", "Connected disks appear here automatically.") } else { list(v) })
+                ("hard-drive.fill", t("Select a Disk"), t("What is on the disk stays until you confirm."), if !s.looked { wait() } else if v.is_empty() && s.why.is_object() {
+                    let (n, d) = reason(s.why["why"].as_str().unwrap_or("")); let l: Vec<View> = s.why["lines"].as_array().into_iter().flatten().filter_map(|l| l.as_str()).map(|l| text(l.to_string(), 12.0).mono().lead(1.45).col(Tone::Text2).fill_w()).collect();
+                    scroll(column().gap(14.0).align(Side::Fill).fill_w().pad(20.0).add(row().gap(13.0).align(Side::Start).fill_w().add(symbol("hard-drives", 30.0).col(Tone::Text3)).add(column().gap(5.0).fill_w().add(text(t(n), 16.0).weight(600).fill_w()).add(text(t(d), 13.5).lead(1.5).col(Tone::Text2).fill_w())))
+                        .kids((!l.is_empty()).then(|| column().gap(3.0).align(Side::Fill).fill_w().pad(13.0).round(8.0).bg(Tone::Field).kids(l))).add(row().fill_w().gap(12.0).add(text(t("Connected disks appear here automatically."), 12.5).col(Tone::Text2).fill_w()).add(button(&t("Search again"), Look::Soft, set(&mut a, R::Look))))).fill().round(10.0).bg(Tone::Card).border(1.0, Tone::Line)
+                } else if v.is_empty() { none("No disk was found", "Connected disks appear here automatically.") } else { list(v) })
             }
             P::How => { foot = (Some(R::Go(P::Where)), Some((t("Continue"), R::Go(P::Sure), Look::Main, ok))); let d = s.disk(); ("hard-drive.fill", t("How should astraOS be installed?"), format!("{} · {}", d["model"].as_str().unwrap_or(""), tell(&d)), room::how(s, &mut a, inner, &warn)) }
             P::Parts => { foot = (Some(R::Go(P::How)), Some((t("Continue"), R::Go(P::Sure), Look::Main, ok))); let d = s.disk(); ("sliders-horizontal", t("Manage partitions"), format!("{} · {}", d["model"].as_str().unwrap_or(""), tell(&d)), room::parts(s, &mut a, inner)) }

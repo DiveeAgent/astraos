@@ -4,6 +4,7 @@ state film = none           // [x, w, h, touch] while it is on
 state asking = false
 state wrong = ""
 state refit = false
+state silent = false         // its sound stays away from here
 state trim = false           // it became smaller than wanted: no empty edges beside the picture
 var eye = none
 var from = none             // where a finger went down, and when
@@ -15,14 +16,14 @@ func shown() { return film != none or asking }
 func see() { if not ("screen" in (phone()?.can ?? [])) { alert("The phone does not show its screen", "Turn on “The screen of the phone” in MyAstra on your phone."); return }; open("glass"); if not shown() { begin() } }
 func begin() {
     asking = true; wrong = ""; spawn {
-        try { let r = tell("screen", [most: 1600, fps: 60]); if not asking { return }; film = [x: r.x, w: r.w, h: r.h, touch: r.touch == true]; refit = true
+        try { let r = tell("screen", [most: 1600, fps: 60]); if not asking { return }; film = [x: r.x, w: r.w, h: r.h, touch: r.touch == true, sound: r.sound == true]; silent = false; refit = true
             eye = media.engine(picture: "live:phone", with: ["live"]) { e in if e.event == "gone" { eye = none } }; eye.do("loadfile", r.path, "replace")
         } catch e { if asking { wrong = str(e).t() } }; asking = false
     }
 }
 func end() { asking = false; if film != none { film = none; spawn { try tell("screen", [on: false]) } }; if eye != none { eye.close(); eye = none } }
 /// Something new about the screen: it was turned, or the phone has ended it.
-func turned(s) { if film == none or s == none or s.x != film.x { return }; if s.on != true { end(); wrong = "The phone does not show its screen any more"; return }; if s.w != film.w or s.h != film.h { film = [x: film.x, w: s.w, h: s.h, touch: film.touch]; refit = true } }
+func turned(s) { if film == none or s == none or s.x != film.x { return }; if s.on != true { end(); wrong = "The phone does not show its screen any more"; return }; if s.w != film.w or s.h != film.h { film = [x: film.x, w: s.w, h: s.h, touch: film.touch, sound: film.sound]; refit = true } }
 
 /// To the phone, in the order it was done here; letters that wait go together.
 func send(what, with) {
@@ -45,7 +46,7 @@ window glass "Screen of the phone", width: 384, height: 888, minWidth: 260, minH
     if trim and film != none { let k = min((win.width - 24) / film.w, (win.height - 108) / film.h); let w = max(260, (film.w * k).round() + 24); let h = (film.h * k).round() + 108; let off = abs(w - win.width) + abs(h - win.height) > 3; spawn { trim = false; if off { win.resize(w, h) } } }
     let iw = win.width - 24; let ih = win.height - 108; let can = film?.touch == true
     column(gap: 0, align: .center) {
-        row { gap(); text(phone()?.name ?? t("Phone"), 13).weight(600).lines(1); gap() }.height(52).padding(90, 0)
+        row { stack { }.size(90, 1); gap(); text(phone()?.name ?? t("Phone"), 13).weight(600).lines(1); gap(); stack { if film?.sound == true { iconButton(silent ? "speaker-x" : "speaker-high", tip: silent ? "Sound on" : "Sound off") { silent = not silent; try tell("hush", [on: silent]) } } }.size(90, 40) }.height(52)
         if film != none { let k = min(iw / film.w, ih / film.h); let w = film.w * k; let h = film.h * k
             stack { image("live:phone").frame(w, h).round(12).onDrag { d in if can { finger(d, w, h) } }.onAlt { if can { send("key", [k: "back"]) } }.onWheel { d in if can { wheel(d, w, h) } }.onKey("any") { k in if can { typed(k) } }.onKey("cmd+v") { let s = try clip.get() ?? ""; if can and s != "" { send("type", [text: s]) } } }.fill()
         } else if asking { column(gap: 16, align: .center) { gap(); ring(none, 34); heading("Allow on the Phone"); small("Allow screen sharing on your phone. Confirmation is required every time.").center().frame(240); gap() }.fill() }

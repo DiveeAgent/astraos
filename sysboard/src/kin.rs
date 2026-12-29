@@ -5,7 +5,12 @@ use crate::conf::{home, Conf};
 use std::process::{Command, Stdio};
 
 /// GTK 3: only the colour; the rest is our theme (image/root/usr/share/themes).
-fn three(accent: &str, ink: &str) -> String { format!("/* written by astraOS */\n@define-color accent_bg_color {accent};\n@define-color accent_color {accent};\n@define-color accent_fg_color {ink};\n@define-color theme_selected_bg_color {accent};\n") }
+fn three(accent: &str, ink: &str) -> String { format!("/* written by astraOS */\n@define-color accent_bg_color {accent};\n@define-color accent_color {accent};\n@define-color accent_fg_color {ink};\n@define-color theme_selected_bg_color {accent};\n{}", three_lights()) }
+/// The same three lights where our theme is not there: a program in a sandbox has the one of GTK.
+fn three_lights() -> String {
+    let mut o = String::from("headerbar button.titlebutton, .titlebar button.titlebutton { min-width: 13px; min-height: 13px; padding: 0; margin: 0 4px; border: 0; border-radius: 99px; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none; -gtk-icon-effect: none; background-image: none; }\n");
+    for (n, (c, k)) in ["close", "minimize", "maximize"].iter().zip(crate::board::LIGHTS) { o += &format!("headerbar button.titlebutton.{n}, .titlebar button.titlebutton.{n} {{ background-color: #{c:06x}; color: #{k:06x}; }}\n"); } o + "headerbar:backdrop button.titlebutton, .titlebar:backdrop button.titlebutton { background-color: alpha(currentColor, .22); color: transparent; }\nheaderbar:backdrop button.titlebutton:hover, .titlebar:backdrop button.titlebutton:hover { background-color: alpha(currentColor, .4); }\n"
+}
 /// GTK 4 and Adwaita's own programs, which know no themes: their colours by name, their shapes, and the three lights.
 fn four(accent: &str, ink: &str, dark: bool) -> String {
     let p = |a: &'static str, b: &'static str| if dark { b } else { a }; let (win, side, card, view, menu, text) = (p("#f7f7f8", "#1b1b1e"), p("#f0f0f2", "#212124"), p("#ffffff", "#252528"), p("#ffffff", "#1f1f22"), p("#fbfbfc", "#2a2a2d"), p("rgba(23,22,26,.96)", "rgba(255,255,255,.96)"));
@@ -14,14 +19,17 @@ fn four(accent: &str, ink: &str, dark: bool) -> String {
     o += "window.csd { border-radius: 14px; }\nheaderbar { box-shadow: none; }\nbutton:not(.circular):not(.pill) { border-radius: 10px; }\nentry { border-radius: 7px; }\npopover > contents { border-radius: 12px; }\n.card, list.boxed-list { border-radius: 10px; }\n";
     // programs of GTK 4 without Adwaita's library do not ask for colours by name
     o += &format!("window.background {{ background-color: {win}; color: {text}; }}\nheaderbar {{ background: {win}; color: {text}; }}\ntextview, textview > text, listview, columnview, .view {{ background-color: {view}; color: {text}; }}\nbutton.suggested-action, switch:checked, check:checked, radio:checked, progressbar > trough > progress, scale > trough > highlight {{ background-color: {accent}; background-image: none; border-color: {accent}; color: {ink}; }}\nnotebook > stack {{ background-color: {view}; }}\nnotebook > header.top > tabs > tab:checked {{ box-shadow: inset 0 -3px {accent}; }}\n");
-    o += "windowcontrols button { min-width: 13px; min-height: 13px; padding: 0; margin: 0 4px; border: 0; border-radius: 99px; box-shadow: none; -gtk-icon-size: 9px; transition: 160ms; }\nwindowcontrols button image { background: none; box-shadow: none; padding: 0; }\n";
-    for (n, (c, k)) in ["close", "minimize", "maximize"].iter().zip(crate::board::LIGHTS) { o += &format!("windowcontrols button.{n} {{ background: #{c:06x}; color: #{k:06x}; }}\nwindow:backdrop windowcontrols button.{n} {{ background: alpha({text}, .22); color: transparent; }}\n"); } o
+    // (GTK makes a button as tall as the bar: the round thing is painted into its middle)
+    o += "windowcontrols { border-spacing: 0; }\nwindowcontrols.start:not(.empty) { margin: 0 9px 0 9px; }\nwindowcontrols button { min-width: 21px; min-height: 21px; padding: 0; margin: 0; border: 0; border-radius: 0; box-shadow: none; outline: none; background: none; -gtk-icon-size: 9px; transition: none; }\nwindowcontrols button image, windowcontrols button:hover image, windowcontrols button:active image { background: none; box-shadow: none; padding: 0; min-width: 0; min-height: 0; }\n";
+    let round = |c: &str| format!("radial-gradient(circle 7px at center, {c} 6.1px, transparent 6.9px)"); for (n, (c, k)) in ["close", "minimize", "maximize"].iter().zip(crate::board::LIGHTS) { o += &format!("windowcontrols button.{n}, windowcontrols button.{n}:hover, windowcontrols button.{n}:active {{ background: {}; color: #{k:06x}; }}\nwindow:backdrop windowcontrols:not(:hover) button.{n} {{ background: {}; color: transparent; }}\n", round(&format!("#{c:06x}")), round(&format!("alpha({text}, .22)"))); } o
 }
 /// Qt, through our style for it (tools/qt): the colours stand in the first line.
 fn qt(accent: &str, ink: &str, dark: bool) -> String {
     let p = |a: &'static str, b: &'static str| if dark { b } else { a }; let col = [("win", p("#f7f7f8", "#1b1b1e")), ("view", p("#ffffff", "#1f1f22")), ("side", p("#f0f0f2", "#212124")), ("text", p("#17171a", "#f5f5f7")), ("dim", p("#7a7a80", "#909096")), ("soft", p("#e6e6e9", "#303033")), ("hover", p("#dcdce0", "#3b3b3f")), ("line", p("#dedee2", "#343438")), ("menu", p("#fbfbfc", "#2a2a2d")), ("accent", accent), ("ink", ink), ("m", p("black", "white")), ("k", if ink == "#ffffff" { "white" } else { "black" })];
     let mut s = QT.to_string(); for (n, c) in col { s = s.replace(&format!("@{n};"), &format!("{c};")).replace(&format!("@{n} "), &format!("{c} ")).replace(&format!("@{n}."), &format!("{c}.")); } format!("/* written by astraOS: {} */\n{s}", col.iter().filter(|c| c.1.starts_with('#')).map(|(n, c)| format!("{n}={c}")).collect::<Vec<_>>().join(" "))
 }
+/// Where the buttons of a window are, in the words of GTK.
+pub const LAYOUT: &str = "close,minimize,maximize:";
 const QT: &str = include_str!("qt.qss");
 fn put(p: &str, t: &str) { let p = home().join(".config").join(p); if std::fs::read_to_string(&p).is_ok_and(|o| o == t || !o.contains("astraOS")) { return; } let _ = std::fs::create_dir_all(p.parent().unwrap()); let _ = std::fs::write(p, t); }
 /// Our pointers as a theme that GTK, Qt and Firefox read (the format of Xcursor).

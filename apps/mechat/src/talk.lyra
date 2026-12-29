@@ -1,0 +1,206 @@
+// A conversation: what is loaded of it, and how it is shown.
+state lit = ""; var litAt = 0      // the message that one was led to
+state aim = ""                     // where the list goes to
+state hover_ = ""                  // the message under the pointer
+state tapping = ""                 // the one that gets a reaction
+state below = true                 // the end of the list is in sight
+state fresh = 0                    // how many came while one read further up
+state open_ = [:]                  // what was blown free of its ink
+state told = [:]                   // translations, by message
+state voice_ = Player(picture: ""); state playing = ""
+
+func go(id, near = none) {
+    if id == "" { return }
+    making = none; if talk != none and talk.id == id { if near != none { jump(near) }; return }
+    leaveDraft(); at = id
+    try {
+        let c = chats.find({ it.id == id }); let n = c?.unread ?? 0; let r = near == none ? ask("open", [chat: id, most: max(60, min(300, n + 10))]) : ask("open", [chat: id, most: 80, to: near])
+        if at != id { return }
+        var mark = none; if n > 0 and near == none { let l = r.list.filter({ not it.mine and not (it.t in ["sys", "gone"]) }); if l.count > 0 { mark = l[max(0, l.count - n)].id } }
+        talk = [id: id, room: r.room, msgs: r.list, more: r.more, later: r.later ?? [], mark: mark, marks: n, busy: false, turn: uuid(), cut: near != none]
+        words = drafts[id] ?? ""; has = words.trim() != ""; reply_ = none; edit_ = none; peek_ = none; hover_ = ""; tapping = ""; below = near == none; fresh = 0; aim = near ?? ""; tray = ""; ideas = []; party_ = none; callOut = none
+        if near != none { lit = near; litAt = now() }
+        if panel != none { about_() }
+        seen_(); win.focus("words")
+        // (an effect that came while one was away)
+        if n > 0 and near == none and r.room.state == "in" { let m = r.list.drop(max(0, r.list.count - n)).filter({ not it.mine and it.effect in FULL }).last; if m != none { spawn { sleep(0.6); fete(m) } } }
+    } catch e { if at == id { at = talk?.id ?? "" }; oops(e) }
+}
+func shut() { leaveDraft(); at = ""; talk = none; panel = none; seen_() }
+func leaveDraft() { if talk != none and edit_ == none { if words.trim() == "" { drafts.remove(talk.id) } else { drafts[talk.id] = words } }; if rec != none { drop_() } }
+func older() {
+    let k = talk; if k == none or k.busy or not k.more or k.msgs.empty { return }
+    k.busy = true; try { let r = ask("open", [chat: k.id, before: k.msgs[0].id, most: 60]); let had = k.msgs.map({ it.id }); k.msgs = r.list.filter({ not (it.id in had) }) + k.msgs; k.more = r.more } catch e { oops(e) }; k.busy = false
+}
+/// From the end once more, when one had gone far up.
+func again() { let k = talk; if k == none { return }; let r = try ask("open", [chat: k.id, most: 60]); if r == none or talk != k { return }; k.msgs = r.list; k.more = r.more; k.later = r.later ?? []; k.cut = false; k.turn = uuid(); below = true; fresh = 0 }
+func jump(id) { let k = talk; if k == none { return }; if not k.msgs.some({ it.id == id }) { let r = try ask("open", [chat: k.id, to: id, most: 80]); if r == none or not r.list.some({ it.id == id }) { hint_(t("That message is not here any more")); return }; k.msgs = r.list; k.more = r.more; k.cut = true; k.turn = uuid(); below = false }; aim = ""; aim = id; lit = id; litAt = now() }
+func bottom() { if talk == none { return }; fresh = 0; if talk.cut { again() } else if not talk.msgs.empty { aim = ""; aim = "end" }; below = true }
+func msg_(id) { return talk == none ? none : talk.msgs.find({ it.id == id }) }
+
+/// A message came, or one changed.
+func take(chat, m) {
+    let l = typers[chat]; if l != none and l[m.who] != none { l.remove(m.who); typers = typers.merge([:]) }
+    let k = talk; if k == none or chat != k.id { return }
+    let i = k.msgs.findIndex({ it.id == m.id })
+    if i != none { let o = k.msgs[i]; m.born = o.born; k.msgs[i] = m; if (m.votes ?? [:]).count > (o.votes ?? [:]).count and m.t == "poll" { k.msgs = k.msgs.filter({ true }) }; if m.t == "game" and (m.moves ?? []).count > (o.moves ?? []).count { let w = play_of(m); if w.over { if w.won != none { fete([effect: "confetti", id: m.id]) } } else if set_.sound and not m.moves.last.who == mine_() { try board.ask("sound", "came") } }; return }
+    if m.t == "gone" or k.cut and not m.mine { return }
+    if k.cut { again(); return }
+    m.born = now(); k.msgs.add(m); if (k.later ?? []).some({ it.id == m.id }) { k.later = k.later.filter({ it.id != m.id }) }
+    if m.mine { k.mark = none; bottom() } else { if not below and not (m.t in ["sys", "named"]) { fresh += 1 }; if front and set_.sound and not (m.t in ["sys", "named"]) { try board.ask("sound", "came") }; ideas = [] }
+    if front or m.mine { fete(m) }
+    if k.msgs.count > 400 and below { k.msgs = k.msgs.drop(k.msgs.count - 200); k.more = true }
+}
+let FULL = ["balloons", "confetti", "fireworks", "hearts", "snow", "echo"]
+let LONG = [balloons: 6.6, confetti: 5.4, fireworks: 7, hearts: 5.6, snow: 8.4, echo: 5]
+func fete(m) { if me?.conf?.effects == false or not (m.effect in FULL) { return }; party_ = [what: m.effect, id: uuid(), seed: floor(now() * 1000) % 9000, words: m.effect == "echo" ? (m.text ?? "").slice(0, 60) : "", till: now() + LONG[m.effect]] }
+
+// What one does with a message
+let TAPS = ["❤️", "👍", "👎", "😂", "‼️", "❓"]
+func react(m, s) { tapping = ""; let mine = m.reacts != none and m.reacts[mine_()] == s; order("send", [chat: talk.id, body: [t: "react", of: m.id, emoji: mine ? "" : s]]) }
+func reactAny(m) { let s = emoji.pick(); if s != none { react(m, s) } else { tapping = "" } }
+func answer(m) { edit_ = none; reply_ = m; win.focus("words") }
+func young(m) { return m.mine and m.seq != none and now() - m.time < 3500 }
+func canEdit(m) { return young(m) and m.t == "text" }
+func edit(m) { reply_ = none; kept_ = words; edit_ = m; words = m.text; has = true; win.focus("words") }
+func unsend(m) { order("drop", [chat: talk.id, id: m.id]) }
+func copy_(m) { clip.set(plainText(m)); hint_(t("Copied")) }
+/// A file of a message, fetched if need be.
+func file_(m, i = 0) { let f = m.files[i]; if (f.path ?? "") != "" { return f.path }; let k = m.id + str(i); if parts[k] != none { return none }; parts[k] = 0; try { let p = ask("fetch", [chat: m.chat ?? talk.id, id: m.id, n: i]); f.path = p; parts.remove(k); return p } catch e { parts.remove(k); if str(e) != "busy" { oops(e) }; return none } }
+func keep_(m) {
+    let l = m.files ?? []; if l.count == 1 { let p = file_(m); if p == none { return }; let to = files.save(l[0].name, from: files.folder(m.t == "pic" ? "Pictures" : "Downloads")); if to != none { try { files.copy(p, to); hint_(t("Saved")) } catch e { oops(e) } }; return }
+    let d = files.pick(folder: true, title: "Save to"); if d == none { return }; for i, f in l { let p = file_(m, i); if p != none { try files.copy(p, files.free(d + "/" + f.name)) } }; hint_(t("{} files saved", l.count))
+}
+func toPhotos(m) { let d = files.folder("Pictures"); var n = 0; for i, f in m.files { let p = file_(m, i); if p != none { try { files.copy(p, files.free(d + "/" + f.name)); n += 1 } catch e { oops(e) } } }; if n > 0 { hint_(t("In your Photos")) } }
+func openFile(m, i = 0) { let p = file_(m, i); if p != none { try { board.ask("open", [path: p]) } catch e { oops(e) } } }
+func retry(m) { m.state = "sending"; order("retry", [chat: talk.id, id: m.id]) }
+func translate(m) { let id = m.id; told[id] = "…"; told = told.merge([:]); try { let s = board.ask("miria.write", [how: "Translate what the person writes into the language with the code '" + app.lang + "'. Answer with the translation only.", text: plainText(m)]); told[id] = s } catch e { told.remove(id); oops(e) }; told = told.merge([:]) }
+
+component msgMenu(m) { let real = not (m.t in ["gone", "sys", "lost", "named"])
+    if m.state == "failed" { command("Send Again", symbol: "arrow-clockwise") { retry(m) }; command("Delete", symbol: "trash", red: true) { unsend(m) }; line() }
+    if m.state == "sending" { command("Do not send", symbol: "x-circle") { unsend(m) } }
+    if real and m.seq != none {
+        command("Reply", symbol: "arrow-bend-up-left") { answer(m) }
+        submenu("React", symbol: "smiley") { for s in TAPS { let e = s; command(e) { react(m, e) } }; command("Other…") { reactAny(m) } }
+        if plainText(m) != "" { command("Copy", symbol: "copy") { copy_(m) } }
+        if canEdit(m) { command("Edit", symbol: "pencil-simple") { edit(m) } }
+        if m.t != "game" { command("Forward…", symbol: "arrow-bend-up-right") { form = [kind: "forward", msg: m, picks: [], find: "", text: ""] } }
+        if m.files != none and m.t != "sticker" and m.t != "card" { command("Save…", symbol: "download-simple") { keep_(m) }; if m.t == "pic" { command("Add to Photos", symbol: "images") { toPhotos(m) } } }
+        if m.t == "sticker" and not m.mine { command("Keep this sticker", symbol: "sticker") { let p = file_(m); if p != none { keepSticker(p) } } }
+        if m.effect in FULL { command("Play the effect again", symbol: "sparkle") { fete(m) } }
+        if m.t == "text" { line(); command("Add to Notes", symbol: "note") { toNotes(m.text) }; command("Remind Me…", symbol: "bell-ringing") { toTasks(m.text) }; command("New Event…", symbol: "calendar-blank") { let s = m.text; form = eventForm(); form.name = s.slice(0, 80); form.own = true }; if not m.mine { command("Translate with Miria", symbol: "translate") { translate(m) } } }
+        if young(m) { line(); command("Take Back", symbol: "arrow-counter-clockwise", red: true) { unsend(m) } }
+    }
+}
+
+/// How large a picture is shown.
+func sized(f, W, H) { let w = f.w ?? 0; let h = f.h ?? 0; if w < 1 or h < 1 { return [min(W, 240), 180] }; let k = min(W / w, H / h); return [round(max(min(W, 140), min(W, w * k))), round(max(90, min(H, h * k)))] }
+func wide() { return win.width - 312 - (panel != none ? 301 : 0) }
+func look_c(c) { return LOOKS[c.own?.look ?? "green"] ?? LOOKS.green }
+
+/// The words of a message: links can be pressed, who is called stands out.
+func bits(m, c) {
+    let s = m.text ?? ""; if not s.has("http") and not s.has("www.") and (m.at ?? []).empty { return [[text: s]] }
+    let names = (m.at ?? []).map({ "@" + (people[it]?.name ?? "") }).filter({ it.count > 1 }); let o = []; var run = ""
+    for n, l in s.split("\n") { if n > 0 { run += "\n" }; for i, w in l.split(" ") { if i > 0 { run += " " }; if w.starts("https://") or w.starts("http://") or w.starts("www.") { if run != "" { o.add([text: run]); run = "" }; o.add([text: w, link: w.starts("www.") ? "https://" + w : w, color: c]) } else { run += w } } }
+    if run != "" { o.add([text: run]) }
+    for n in names { let p = []; for b in o { if b.link != none or b.bold == true or not b.text.has(n) { p.add(b) } else { let i = b.text.index(n); if i > 0 { p.add([text: b.text.slice(0, i)]) }; p.add([text: n, bold: true]); let r = b.text.slice(i + n.count); if r != "" { p.add([text: r]) } } }; o = p }
+    return o
+}
+func goTo(u) { if confirm_link(u) { board.ask("url", u) } }
+func confirm_link(u) { return u.starts("https://") or u.starts("http://") }
+
+component quote_(m, W) { let r = msg_(m.re); let g = r == none ? [symbol: "", text: t("An earlier message")] : gist(r)
+    row { if m.mine { gap() } else { gap(talk.room.group ? 42 : 8) }
+        row(gap: 6) { symbol("arrow-bend-up-left", 12).color(.text3); if r != none { text(short_(r.who), 12).weight(600).color(.text2).lines(1) }; if g.symbol != "" { symbol(g.symbol, 12).color(.text2) }; text(g.text, 12).lines(1).color(.text2) }.padding(11, 5).round(14).border(.line, 1).maxWidth(W * 0.8).opacity(0.9).press(0.97).onTap { jump(m.re) }
+        if not m.mine { gap() } else { gap(8) } }.padding(bottom: 3)
+}
+/// What the others felt about it: at the corner of the bubble.
+component taps(m) { let o = [:]; for w, e in m.reacts { o[e] = (o[e] ?? []) + [w] }
+    row(gap: 3) { for e, l in o { let s = e; let own = mine_() in l; row(gap: 3) { text(e, 12.5); if l.count > 1 { text(l.count, 11).weight(600).digits().color(own ? #ffffff : .text2) } }.padding(6, 3).round(13).background(own ? look_c(talk.room)[0] : .card).border(.window, 2).press(0.86).tip(l.map({ name_(it) }).join(", ")).onTap { react(m, s) }.id(e).enter(.pop).exit(.pop) } }
+}
+component tapBar(m) { row(gap: 1) { for i, s in TAPS { let e = s; stack { text(e, 20) }.size(35, 35).round(18).background(m.reacts != none and m.reacts[mine_()] == e ? .accent.fade(0.3) : .clear).hover().press(0.78).onTap { react(m, e) }.id(e).enter(.pop).delay(i * 0.025) }; iconButton("plus", tip: "Other…") { reactAny(m) }; iconButton("x", tip: "Close") { tapping = "" } }.padding(6, 4).round(22).glass(.panel).border(.line, 1).shadow(18, 6) }
+component hoverBar(m) { row(gap: 0) {
+    stack { symbol("smiley", 17).color(.text2) }.size(27, 27).round(14).hover().tip("React").onTap { tapping = tapping == m.id ? "" : m.id }
+    stack { symbol("arrow-bend-up-left", 16).color(.text2) }.size(27, 27).round(14).hover().tip("Reply").onTap { answer(m) }
+    stack { symbol("dots-three", 17).color(.text2) }.size(27, 27).round(14).hover().tip("More").menu { msgMenu(m) }
+} }
+
+/// How far one's last message has come.
+component state_(m, c) {
+    if m.state == "failed" { row(gap: 5) { text(t("Not delivered"), 11).weight(600).color(.red); text(m.why == none ? "" : m.why.t(), 11).color(.text2).lines(1) } }
+    else if m.state == "sending" { let k = parts[m.id + "0"]; text(k != none and k < 1 ? t("Sending… {}%", round(k * 100)) : t("Sending…"), 11).color(.text3).digits() }
+    else if c.group { let l = c.people.filter({ it.id != mine_() and (it.seen ?? 0) >= m.seq }); if not l.empty { row(gap: 5) { text(l.count == c.people.count - 1 ? t("Read by everybody") : t("Read"), 11).weight(550).color(.text2); row(gap: -4) { for p in l.take(6) { face(p.id, 15).tip(name_(p.id)).id(p.id).enter(.pop) } } }.enter(.fade) } else { text(t("Sent"), 11).color(.text3) } }
+    else { let p = c.people.find({ it.id != mine_() }); text(t((p?.seen ?? 0) >= m.seq ? "Read" : (p?.got ?? 0) >= m.seq ? "Delivered" : "Sent"), 11).weight(550).color(.text2).roll() }
+}
+
+component bubble(m, top, end, c, W) { let group = c.group; let mine = m.mine; let new = m.born != none and now() - m.born < 2
+    if m.t in ["sys", "named"] { row { gap(); text(happened(m), 11.5).color(.text2).lines(3).center().maxWidth(W); gap() }.padding(0, 6) }
+    else if m.t == "gone" { row { if mine { gap() } else { gap(group ? 42 : 8) }; text(mine ? t("You took back a message") : t("{} took back a message", short_(m.who)), 11.5).italic().color(.text3); if not mine { gap() } else { gap(8) } }.padding(0, 4) }
+    else {
+        let n = m.t == "text" and m.re == none and m.link == none ? signs(m.text) : none; let tapsUp = not (m.reacts ?? [:]).empty; let on = hover_ == m.id and m.seq != none
+        column(gap: 0, align: .fill) {
+            if group and top and not mine { row { gap(47); text(name_(m.who), 11).weight(550).color(.text2).lines(1) }.padding(bottom: 2) }
+            if m.re != none { quote_(m, W) }
+            row(gap: 6, align: .end) {
+                if mine { gap(); if on { hoverBar(m).enter(.fade) }; if m.state == "failed" { stack { symbol("warning-circle.fill", 20).color(.red) }.size(24, 30).tip("Send Again").onTap { retry(m) } } }
+                else if group { if end { face(m.who, 30).tip(name_(m.who)).onTap { person_(m.who) } } else { gap(30) } }
+                stack {
+                    body_(m, c, n, end, W).enter(not new ? .none : m.effect in ["slam", "loud", "soft"] and me?.conf?.effects != false ? (m.effect == "slam" ? .slam : m.effect == "loud" ? .loud : .soft) : n != none or m.t == "sticker" ? .pop : .zoom)
+                    if tapsUp { taps(m).at(mine ? 0 : 1, 0).offset(mine ? -12 : 12, -16) }
+                    if tapping == m.id { tapBar(m).at(mine ? 1 : 0, 0).offset(0, -46).enter(.pop).exit(.fade) }
+                }.tip(fullTime(m.time))
+                if not mine { if on { hoverBar(m).enter(.fade) }; gap() }
+            }
+            if told[m.id] != none { row { gap(group ? 47 : 10); row(gap: 7, align: .start) { symbol("translate", 13).color(.text2); text(told[m.id], 13).color(.text2).lines(40).maxWidth(W - 40) }.padding(11, 6).round(14).border(.line, 1); gap() }.padding(top: 4).enter(.down) }
+            if m.edited != none { row { if mine { gap() } else { gap(group ? 47 : 12) }; text("Edited", 11).weight(600).color(.accent).tip((m.was ?? []).join("\n↓\n")).onTap { form = [kind: "was", msg: m] }; if not mine { gap() } else { gap(8) } }.padding(top: 2) }
+        }.padding(top: (top ? 9 : 2) + (tapsUp ? 13 : 0)).background(lit == m.id ? .accent.fade(0.13) : .clear).round(14)
+        .onHover { over in if over { hover_ = m.id } else if hover_ == m.id { hover_ = "" } }
+        .onDouble { if m.seq != none { tapping = m.id } }.context { msgMenu(m) }
+    }
+}
+
+func under(c) { let w = writing(c); if not w.empty { return c.group ? t("{} is writing…", short_(w[0])) : t("writing…") }; return c.group ? t("{} people", c.people.count) : "" }
+component head_() { let c = talk.room; let s = under(c)
+    row(gap: 4) { gap(78)
+        row { gap(); row(gap: 10) { chatFace(c, 34); column(gap: 0) { row(gap: 5) { text(title_(c), 14).weight(600).lines(1); if not c.group { seal(other(c)) }; if c.own?.mute == true { symbol("bell-slash.fill", 11).color(.text2) } }; if s != "" { text(s, 11.5).color(writing(c).empty ? .text2 : .accent).lines(1) } } }.padding(10, 5).round(13).hover().press(0.98).onTap { about_() }; gap() }.fillWidth()
+        iconButton("info", tip: "Details", on: panel != none) { about_() }
+    }.height(56).padding(10, 0).titlebar()
+}
+component back_(c) { let b = BACKS[c.own?.back ?? ""]; if b != none { stack { gap() }.fill().background(gradient(app.dark ? b[2] : b[0], app.dark ? b[3] : b[1], kind: "slant")) } }
+component later__(m, W) { row(gap: 8, align: .end) { gap(); column(gap: 3, align: .end) { row(gap: 7) { symbol("clock", 14).color(.text2); text(gist(m).text, set_.size).lines(6).color(.text2) }.padding(14, 8).round(18).border(.text3, 1.2).maxWidth(W); text(t("Goes out {}", fullTime(m.at)), 11).color(.text2) } }.padding(top: 8).context { command("Send Now", symbol: "paper-plane-tilt") { sendNow(m) }; command("Delete", symbol: "trash", red: true) { order("drop", [chat: talk.id, id: m.id]); talk.later = talk.later.filter({ it.id != m.id }) } } }
+
+component talk_() { let k = talk; let c = k.room; let W = max(220, min(540, (wide() - 60) * 0.7)); let asked = c.state == "asked"
+    column(gap: 0, align: .fill) {
+        head_(); divider()
+        stack {
+            back_(c)
+            scroll(end: true, to: aim, onEnd: { x in below = x; if x { fresh = 0; if aim == "end" { aim = "" } } }) { column(gap: 0, align: .fill) {
+                gap(12)
+                if k.more { row { gap(); ring(none, 18); gap() }.height(40).id("older").onShow { older() } }
+                else { row { gap(); column(gap: 7, align: .center) { chatFace(c, 74); text(title_(c), 17).weight(600).lines(1); row(gap: 6) { symbol("lock-simple.fill", 11).color(.text3); text(t("Only the people here can read what you write."), 11.5).color(.text2) } }; gap() }.padding(0, 14) }
+                let l = k.msgs; let n = l.count; var was = none; let mineLast = l.filter({ it.mine and not (it.t in ["sys", "named", "gone"]) }).last
+                for i in 0..n { let m = l[i]; let after = i + 1 < n ? l[i + 1] : none
+                    let pause = was == none or m.time - was.time > 3600 or not same(was.time, m.time)
+                    if pause { row(gap: 4) { gap(); text(dayText(m.time), 11).weight(600).color(.text2); text(when(m.time, as: "time"), 11).color(.text2).digits(); gap() }.padding(0, 10).id("d" + m.id).enter(.none) }
+                    if m.id == k.mark { row(gap: 10) { stack { divider() }.fillWidth(); text(k.marks == 1 ? t("One new message") : t("{} new messages", k.marks), 11.5).weight(600).color(.accent); stack { divider() }.fillWidth() }.padding(4, 8).id("mark") }
+                    let quiet = { x in x == none or x.t in ["sys", "named", "gone"] }
+                    let top = pause or quiet(was) or was.who != m.who or m.id == k.mark
+                    let end = quiet(after) or after.who != m.who or after.time - m.time > 3600 or not same(after.time, m.time) or after.id == k.mark or after.re != none
+                    bubble(m, top, end, c, W).id(m.id).enter(.none).exit(.zoom)
+                    if mineLast != none and m.id == mineLast.id { row { gap(); state_(m, c); gap(8) }.padding(top: 3).id("state").enter(.fade) } else if m.mine and m.state == "failed" { row { gap(); state_(m, c); gap(8) }.padding(top: 3).id("bad" + m.id) }
+                    was = m }
+                for m in k.later { let x = m; later__(x, W).id("later" + x.id).enter(.zoom).exit(.fade) }
+                for w in writing(c) { let x = w; row(gap: 6, align: .end) { if c.group { face(x, 30) }; typing().padding(14, 12).background(.card).round(18).tail(.left).enter(.zoom); gap() }.padding(top: 9).id("types" + x).enter(.none).exit(.fade) }
+                stack { gap() }.height(14).id("end")
+            }.padding(18, 0) }.fill().id(k.turn)
+            if party_ != none { party(party_.what, party_.seed, words: party_.words).fill().id(party_.id).enter(.none).exit(.fade) }
+            if not below or k.cut { stack { stack { symbol("caret-down", 18).color(.text) }.size(38, 38).round(19).glass(.panel).border(.line, 1).shadow(14, 5); if fresh > 0 { count_(fresh).at(0.5, 0).offset(0, -9) } }.size(38, 38).at(1, 1).offset(-18, -14).press(0.9).enter(.pop).exit(.pop).onTap { bottom() } }
+            if tray != "" { trayBox().at(0, 1).offset(12, -8) }
+            if callOut != none and not callable().empty { callBox().at(0, 1).offset(56, -6).enter(.pop).exit(.fade) }
+        }.fill()
+        if asked { divider(); column(gap: 10, align: .center) { text(c.group ? t("{} would like to have you in this group.", name_(c.by)) : t("{} would like to write to you.", title_(c)), 13.5).weight(600).lines(2).center(); small("They do not see that you have read this until you accept.").center(); row(gap: 9) { button("Block", style: .red) { block_(c) }; button("Delete") { let x = c.id; shut(); order("turn", [chat: x, to: "out"]) }; button("Accept", style: .main) { accept(c) } } }.padding(20, 16) }
+        else if c.state != "in" { divider(); row { gap(); text(t("You are not in this conversation any more"), 13).color(.text2); gap() }.height(56) }
+        else { writeBar() }
+    }.fill().onDrop { s in dropped(s) }
+}

@@ -18,8 +18,10 @@ func load() {
 }
 func store(n) { files.write("app:notes/" + n.id + ".json", [id: n.id, text: n.text, time: n.time, made: n.made, pin: n.pin, folder: n.folder, gone: n.gone].json()) }
 on news(what) { if what == "notes" { load() } }
-on start { load(); if notes.empty { hello() }; let l = shown(); if not l.empty { at = l[0].id } }
-on open(l) { for f in l { if f == "new" { create() } else if files.exists(f) { let n = create(); n.text = files.read(f); store(n) } } }
+var there = false
+on start { load(); if notes.empty { hello() }; let l = shown(); if not l.empty { at = l[0].id }; there = true }
+// (what comes from another app waits until the notes are there)
+on open(l) { for i in 0..80 { if there { break }; sleep(0.05) }; for f in l { if f == "new" { create() } else if files.exists(f) { let n = create(); n.text = files.read(f); store(n) } } }
 func hello() { let n = Note(id: uuid(), made: now(), time: now(), folder: "Personal", text: t("Welcome to Notes") + "\n\n" + t("Start writing. The first line becomes the title.") + "\n\n☐ " + t("Click a checkbox to mark it as done") + "\n☑ " + t("Completed item")); notes.add(n); store(n) }
 
 func title_(n) { let l = n.text.lines().find { not it.trim().empty } ?? ""; return l.empty ? t("New Note") : l.trim().slice(0, 80) }

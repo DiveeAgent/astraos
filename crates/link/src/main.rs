@@ -3,7 +3,7 @@
 //!
 //! The desktop talks to it over `$XDG_RUNTIME_DIR/astra-link.sock`, a line of
 //! JSON each way: {id, do, with} → {id, ok, with}. On its own it says {ev, …}.
-use link::{lines::Lines, net::Msg as M, site::Me, sync::{Engine, Places, KINDS}};
+use link::{chat::Chat, lines::Lines, net::Msg as M, site::Me, sync::{Engine, Places, KINDS}};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -26,10 +26,10 @@ fn base() -> String { home::site() }
 fn device() -> String { let n = std::fs::read_to_string("/etc/hostname").unwrap_or_default(); let n = n.trim(); if n.is_empty() { "astraOS".into() } else { n.into() } }
 
 /// The line to the server: hears at once when another device has changed something.
-fn live(me: Me, hub: Arc<Hub>, lines: Arc<Lines>, tx: Sender<Msg>, turn: u64) {
+fn live(me: Me, hub: Arc<Hub>, lines: Arc<Lines>, chat: Arc<Chat>, tx: Sender<Msg>, turn: u64) {
     use std::sync::atomic::Ordering::SeqCst; let (petal, phones) = lines.mine(&me); let mine = |h: &Hub| h.live.load(SeqCst) == turn; let mut wait = 2; while mine(&hub) {
-        if let Ok((mut w, pen)) = me.live(&petal.pair.open) { wait = 2; petal.line(Some(pen.clone())); phones.line(Some(pen.clone())); hub.set(|s| s["on"] = true.into()); let _ = tx.send(Msg::Look(None)); { let (pen, hub) = (pen.clone(), hub.clone()); std::thread::spawn(move || loop { std::thread::sleep(Duration::from_secs(25)); if hub.live.load(SeqCst) != turn { pen.close(); break; } if !pen.ping() { break; } }); }
-            while let Some(m) = w.read() { if !mine(&hub) { break; } if lines.hear(&m) { continue; } if let M::Text(t) = m { let Ok(v) = serde_json::from_str::<Value>(&t) else { continue }; match v["t"].as_str() { Some("sync") => { let _ = tx.send(Msg::Look(v["kind"].as_str().map(Into::into))); } Some("news") => { if v["with"].is_object() { hub.say(&json!({ "ev": "word", "with": v["with"] })); } else { let _ = tx.send(Msg::Look(Some("news".into()))); } } Some("who") => hub.set(|s| s["near"] = v["all"].clone()), _ => hub.say(&json!({ "ev": "live", "with": v })) } } } petal.line(None); phones.line(None); if mine(&hub) { hub.set(|s| s["on"] = false.into()); } }
+        if let Ok((mut w, pen)) = me.live(&petal.pair.open) { wait = 2; petal.line(Some(pen.clone())); phones.line(Some(pen.clone())); chat.line(Some(pen.clone())); hub.set(|s| s["on"] = true.into()); let _ = tx.send(Msg::Look(None)); { let (pen, hub) = (pen.clone(), hub.clone()); std::thread::spawn(move || loop { std::thread::sleep(Duration::from_secs(25)); if hub.live.load(SeqCst) != turn { pen.close(); break; } if !pen.ping() { break; } }); }
+            while let Some(m) = w.read() { if !mine(&hub) { break; } if lines.hear(&m) { continue; } if let M::Text(t) = m { let Ok(v) = serde_json::from_str::<Value>(&t) else { continue }; if chat.hear(&v) { continue; } match v["t"].as_str() { Some("sync") => { let _ = tx.send(Msg::Look(v["kind"].as_str().map(Into::into))); } Some("news") => { if v["with"].is_object() { hub.say(&json!({ "ev": "word", "with": v["with"] })); } else { let _ = tx.send(Msg::Look(Some("news".into()))); } } Some("who") => hub.set(|s| s["near"] = v["all"].clone()), _ => hub.say(&json!({ "ev": "live", "with": v })) } } } petal.line(None); phones.line(None); if mine(&hub) { chat.line(None); } if mine(&hub) { hub.set(|s| s["on"] = false.into()); } }
         for _ in 0..wait * 2 { if !mine(&hub) { return; } std::thread::sleep(Duration::from_millis(500)); } wait = (wait * 2).min(120);
     }
 }
@@ -49,7 +49,11 @@ fn main() {
     let hub = Arc::new(Hub { ears: Default::default(), state: Mutex::new(json!({ "me": null, "on": false, "busy": false, "kinds": {}, "face": null })), live: Default::default() }); let (tx, rx) = channel::<Msg>(); let lines = { let h = hub.clone(); Lines::new(base(), device(), Arc::new(move |v| h.say(&v))) };
     { let (hub, tx) = (hub.clone(), tx.clone()); std::thread::spawn(move || for (n, s) in l.incoming().flatten().enumerate() { let n = n + 1; let Ok(r) = s.try_clone() else { continue }; { let v = json!({ "ev": "id", "with": *hub.state.lock().unwrap() }); let mut s = s; let _ = s.write_all(format!("{v}\n").as_bytes()); hub.ears.lock().unwrap().push((n, s)); } let tx = tx.clone(); std::thread::spawn(move || { for l in BufReader::new(r).lines().map_while(Result::ok) { let Ok(mut v) = serde_json::from_str::<Value>(&l) else { continue }; let _ = tx.send(Msg::Do(n, v["id"].as_u64().unwrap_or(0), v["do"].as_str().unwrap_or("").into(), v["with"].take())); } let _ = tx.send(Msg::Gone(n)); }); }); }
     let mut e: Option<Engine> = load(&places).map(|m| Engine::open(m, Places::here())); let mut stamps: std::collections::HashMap<String, u64> = Default::default(); let mut whole = Instant::now() - Duration::from_secs(4000); let mut due: Vec<String> = vec![]; let mut face = true; let mut news = true; let mut fresh: Option<Me> = None; // (an account just made: its words are shown first)
-    let ln = lines.clone(); let start = move |e: &Option<Engine>, hub: &Arc<Hub>, tx: &Sender<Msg>| { let turn = hub.live.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1; if let Some(e) = e { let (me, hub, tx, ln) = (e.me.clone(), hub.clone(), tx.clone(), ln.clone()); std::thread::spawn(move || live(me, hub, ln, tx, turn)); } else { ln.none(); } }; if let Some(x) = &e { let v = link::face::known(&x.me, &places); hub.set(|s| s["face"] = v); } show(&e, &hub); start(&e, &hub, &tx);
+    let ln = lines.clone(); let chat: Arc<Mutex<Option<(String, Arc<Chat>)>>> = Default::default(); let ch = chat.clone(); let data = places.data();
+    let start = move |e: &Option<Engine>, hub: &Arc<Hub>, tx: &Sender<Msg>| { let turn = hub.live.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1; if let Some(e) = e {
+            // (the same one as long as it is the same account: what is on its way stays on its way)
+            let c = { let mut o = ch.lock().unwrap(); match o.as_ref().filter(|x| x.0 == e.me.token) { Some(x) => x.1.clone(), None => { if let Some(x) = o.take() { x.1.end(false); } let h = hub.clone(); let c = Chat::open(e.me.clone(), &data, Arc::new(move |v| h.say(&v))); *o = Some((e.me.token.clone(), c.clone())); c } } };
+            let (me, hub, tx, ln) = (e.me.clone(), hub.clone(), tx.clone(), ln.clone()); std::thread::spawn(move || live(me, hub, ln, c, tx, turn)); } else { ln.none(); if let Some(x) = ch.lock().unwrap().take() { x.1.end(true); } } }; if let Some(x) = &e { let v = link::face::known(&x.me, &places); hub.set(|s| s["face"] = v); } show(&e, &hub); start(&e, &hub, &tx);
     loop {
         match rx.recv_timeout(Duration::from_secs(if due.is_empty() && !(e.is_some() && (face || news && !hub.ears.lock().unwrap().is_empty())) { 12 } else { 0 })) {
             Ok(Msg::Gone(n)) => hub.ears.lock().unwrap().retain(|x| x.0 != n), Ok(Msg::Look(None)) => whole = Instant::now() - Duration::from_secs(4000), Ok(Msg::Look(Some(k))) => if k == "me" { face = true; } else if k == "news" { news = true; } else if !due.contains(&k) && KINDS.contains(&k.as_str()) { due.push(k); }, Err(RecvTimeoutError::Timeout) => {} Err(_) => break,
@@ -57,6 +61,7 @@ fn main() {
                 let r: Option<Result<Value, String>> = match what.as_str() {
                     // (not here, so that a slow account does not hold them up)
                     p if p.starts_with("petal.") || p.starts_with("phone.") => { let (l, hub, p, w) = (lines.clone(), hub.clone(), p.to_string(), w.clone()); std::thread::spawn(move || hub.to(c, id, l.act(&p, &w))); None }
+                    p if p.starts_with("chat.") => { let (l, hub, p, w) = (chat.lock().unwrap().as_ref().map(|x| x.1.clone()), hub.clone(), p.to_string(), w.clone()); std::thread::spawn(move || hub.to(c, id, l.ok_or("out".to_string()).and_then(|l| l.act(&p, &w)))); None }
                     "look" => Some(Ok(hub.state.lock().unwrap().clone())), "site" => Some(Ok(json!(b))),
                     "enter" => Some(Me::enter(&b, &s("mail"), &s("word"), &s("code"), (&device(), "computer")).and_then(|m| { save(&places, Some(&m))?; e = Some(Engine::open(m, Places::here())); start(&e, &hub, &tx); whole = Instant::now() - Duration::from_secs(4000); Ok(json!(true)) })),
                     "new" => Some(Me::new(&b, &s("name"), &s("mail"), &s("word"), (&device(), "computer")).map(|(m, w)| { fresh = Some(m); json!({ "words": w }) })), "begin" => { if let Some(m) = fresh.take() { let r = save(&places, Some(&m)); e = Some(Engine::open(m, Places::here())); start(&e, &hub, &tx); whole = Instant::now() - Duration::from_secs(4000); Some(r.map(|_| json!(true))) } else { Some(Err("There is nothing to begin".into())) } }

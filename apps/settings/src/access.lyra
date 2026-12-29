@@ -17,7 +17,8 @@ component access() { leaf("Accessibility", none) {
         setting("Read selected text", symbol: "speaker-high.fill", color: hue.purple, sub: "Select text and press the shortcut. Press it again to stop.") { keysOf("Alt Esc") }
         more("Voice", "waveform.bold", hue.purple, "miria")
     }
-    group("Hearing") { setting("Flash the screen", symbol: "lightning.fill", color: hue.orange, sub: "When a notification comes") { toggle(conf.flash) { v in put("flash", v) } } }
+    group("Hearing") { setting("Flash the screen", symbol: "lightning.fill", color: hue.orange, sub: "When a notification comes") { toggle(conf.flash) { v in put("flash", v) } }
+        setting("Louder than 100%", symbol: "speaker-high.fill", color: hue.rose, sub: "Raises the volume up to 150%. Loud sounds may be distorted, and can harm hearing and small speakers") { toggle(conf.loud) { v in put("loud", v) } } }
     group("Keyboard and pointer") {
         setting("Sticky keys", symbol: "hand-tap.fill", color: hue.green, sub: "Press modifier keys one after another instead of together. Press twice to lock a key") { toggle(conf.sticky) { v in put("sticky", v) } }
         more("Dictation", "microphone.fill", hue.rose, "keyboard")

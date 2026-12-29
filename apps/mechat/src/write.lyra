@@ -1,0 +1,128 @@
+// The field to write in, and everything else one can send.
+state words = ""; state has = false; var kept_ = ""
+state reply_ = none; state edit_ = none
+state peek_ = none; var peekAt = 0; var peekOff = ""       // the page behind an address
+state rec = none; state levels = []
+var typedAt = 0; var typing_ = false
+state tray = ""                    // "add", "stickers": what is open above the field
+state ideas = []; state thinks = false                       // answers that Miria proposes
+state callOut = none               // “@ma”: somebody is being called
+
+func changed(v) {
+    let h = v.trim() != ""; if h != has { has = h }
+    if h and edit_ == none { typedAt = now(); if not typing_ { typing_ = true; order("typing", [chat: talk.id, on: true]) } }
+    if v.has("http") or v.has("www.") { peekAt = now() } else if peek_ != none { peek_ = none }
+    if talk.room.group { let w = asking(v); if w != callOut { callOut = w } }
+}
+func asking(v) { let i = v.lastIndex("@"); if i == none { return none }; let w = v.slice(i + 1); if w.has("\n") or w.has(" ") or w.count > 24 or i > 0 and not (v.slice(i - 1, i) in [" ", "\n", "("]) { return none }; return w }
+func callable() { if callOut == none or talk == none { return [] }; let w = callOut; return others(talk.room).filter({ w == "" or name_(it).like(w) }).take(6) }
+func call_(id) { let i = words.lastIndex("@"); words = words.slice(0, i) + "@" + (people[id]?.name ?? "") + " "; callOut = none; win.focus("words") }
+component callBox() { column(gap: 1, align: .fill) { for i, p in callable() { let x = p; row(gap: 9) { face(x, 28); text(name_(x), 13).weight(600).lines(1).color(i == 0 ? .onAccent : .text) }.padding(8, 5).round(10).background(i == 0 ? .accent : .clear).hover().onTap { call_(x) } } }.padding(6).width(240).round(16).glass(.panel).border(.line, 1).shadow(20, 8) }
+
+func tickWords() {
+    if typing_ and now() - typedAt > 5 { typing_ = false; if talk != none { order("typing", [chat: talk.id, on: false]) } }
+    if peekAt > 0 and now() - peekAt > 0.6 { peekAt = 0; let u = address_(words); if u != "" and u != peekOff and u != peek_?.url and me?.conf?.previews != false and edit_ == none { spawn { let p = page_(u); if p != none and words.has(u.after("://").slice(0, 20)) { peek_ = p } } } else if u == "" { peek_ = none } }
+}
+func address_(s) { let w = s.replace("\n", " ").split(" ").find({ (it.starts("https://") or it.starts("http://") or it.starts("www.")) and it.has(".") and it.count > 8 }); return w == none ? "" : w.starts("www.") ? "https://" + w : w }
+/// What a page says about itself. Only the one who sends a link opens the page; the others get what was found.
+func page_(u) {
+    let h = try http.get(u, wait: 8); if h == none { return none }; let s = str(h).slice(0, 400000)
+    let meta = { k in var r = ""; for q in ["property=\"" + k + "\"", "name=\"" + k + "\"", "property='" + k + "'", "name='" + k + "'"] { let i = r == "" ? s.index(q) : none; if i != none { let a = s.slice(max(0, i - 700), i).lastIndex("<") ?? 0; let tag = s.slice(max(0, i - 700) + a, i + 1500).before(">"); let c = tag.index("content="); if c != none { let m = tag.slice(c + 8, c + 9); r = tag.slice(c + 9).before(m) } } }; r }
+    let title = meta("og:title"); let o = [url: u, title: unhtml(title != "" ? title : s.has("<title") ? s.after("<title").after(">").before("<") : "").slice(0, 200), text: unhtml(meta("og:description")).slice(0, 300)]
+    var pic = meta("og:image"); if pic.starts("//") { pic = "https:" + pic } else if pic.starts("/") { pic = u.split("/").take(3).join("/") + pic }
+    if pic.starts("http") { let p = files.path("app:out/" + uuid() + ".img"); try { http.save(unhtml(pic), to: p); o.pic = p } catch e { } }
+    return o.title == "" ? none : o
+}
+func unhtml(s) { return s.replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'").replace("&#x27;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&nbsp;", " ").replace("&#8217;", "’").trim() }
+
+func here_() { if talk != none and talk.cut { again() } }
+/// Sends the words. `with`: an effect, or when.
+func send_(effect = "", when_ = 0) {
+    if talk == none or words.trim() == "" { return }
+    let s = words.trim(); let id = talk.id
+    if edit_ != none { let m = edit_; edit_ = none; words = kept_; kept_ = ""; has = words.trim() != ""; if s != m.text { order("send", [chat: id, body: [t: "edit", of: m.id, text: s]]) }; return }
+    let b = [t: "text", text: s]; if reply_ != none { b.re = reply_.id }
+    let l = talk.room.group ? others(talk.room).filter({ (people[it]?.name ?? "") != "" and s.has("@" + people[it].name) }) : []; if not l.empty { b.at = l }
+    let fx = effect != "" ? effect : me?.conf?.effects != false ? glad(s) : ""; if fx != "" { b.effect = fx }
+    if peek_ != none { b.link = peek_ }
+    here_(); words = ""; has = false; reply_ = none; peek_ = none; peekAt = 0; callOut = none; typing_ = false; ideas = []; drafts.remove(id)
+    if set_.sound and when_ == 0 { try board.ask("sound", "sent") }
+    try { ask("send", [chat: id, body: b, at: floor(when_)]); if when_ > 0 { hint_(t("Goes out {}", fullTime(when_))); laterAgain() } } catch e { oops(e); if words == "" and talk?.id == id { words = s; has = true } }
+}
+func laterAgain() { let k = talk; if k != none { let r = try ask("open", [chat: k.id, most: 1]); if r != none and talk == k { k.later = r.later ?? [] } } }
+func sendNow(m) { let b = m.json().json(); for x in ["id", "chat", "at", "who", "mine"] { b.remove(x) }; if kind(m.at) == "list" { b.at = m.at }; talk.later = talk.later.filter({ it.id != m.id }); order("drop", [chat: talk.id, id: m.id]); give(b) }
+/// Anything else that is sent: a card, a poll, a game, files.
+func give(body, l = []) { if talk == none { return }; here_(); if reply_ != none { body.re = reply_.id; reply_ = none }; tray = ""; if set_.sound { try board.ask("sound", "sent") }; let q = [chat: talk.id, body: body, files: l]; spawn { try { ask("send", q) } catch e { oops(e) } } }
+func lastMine() { let l = talk.msgs.filter({ canEdit(it) }); if not l.empty { edit(l.last) } }
+
+// Files
+let FILM = ["mp4", "mov", "mkv", "webm", "m4v", "avi"]; let PIC = ["jpg", "jpeg", "png", "webp", "gif", "bmp"]
+func add_(l, as_ = "") { let k = l.filter({ files.exists(it) and files.info(it)?.dir != true }); if k.empty or talk == none or talk.room.state != "in" { if k.count < l.count { hint_(t("A folder cannot be sent. Compress it first.")) }; return }; tray = ""; form = [kind: "send", files: k, text: words, plain: as_ == "file" or not k.all({ it.ext.lower() in PIC or it.ext.lower() in FILM })] }
+func addPics() { let l = files.pick(kinds: PIC + FILM, many: true, title: "Photos and videos", from: files.folder("Pictures")); if l != none { add_(l) } }
+func addFiles() { let l = files.pick(many: true, title: "Send files", from: files.folder("Documents")); if l != none { add_(l, "file") } }
+func sendFiles(f) { let b = [t: f.plain ? "file" : "pic", text: f.text.trim()]; if f.text == words { words = ""; has = false }; form = none; if f.plain { for i, x in f.files { let y = [t: "file"]; if i == 0 { y.text = b.text }; give(y, [x]) } } else { for l in f.files.chunks(10) { give(b.merge([:]), l); b.text = "" } } }
+func dropped(s) { if s.starts("tab:") or making != none { return }; let l = files.exists(s) ? [s] : s.split(s.has("\n") ? "\n" : " ").map({ it.trim().unurl().replace("file://", "") }).filter({ files.exists(it) }); if not l.empty { add_(l) } }
+
+// Stickers: pictures of one's own, and those that one kept
+state stickers_ = []
+func openStickers() { stickers_ = (try files.list("app:stickers") ?? []).sortBy({ 0 - it.time }); tray = "stickers" }
+func newSticker() { let p = files.pick(kinds: "image", title: "Make a sticker of a picture"); if p != none { keepSticker(p); openStickers() } }
+func keepSticker(p) { try { files.make("app:stickers"); files.copy(p, "app:stickers/" + uuid() + "." + (p.ext != "" ? p.ext.lower() : "png")); hint_(t("Kept with your stickers")) } catch e { oops(e) } }
+
+// A voice message
+func record_() { if rec != none { return }; if voice_.path != "" { voice_.pause() }; files.make("app:voice"); let f = files.path("app:voice/" + uuid() + ".wav"); try { let r = sound.record(f); levels = []; rec = [h: r, file: f, at: now(), had: 0, secs: 0, held: false] } catch e { oops(e) } }
+func hold_() { let r = rec; if r.held { r.h.pause(false); r.at = now(); r.held = false } else { r.had = r.secs; r.h.pause(); r.held = true } }
+func drop_() { let r = rec; rec = none; r.h.stop(); try files.delete(r.file) }
+func sendVoice() { let r = rec; rec = none; r.h.stop(); if r.secs < 0.7 { try files.delete(r.file); return }; let l = try sound.peaks(r.file, 48) ?? []; let top = max(0.05, l.empty ? 1 : l.max()); give([t: "voice", secs: round(r.secs * 10) / 10, wave: l.map({ round(it / top * 100) / 100 })], [r.file]) }
+
+// Miria: on this computer, with the model that is installed
+func said_(n) { return talk.msgs.filter({ it.t in ["text", "voice", "pic", "card", "poll"] }).drop(max(0, talk.msgs.count - n)).map({ (it.mine ? "Me" : name_(it.who)) + ": " + (it.t == "text" ? it.text : "(" + (KINDS[it.t] ?? it.t) + ") " + plainText(it)) }).join("\n") }
+func suggest() { let k = talk; thinks = true; ideas = []; try { let s = board.ask("miria.write", [how: "You help somebody to answer in a chat. Read the conversation; “Me” is the person you help. Write three short and different answers that “Me” could send now, in the language of the conversation, natural and friendly, each on its own line, without numbers, quotes or explanations.", text: said_(14)]); if talk == k { ideas = s.split("\n").map({ it.trim().replace("\"", "") }).filter({ it != "" }).map({ x in x.starts("- ") ? x.slice(2) : x.count > 3 and x.slice(1, 3) == ". " ? x.slice(3) : x }).take(3) } } catch e { oops(e) }; thinks = false }
+/// What Miria is told, in the language that it understands best.
+let TONES = [fix: "Correct the spelling and the grammar of this message.", kind: "Write this message in a friendlier way.", short: "Write this message shorter.", formal: "Write this message in a more formal way."]
+func rewrite(how) { let s = words; if s.trim() == "" { return }; thinks = true; try { let r = board.ask("miria.write", [how: how + " Keep the language and the meaning. Answer with the new text only, without quotes.", text: s]); if words == s and r.trim() != "" { words = r.trim(); has = true } } catch e { oops(e) }; thinks = false }
+func sumUp() { let k = talk; form = [kind: "sum", text: ""]; let f = form; try { let s = board.ask("miria.write", [how: "Sum up this conversation in at most five short lines, in the language with the code '" + app.lang + "': what was said, what was decided, and what somebody expects from “Me”.", text: said_(80)]); if form == f { f.text = s } } catch e { if form == f { form = none }; oops(e) } }
+
+component strip(sign, title, sub, close, thumb = "") { row(gap: 11, align: .center) { symbol(sign, 17).color(.accent); column(gap: 0) { text(title, 12.5).weight(600).color(.accent).lines(1); text(sub, 12.5).lines(1).color(.text2) }.fillWidth(); if thumb != "" { photo(thumb).size(36, 36).round(9) }; iconButton("x", tip: "Cancel") { close() } }.padding(18, 5).height(47).enter(.up).exit(.fade) }
+component writeBar() { let c = talk.room; let k = look_c(c); column(gap: 0, align: .fill) {
+    if not ideas.empty { row(gap: 7) { for i, s in ideas { let x = s; row { text(x, 12.5).weight(500).lines(1) }.padding(13, 6).round(15).border(.accent.fade(0.6), 1).maxWidth(260).press(0.95).onTap { words = x; has = true; ideas = []; win.focus("words") }.id(x).enter(.pop).delay(i * 0.05) }; gap(); iconButton("x", tip: "Close") { ideas = [] } }.padding(16, 7).enter(.none).exit(.fade) }
+    if edit_ != none { strip("pencil-simple", "Edit the message", edit_.text.replace("\n", " "), { edit_ = none; words = kept_; kept_ = ""; has = words.trim() != "" }) }
+    else if reply_ != none { let r = reply_; strip("arrow-bend-up-left", t("Reply to {}", short_(r.who)), gist(r).text, { reply_ = none }, r.files?.first?.thumb ?? "") }
+    if peek_ != none { strip("link-simple", peek_.title, peek_.url.after("://"), { peekOff = peek_.url; peek_ = none }, peek_.pic ?? "") }
+    if rec != none { row(gap: 12) { iconButton("trash", tip: "Discard") { drop_() }; stack { gap() }.size(10, 10).round(5).background(rec.held ? .text3 : .red); text(clockText(rec.secs), 14).weight(600).digits(); let w = max(80, wide() - 270); canvas(w, 30) { let n = levels.count; for i, v in levels { let h = max(3, v * 28); rect(w - (n - i) * w / 60, 15 - h / 2, w / 60 - 2.4, h, rec.held ? .text3 : k[0], round: 1.4) } }.fillWidth(); iconButton(rec.held ? "microphone" : "pause", tip: rec.held ? "Continue" : "Pause") { hold_() }; stack { symbol("arrow-up.bold", 17).color(#ffffff) }.size(34, 34).round(17).background(gradient(k[0], k[1])).press(0.88).tip("Send").onTap { sendVoice() } }.padding(16, 9).height(56).enter(.up) }
+    else { row(gap: 9, align: .end) {
+        stack { symbol("plus", 19).color(.text2) }.size(36, 36).round(18).background(.field).press(0.88).tip("Add").onTap { tray = tray == "add" ? "" : "add" }
+        row(gap: 2, align: .end) {
+            let f = composer($words, hint: "Message", lines: 8, size: set_.size, onChange: { v in changed(v) }, onEnter: { if not callable().empty { call_(callable()[0]) } else { send_() } }).id("words").focus().padding(0, 8).onDrop { s in dropped(s) }
+            if callOut != none { f.key("escape") { callOut = none } } else if edit_ != none { f.key("escape") { edit_ = none; words = kept_; kept_ = ""; has = words.trim() != "" } } else if reply_ != none { f.key("escape") { reply_ = none } } else if not has { f.key("up") { lastMine() } } else { f }
+            if thinks { stack { ring(none, 16) }.size(32, 36) } else { stack { symbol("magic-wand", 19).color(.text2) }.size(32, 36).tip("Miria").press(0.9).menu { if has { command("Correct", symbol: "check") { rewrite(TONES.fix) }; command("Friendlier", symbol: "smiley") { rewrite(TONES.kind) }; command("Shorter", symbol: "scissors") { rewrite(TONES.short) }; command("More Formal", symbol: "briefcase") { rewrite(TONES.formal) } } else { command("Suggest Answers", symbol: "chat-circle-dots") { suggest() }; command("Sum Up the Conversation", symbol: "list-bullets") { sumUp() } } } }
+            stack { symbol("sticker", 19).color(tray == "stickers" ? .accent : .text2) }.size(32, 36).tip("Stickers").press(0.9).onTap { if tray == "stickers" { tray = "" } else { openStickers() } }
+            stack { symbol("smiley", 19).color(.text2) }.size(32, 36).tip("Emoji").press(0.9).onTap { win.focus("words"); emoji.type() }
+        }.padding(left: 16, right: 5).round(18).background(.field).fillWidth()
+        if edit_ != none { stack { symbol("check.bold", 16).color(#ffffff) }.size(36, 36).round(18).background(gradient(k[0], k[1])).press(0.86).tip("Send").id("ok").enter(.pop).onTap { send_() } }
+        else if has { stack { symbol("sparkle", 18).color(.text2) }.size(30, 36).round(18).press(0.88).tip("Send with an effect").id("fx").enter(.pop).exit(.fade).onTap { form = [kind: "effects", tab: "bubble", pick: "slam", n: 0] }
+            stack { symbol("arrow-up.bold", 17).color(#ffffff) }.size(36, 36).round(18).background(gradient(k[0], k[1])).press(0.86).tip("Send").id("go").enter(.pop).onTap { send_() }.context { command("Send with an effect…", symbol: "sparkle") { form = [kind: "effects", tab: "bubble", pick: "slam", n: 0] }; line(); let d = date(now()); command("In an hour", symbol: "clock") { send_("", now() + 3600) }; if d.hour < 19 { command("This evening at 8 PM", symbol: "moon") { send_("", time(d.year, d.month, d.day, 20, 0)) } }; command("Tomorrow morning at 9 AM", symbol: "sun") { send_("", time(d.year, d.month, d.day + 1, 9, 0)) }; command("Send later…", symbol: "calendar-blank") { let x = date(now() + 86400); form = [kind: "later", day: when(now() + 86400, as: "yyyy-MM-dd"), hour: x.hour.pad(2) + ":00"] } } }
+        else { stack { symbol("microphone.fill", 18).color(.text2) }.size(36, 36).round(18).background(.field).press(0.88).tip("Voice message").id("mic").enter(.pop).onTap { record_() } }
+    }.padding(14, 10) }
+} }
+
+/// What opens above the plus.
+component tile_(sign, name, a, b, i, run) { row(gap: 11) { stack { symbol(sign, 18).color(#ffffff) }.size(34, 34).round(17).background(gradient(a, b)); text(name, 13.5).weight(550).lines(1).fillWidth() }.padding(7, 5).round(14).hover().press(0.96).onTap { run() }.id(name).enter(.left).delay(i * 0.018) }
+component trayBox() {
+    if tray == "add" { column(gap: 8, align: .fill) { grid(columns: 2, gap: 2) {
+            tile_("images", "Photos", #4aa8ff, #1f6ff2, 0, { tray = ""; addPics() }); tile_("file", "File", #8e97ab, #626c82, 1, { tray = ""; addFiles() })
+            tile_("scribble", "Drawing", #ff8a5c, #f0502d, 2, { tray = ""; form = [kind: "draw", strokes: [], c: "#1b1b1f", w: 4] }); tile_("chart-bar", "Poll", #ffb13d, #f0850a, 3, { tray = ""; form = [kind: "poll", q: "", options: [[v: ""], [v: ""]], many: false] })
+            tile_("calendar-blank", "Event", #ff6b6b, #e5304a, 4, { tray = ""; form = eventForm() }); tile_("check-circle", "Reminder", #ff9a4d, #f2650f, 5, { tray = ""; form = [kind: "task", title: "", day: "", hour: ""] })
+            tile_("user", "Contact", #3fcb68, #119c43, 6, { tray = ""; form = [kind: "contact", find: "", list: (try files.read("~/.local/share/astra/contacts.json").json() ?? []).filter({ full(it) != "" }).sortBy({ full(it).lower() })] }); tile_("map-pin", "Place", #35c3a0, #0a917c, 7, { tray = ""; form = [kind: "place", find: "", hits: none, busy: false] })
+            tile_("note", "Note", #ffcb45, #f2a20a, 8, { tray = ""; form = [kind: "note", find: "", list: notes_()] }); tile_("cloud-sun", "Weather", #5fb4ff, #3777ee, 9, { giveWeather() })
+            tile_("storefront", "App", #ff7a45, #ff4c00, 10, { tray = ""; form = [kind: "app", find: "", list: (try board.ask("apps") ?? []).filter({ it.system != true and it.ours == true })] }); tile_("music-note", "Song", #ff6484, #ff2d55, 11, { giveSong() })
+        }; divider(); row(gap: 6) { text("Play", 12).weight(600).color(.text2).padding(left: 8); gap(); for g in ["three", "four", "chess"] { let x = g; button(GAMES[x]) { give([t: "game", game: x]) } } } }.padding(10).width(396).round(22).glass(.panel).border(.line, 1).shadow(26, 10).key("escape") { tray = "" }.enter(.pop).exit(.fade).id("add") }
+    else { let l = stickers_; column(gap: 8, align: .fill) { row { text("Stickers", 13.5).weight(600); gap(); button("New Sticker…", style: .plain) { newSticker() } }
+        if l.empty { column(gap: 9, align: .center) { gap(); symbol("sticker", 40).color(.text3); small("Make stickers from your pictures, or keep those that you get.").center(); gap() }.height(170) } else { scroll { grid(min: 76, gap: 6) { for s in l { let x = s; stack { image(x.path).size(66, 66) }.size(78, 78).round(14).hover().press(0.86).id(x.path).onTap { give([t: "sticker"], [x.path]) }.context { command("Remove", symbol: "trash", red: true) { try files.delete(x.path); openStickers() } } } } }.height(230) } }.padding(14).width(352).round(22).glass(.panel).border(.line, 1).shadow(26, 10).key("escape") { tray = "" }.enter(.pop).exit(.fade).id("stickers") }
+}
+
+func giveWeather() { tray = ""; let w = try board.ask("weather"); if w == none or w.known != true { hint_(t("The weather is not known yet")); return }; give([t: "card", kind: "weather", city: w.city, title: w.city, temp: round(w.temp), lo: round(w.lo), hi: round(w.hi), word: w.word, symbol: w.symbol]) }
+func giveSong() { tray = ""; let s = try board.ask("playing"); if s == none or (s.title ?? "") == "" { hint_(t("Nothing is playing. Start a song in Music.")); return }; let p = s.image ?? ""; give([t: "card", kind: "song", title: s.title, artist: s.artist ?? ""], p != "" and files.exists(p) ? [p] : []) }
+func notes_() { let o = []; for f in try files.list("~/.local/share/astra/apps/notes/notes") ?? [] { if f.ext == "json" { let n = try files.read(f.path).json(); if n != none and (n.gone ?? 0) == 0 and n.text.trim() != "" { o.add(n) } } }; return o.sortBy({ 0 - it.time }) }
+func eventForm() { let d = date(now() + 3600); return [kind: "event", name: "", place: "", day: when(now() + 3600, as: "yyyy-MM-dd"), hour: d.hour.pad(2) + ":00", text: ""] }
+func moment(d, h) { let a = d.trim().split("-").map({ it.number() }); let b = h.trim().split(":").map({ it.number() }); if a.count != 3 or b.count != 2 or a.some({ it == none }) or b.some({ it == none }) { return none }; if a[1] < 1 or a[1] > 12 or a[2] < 1 or a[2] > 31 or b[0] > 23 or b[1] > 59 { return none }; return time(a[0], a[1], a[2], b[0], b[1]) }

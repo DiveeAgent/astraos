@@ -11,7 +11,8 @@ use sysanim::{curve, Motion, Spring};
 pub struct Behind { pub r: Rect, pub rad: [f32; 4], pub look: Look, pub alpha: f32 }
 pub struct Cx<'a> { pub t: Theme, pub rec: &'a mut Rec, pub behind: Option<&'a mut Vec<Behind>>, pub mouse: Option<[f32; 2]>, pub org: [f32; 2], pub focus: u32, pub ring: bool, pub now: f32, pub waits: bool, pub live: bool, /// how what one holds is pulled, for the first thing with a shape
     pub gel: Option<[f32; 2]>, /// a list is pulled over its end, so far (more than 0: the upper one), in a window so high
-    pub apart: Option<(f32, f32)>, /// how much of the text cursor is seen
+    pub apart: Option<(f32, f32)>, /// where the text cursor was drawn: left, top, height
+    pub pen: Option<[f32; 3]>, /// how much of the text cursor is seen
     pub lit: f32, /// something of the same window lies below what is drawn now
     pub over: bool }
 
@@ -24,14 +25,14 @@ impl Node {
         let r = Rect::from(self.at.x); let t = self.tr.val(); let rigid = self.m.rigid; let apart = c.apart.take(); let (mut a, mut z, mut sh) = (self.alpha.val(), self.zoom.val(), self.shift.x);
         if t != 1.0 || self.gone {
             let k = t.clamp(0.0, 1.0); a *= (k * 1.6).min(1.0); let q = |from: f32| from + (1.0 - from) * t;
-            match self.trans { Trans::Zoom => z *= q(0.9), Trans::Pop => z *= q(0.35).max(0.01), Trans::Up => sh[1] += (1.0 - t) * 34.0, Trans::Down => sh[1] -= (1.0 - t) * 34.0, Trans::Left => sh[0] += (1.0 - t) * 44.0, Trans::Right => sh[0] -= (1.0 - t) * 44.0, Trans::Sheet => { z *= q(0.94); sh[1] += (1.0 - t) * 60.0 } Trans::Grow => { z *= q(0.6).max(0.01) } Trans::Fade | Trans::None => {} }
+            match self.trans { Trans::Zoom => z *= q(0.9), Trans::Pop => z *= q(0.35).max(0.01), Trans::Up => sh[1] += (1.0 - t) * 34.0, Trans::Down => sh[1] -= (1.0 - t) * 34.0, Trans::Left => sh[0] += (1.0 - t) * 44.0, Trans::Right => sh[0] -= (1.0 - t) * 44.0, Trans::Sheet => { z *= q(0.94); sh[1] += (1.0 - t) * 60.0 } Trans::Grow => { z *= q(0.6).max(0.01) } Trans::Slam => { z *= 1.0 + (1.0 - t) * 2.6; sh[1] -= (1.0 - t) * 30.0; } Trans::Soft => { z *= 0.42 + 0.58 * t; } Trans::Loud => { let up = (t * 5.0).min(1.0); let hill = (std::f32::consts::PI * t.clamp(0.0, 1.0)).sin(); z *= (0.3 + 0.7 * up) * (1.0 + 0.6 * hill); sh[0] += (t * 62.0).sin() * 5.0 * hill; sh[1] += (t * 47.0).cos() * 2.5 * hill; } Trans::Fade | Trans::None => {} }
         }
         if a < 0.004 { return; } if self.m.off { a *= 0.42; }
         let p = if rigid { 0.0 } else { self.press.val() }; let own = matches!(self.kind, Kind::Toggle { .. } | Kind::Slider { .. } | Kind::Segment { .. } | Kind::Check { .. }); if let Some(k) = self.m.press { z *= 1.0 + (k - 1.0) * p; } let mut lent = false; if !own && !rigid && !self.gel.still() { let shaped = self.m.bg.is_some() || self.m.glass.is_some() || self.m.line.is_some() || self.hover.val() > 0.01 && self.m.hover.is_some() || matches!(self.kind, Kind::Image { .. }); let l = self.gel.lean(); if shaped { self.pulled = Some(self.gel.0.x); } else { c.gel = Some(self.gel.0.x); lent = true; } sh[0] += l[0] * if shaped { 0.0 } else { 0.4 }; sh[1] += l[1] * if shaped { 0.0 } else { 0.4 }; } else if !own && !rigid && c.gel.is_some() && (matches!(self.kind, Kind::Image { .. }) || self.m.bg.is_some() || self.m.glass.is_some()) { self.pulled = c.gel.take(); }
-        c.rec.save(); c.rec.shift(r.x + sh[0], r.y + sh[1]); if (z - 1.0).abs() > 0.0005 { c.rec.zoom(z, r.w / 2.0, r.h / 2.0); } c.rec.fade(a);
+        c.rec.save(); c.rec.shift(r.x + sh[0], r.y + sh[1]); if (z - 1.0).abs() > 0.0005 { let (x, y) = match self.m.tail { 0 => (r.w / 2.0, r.h / 2.0), 1 => (0.0, r.h), _ => (r.w, r.h) }; c.rec.zoom(z, x, y); } c.rec.fade(a);
         if (r.w - r.h).abs() < 0.01 && self.m.rad != [0.0; 4] { c.rec.settle(rect(0.0, 0.0, r.w, r.h)); }
         let keep = c.org; c.org = [c.org[0] + r.x + sh[0], c.org[1] + r.y + sh[1]];
-        if c.rec.sees(rect(-60.0, -60.0, r.w + 120.0, r.h + 120.0)) { self.body(rect(0.0, 0.0, r.w, r.h), c, apart); }
+        if c.rec.sees(rect(-60.0, -60.0, r.w + 120.0, r.h + 120.0)) { let was = c.t.dark; if let Some(d) = self.m.dark { c.t.dark = d; } self.body(rect(0.0, 0.0, r.w, r.h), c, apart); c.t.dark = was; }
         if lent { c.gel = None; } self.pulled = None; c.org = keep; c.rec.restore();
     }
 
@@ -51,6 +52,8 @@ impl Node {
             Some(f) if !self.m.sel => { let f = c.t.fill(f); c.rec.fill4(b, rad, f); }
             _ => if let Some(m) = &self.bg { let to = Color(m.to).with_a(0.0); let col = glide(&mut self.bg, to, c.live); if col.a() > 0.004 { c.rec.fill4(b, rad, col); } }
         }
+        if self.m.tail > 0 { let q = match &self.m.bg { Some(Fill::One(_)) => self.bg.as_ref().map(|m| Color(m.x.map(|v| v.clamp(0.0, 1.0)))), Some(Fill::Down(_, z) | Fill::Slant(_, z)) => Some(c.t.col(*z)), Some(Fill::Linear(_, l) | Fill::Radial(_, l) | Fill::Conic(_, l)) => l.last().map(|x| c.t.col(x.1)), None => None };
+            if let Some(q) = q { let (x, s, y) = if self.m.tail == 1 { (b.x, -1.0, b.bottom()) } else { (b.right(), 1.0, b.bottom()) }; let mut p = Path::new(); p.go(x - 1.0 * s, y - 17.0).cubic(x - 0.5 * s, y - 8.0, x + 1.5 * s, y - 2.6, x + 7.0 * s, y - 0.4).cubic(x + 0.5 * s, y + 1.2, x - 6.5 * s, y - 0.6, x - 11.5 * s, y - 5.5).close(); c.rec.path(&p, &Xf::ONE, q); } }
         if let Some(h) = self.m.hover { let k = self.hover.val().clamp(0.0, 1.0); if k > 0.004 { let col = c.t.col(h).fade(k + self.press.val().max(0.0) * 0.7); c.rec.fill4(b, rad, col); } }
         else if self.m.press.is_some() && self.m.bg.is_some() { let k = self.press.val().clamp(0.0, 1.0); if k > 0.01 { c.rec.fill4(b, rad, black(0.12 * k)); } }
         if self.m.light { let k = self.hover.val().clamp(0.0, 1.0); if let (true, Some(m)) = (k > 0.01, c.mouse) { let (x, y) = ((m[0] - c.org[0]) / b.w.max(1.0), (m[1] - c.org[1]) / b.h.max(1.0)); let q = 90.0f32.max(b.w.min(b.h) * 0.9) / b.w.max(1.0); let l = if c.t.dark { 0.15 } else { 0.5 } * k; c.rec.fill4(b, rad, Paint::Radial((x, y), 1.0, vec![(0.0, white(l)), (0.5, white(l * 0.35)), (1.0, white(0.0))]).scale(q, q * b.w / b.h.max(1.0))); } }
@@ -146,6 +149,7 @@ impl Node {
                 c.rec.save(); c.rec.clip(rect(r.x - 2.0, i.y, r.w + 4.0, i.h)); if shown.is_empty() { let h = text(&hint, &st, &Lay { width: r.w, align: if center { Align::Center } else { Align::Start }, lines: 1 }); let t3 = c.t.tone(Tone::Text3); c.rec.text(&h, r.x, y, t3); }
                 if on && e.has_sel() { let (a, z) = e.sel(); for m in l.marks(map(a, &e.s), map(z, &e.s)) { c.rec.fill(m.shift(r.x + off, y).inset2(0.0, 1.0), 4.0, accent.fade(0.32)); } }
                 c.rec.text(&l, r.x + off, y, tcol);
+                if on && !secret { c.pen = Some([c.org[0] + r.x + off + cx, c.org[1] + y, lh]); }
                 if on && !e.has_sel() { let to = [r.x + off + cx, y, lh]; if c.live && e.caret.x != [0.0; 3] { e.caret.go(to) } else { e.caret.jump(to) } let a = c.lit; let k = e.caret.x; c.rec.fill(rect(k[0] - 1.0, k[1] + lh * 0.12, 2.0, lh * 0.76), 1.0, accent.fade(a)); } else { e.caret.jump([0.0; 3]); }
                 c.rec.restore();
             }
@@ -164,6 +168,7 @@ impl Node {
                     if e.lang.is_empty() { c.rec.text(&l.t, r.x - s[0], y, own.unwrap_or(tone.tone(Tone::Text))); } else { c.rec.text_inks(&l.t, r.x - s[0], y, &inks); } c.rec.restore();
                     if let Some((_, what)) = bad { let room = (i.right() - 14.0 - (r.x + l.t.w - s[0] + 24.0)).max(i.w * 0.3).min(i.w - 40.0); let t = text(what, &Style::new(12.0, 500), &Lay { width: room - 20.0, lines: 1, ..Default::default() }); let b = rect(i.right() - 14.0 - t.w - 20.0, y + 2.0, t.w + 20.0, lh - 4.0); c.rec.fill(b, b.h / 2.0, tone.tone(Tone::Red)); c.rec.text(&t, b.x + 10.0, b.y + (b.h - t.h) / 2.0, gfx::white(1.0)); }
                 }
+                if on { c.pen = Some([c.org[0] + r.x + cx - s[0], c.org[1] + r.y + top + cy - s[1], lh]); }
                 if on && !e.has_sel() { let to = [r.x + cx, cy, lh]; if c.live && e.caret.x != [0.0; 3] { e.caret.go(to) } else { e.caret.jump(to) } let a = c.lit; let k = e.caret.x; c.rec.fill(rect(k[0] - 1.0 - s[0], r.y + top + k[1] - s[1] + lh * 0.1, 2.0, lh * 0.8), 1.0, accent.fade(a)); }
                 // what can come next: below the word, or above it where there is no room
                 if on { let (px, py, _) = e.hint.as_ref().map_or((0.0, 0.0, 0.0), |h| e.place(h.from)); if let Some(h) = &mut e.hint {
@@ -187,6 +192,9 @@ impl Node {
             Kind::Drift { items, size, rows } => { let n = *rows as usize; let step = size * 1.21; let edge = (i.w * 0.16).max(1.0);
                 for y in 0..n { let row: Vec<&String> = items.iter().skip(y).step_by(n).collect(); if row.is_empty() { continue; } let wide = row.len() as f32 * step; let way = (22.0 + y as f32 * 5.0) * size / 78.0; let at = (c.now * way * if y % 2 == 1 { -1.0 } else { 1.0 } + y as f32 * step * 0.6).rem_euclid(wide);
                     let mut x = i.x - at; let mut k = 0; while x < i.right() { if x + size > i.x { let mid = x + size / 2.0; let a = ((mid - i.x).min(i.right() - mid) / edge).clamp(0.0, 1.0); let q = rect(x, i.y + y as f32 * size * 1.19, *size, *size); c.rec.with(|r| { r.fade(a * a * (3.0 - 2.0 * a)); match gfx::assets::fetch(row[k % row.len()], *size * r.zoomed()) { Ok(p) => r.image(&p, None, q, 0.0, None), Err(w) => c.waits |= w } }); } x += step; k += 1; } } }
+            Kind::Party { what, seed, words } => { let (what, words) = (what.clone(), words.clone()); c.rec.save(); c.rec.clip(i); c.rec.shift(i.x, i.y); crate::party::draw(&what, *seed, self.age, &words, [i.w, i.h], c); c.rec.restore(); }
+            Kind::Ink { seed, col, .. } => { let q = match col { Fill::One(q) => c.t.col(*q), _ => c.t.tone(Tone::Text) }; c.rec.save(); c.rec.shift(i.x, i.y); crate::party::ink(*seed, c.now, v.clamp(0.0, 1.0), [i.w, i.h], q, c); c.rec.restore(); }
+            Kind::Dots { col } => { let q = match col { Fill::One(q) => c.t.col(*q), _ => c.t.tone(Tone::Text2) }; c.rec.save(); c.rec.shift(i.x, i.y); crate::party::dots(c.now, [i.w, i.h], q, c); c.rec.restore(); }
             Kind::Waves { v, col } => { let n = v.len().max(1); let step = i.w / n as f32; let w = (step * 0.56).max(2.0); let f = c.t.fill(col); for (j, q) in v.iter().enumerate() { let h = (i.h * q.clamp(0.0, 1.0)).max(w); c.rec.fill(rect(i.x + step * j as f32 + (step - w) / 2.0, i.cy() - h / 2.0, w, h), w / 2.0, f.clone()); } }
             Kind::Term { rows, cur, size, .. } => {
                 let st = Style { mono: true, lead: 1.35, ..Style::new(*size, 400) }; let cell = text("0", &st, &Lay::default()); let (w, h) = (cell.w, cell.h); let on = c.focus == self.id; let fg = c.t.tone(Tone::Text); let q = |v: u32| gfx::hex(v & 0xffffff);
@@ -197,7 +205,7 @@ impl Node {
                         let s = &r.s[ch[at].0..ch.get(end).map_or(r.s.len(), |c| c.0)]; if !s.trim().is_empty() { let t = text(s.trim_end(), &Style { weight: if fl & 1 != 0 { 700 } else { 400 }, italic: fl & 2 != 0, ..st }, &Lay::default()); let col = if *f == 0 { fg } else { q(*f) }; c.rec.text(&t, i.x + at as f32 * w, yy, col); if fl & 4 != 0 { c.rec.fill(rect(i.x + at as f32 * w, yy + h * 0.86, (end - at) as f32 * w, 1.0), 0.0, col); } } at = end;
                     }
                 }
-                if let Some([x, y]) = cur { let r = rect(i.x + *x as f32 * w, i.y + *y as f32 * h + h * 0.08, w, h * 0.84); if on { c.rec.fill(r, 2.5, accent.fade(0.35 + 0.5 * c.lit)); } else { c.rec.ring(r, 2.5, 1.0, accent); } }
+                if let Some([x, y]) = cur { if on { c.pen = Some([c.org[0] + i.x + *x as f32 * w, c.org[1] + i.y + *y as f32 * h, h]); } let r = rect(i.x + *x as f32 * w, i.y + *y as f32 * h + h * 0.08, w, h * 0.84); if on { c.rec.fill(r, 2.5, accent.fade(0.35 + 0.5 * c.lit)); } else { c.rec.ring(r, 2.5, 1.0, accent); } }
             }
         }
     }

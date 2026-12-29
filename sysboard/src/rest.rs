@@ -9,10 +9,12 @@ pub struct Rest { a: Anim, /// the screen is dark, or on its way there
     pub on: bool, /// put out by hand, until somebody comes back
     by: bool, since: f32, /// nothing has kept the screen lit for so long
     free: f32, /// the lid is shut; and the computer has slept for it
-    lid: bool, slept: bool }
+    lid: bool, slept: bool, /// the computer woke up so long ago
+    woke: f32 }
 impl Rest {
-    pub fn new() -> Rest { Rest { a: Anim::at(0.0), on: false, by: false, since: 0.0, free: 0.0, lid: false, slept: false } }
-    pub fn pass(&mut self, dt: f32) { if self.on { self.since += dt; } self.free += dt; }
+    pub fn new() -> Rest { Rest { a: Anim::at(0.0), on: false, by: false, since: 0.0, free: 0.0, lid: false, slept: false, woke: 99.0 } }
+    pub fn pass(&mut self, dt: f32) { if self.on { self.since += dt; } self.free += dt; self.woke += dt; }
+    pub fn shut(&self) -> bool { self.lid }
     /// How much of the light is gone.
     pub fn veil(&self) -> f32 { self.a.val() }
     /// Nothing is to be seen: the panel may be turned off.
@@ -27,18 +29,22 @@ impl Board {
     pub fn lid(&mut self, shut: bool) { self.rest.lid = shut; self.rest.slept = false; if !shut { self.wake_up(); } self.dirty = true; }
     /// Somebody is there again.
     pub fn wake_up(&mut self) { self.idle = 0.0; self.dozed = false; self.rest.by = false; self.dirty = true; if self.rest.on && !matches!(self.shut(), "screen" | "sleep") { self.lit(false); } }
+    /// The computer slept. The button that woke it up may arrive only now, and means nothing else.
+    pub fn woken(&mut self) { self.rest.woke = 0.0; self.wake_up(); }
     fn lit(&mut self, on: bool) { self.rest.on = on; self.rest.since = 0.0; self.rest.a.set_with(on as u8 as f32, if on { Spring::new(0.9, 1.0) } else { Spring::new(0.28, 1.0) }); }
     /// Is this only for waking up? What cannot be seen is not pressed.
     pub fn only_wakes(&mut self, i: &In) -> bool {
+        // (who presses a key has opened the lid, whatever its switch says: with some computers it says nothing after they slept)
+        if matches!(i, In::Key(_, true)) && self.rest.on { self.rest.lid = false; }
         if !self.rest.on { return false; } if !matches!(self.shut(), "" | "none") { return true; } let quick = self.rest.by && self.rest.since < 1.0;
         let press = match i { In::Move(x, y) => { if quick || (x - self.mouse[0]).hypot(y - self.mouse[1]) < 0.5 { return true; } false } In::Button(_, false) => return true, In::Key(k, d) => { if !d || k.name == "power" && quick { return true; } !matches!(k.name.as_str(), "volup" | "voldown" | "mute" | "playpause" | "next" | "prev") } _ => { if quick { return true; } true } };
         let button = matches!(i, In::Key(k, _) if k.name == "power"); self.wake_up(); press && !self.lock.on || button
     }
     /// The button that turns the computer on, once it is on.
-    pub fn power_key(&mut self) { match self.conf.power_key.as_str() { "sleep" => self.set_power("sleep"), "screen" => self.rest_now(), "off" => self.set_power("off"), _ => { let on = !self.off.pane.shown; self.off_open(on) } } }
+    pub fn power_key(&mut self) { if self.rest.woke < 3.0 { return; } match self.conf.power_key.as_str() { "sleep" => self.set_power("sleep"), "screen" => self.rest_now(), "off" => self.set_power("off"), _ => { let on = !self.off.pane.shown; self.off_open(on) } } }
     pub fn rest_tick(&mut self, dt: f32) -> bool {
         if self.setup.is_some() { self.rest.on = false; self.rest.a.set_with(0.0, Spring::new(0.3, 1.0)); return self.rest.a.tick(dt); }
-        let c = &self.conf; let (dark, sleep) = if self.plugged() { (c.screen_plugged, c.sleep_plugged) } else { (c.screen_battery, c.sleep_battery) }; let wait = c.lock_wait; self.rest.pass(dt);
+        if crate::host::DARK.swap(false, std::sync::atomic::Ordering::Relaxed) { self.rest_now(); } let c = &self.conf; let (dark, sleep) = if self.plugged() { (c.screen_plugged, c.sleep_plugged) } else { (c.screen_battery, c.sleep_battery) }; let wait = c.lock_wait; self.rest.pass(dt);
         if self.host.sys.awake || self.host.busy || crate::portal::held() { self.rest.free = 0.0; } let quiet = self.idle.min(self.rest.free); let over = |n: u32, t: f32| n > 0 && t > n as f32;
         // the lid
         let lid = self.shut().to_string(); if lid == "sleep" && self.power.is_none() { self.rest.slept = true; self.set_power("sleep"); }
@@ -75,13 +81,20 @@ mod tests {
         b.input(In::Button(0, true)); assert!(!b.rest.on && b.grab == crate::board::Grab::None); go(&mut b, 1.0); assert!(!b.lock.on); later(&mut b, 61.0); later(&mut b, 301.0); assert!(b.lock.on);
         let mut b = board(Conf { screen_battery: 60, sleep_battery: 600, lock_wait: -1, ..Default::default() }); later(&mut b, 61.0); later(&mut b, 5000.0); assert!(b.rest.dark() && !b.lock.on && b.dozed);
     }
+    #[test] fn a_lid_that_says_nothing_after_sleep() {
+        // its switch still says that it is shut: a key is enough all the same
+        let mut b = board(Conf::default()); b.lid(true); go(&mut b, 2.0); assert!(b.rest.slept && b.rest.dark()); b.woken(); go(&mut b, 1.0); assert!(b.rest.dark()); b.input(In::Key(key("a"), true)); go(&mut b, 1.0); assert!(!b.rest.on && b.power.is_none(), "light, and it does not sleep again");
+        // the button that woke it up does nothing else
+        let mut b = board(Conf { power_key: "sleep".into(), ..Default::default() }); b.woken(); b.input(In::Key(key("power"), true)); go(&mut b, 1.0); assert!(!b.lock.on); go(&mut b, 3.0); b.input(In::Key(key("power"), true)); go(&mut b, 0.2); assert!(b.lock.on);
+        // sent to sleep with the button of the locked screen, it takes the password afterwards
+        let mut b = board(Conf::default()); b.lock_now(); b.lock_wake(); go(&mut b, 1.0); let at = [b.w / 2.0 - 82.0, b.h - 80.0]; b.input(In::Move(at[0], at[1])); go(&mut b, 0.1); b.input(In::Button(0, true)); b.input(In::Button(0, false)); go(&mut b, 0.5); b.woken(); for c in ["a", "b"] { b.input(In::Key(key(c), true)); b.input(In::Key(key(c), false)); } go(&mut b, 0.2); assert_eq!(b.lock.word, "ab");
+        // it cannot sleep: dark, and light again
+        let mut b = board(Conf::default()); crate::host::DARK.store(true, std::sync::atomic::Ordering::Relaxed); go(&mut b, 2.0); assert!(b.rest.dark()); go(&mut b, 1.0); b.input(In::Key(key("a"), true)); go(&mut b, 1.0); assert!(!b.rest.on);
+    }
     #[test] fn lid_and_button() {
         let mut b = board(Conf { lid_battery: "screen".into(), lid_plugged: "none".into(), power_key: "screen".into(), ..Default::default() }); b.lid(true); go(&mut b, 2.0); assert!(b.rest.dark() && b.lock.on); let m = b.mouse; b.input(In::Move(m[0] + 40.0, m[1])); b.input(In::Button(0, true)); assert!(b.rest.on, "the lid presses on the touchpad"); b.lid(false); go(&mut b, 1.0); assert!(!b.rest.on);
         b.host.sys.charging = true; b.lid(true); go(&mut b, 2.0); assert!(!b.rest.on); b.lid(false);
         let mut b = board(Conf { power_key: "screen".into(), ..Default::default() }); b.input(In::Key(key("power"), true)); b.input(In::Key(key("power"), false)); go(&mut b, 0.5); let m = b.mouse; b.input(In::Move(m[0] + 9.0, m[1])); go(&mut b, 2.0); assert!(b.rest.dark(), "the hand going away does not wake it"); b.input(In::Key(key("power"), true)); go(&mut b, 1.0); assert!(!b.rest.on);
-        // one that does not wake up again only goes dark, and is locked all the same
-        let mut b = board(Conf { lock_wait: 300, ..Default::default() }); b.host.sys.sleepless = true; b.lid(true); go(&mut b, 2.0); assert!(b.rest.dark() && b.lock.on); b.lid(false); go(&mut b, 1.0); assert!(!b.rest.on && b.lock.on);
-        let mut b = board(Conf { screen_battery: 0, sleep_battery: 300, ..Default::default() }); b.host.sys.sleepless = true; later(&mut b, 301.0); assert!(b.rest.dark() && b.lock.on); b.input(In::Key(key("a"), true)); go(&mut b, 2.0); assert!(!b.rest.on, "light again, and it stays");
         // to sleep once for each time it is shut
         let mut b = board(Conf::default()); b.lid(true); go(&mut b, 2.0); assert!(b.lock.on && b.rest.slept); b.wake_up(); go(&mut b, 2.0); assert!(b.rest.dark() && b.power.is_none()); b.lid(false); assert!(!b.rest.slept);
     }

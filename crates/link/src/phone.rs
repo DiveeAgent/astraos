@@ -70,7 +70,7 @@ impl Phones {
         match v["do"].as_str().unwrap_or("") { "hi" => { let mut h = v.clone(); for k in ["do", "at", "n"] { h.as_object_mut().unwrap().remove(k); } if let Some(x) = self.all.lock().unwrap().get_mut(from) { *x = h; } }
             "icon" => if let (Some(p), Some(i)) = (v["pkg"].as_str(), v["png"].as_str()) { self.icons.lock().unwrap().insert(p.into(), i.into()); },
             "note" => self.want(from, &[v["pkg"].as_str().unwrap_or("")]), "notes" => { let l: Vec<&str> = v["all"].as_array().into_iter().flatten().filter_map(|n| n["pkg"].as_str()).collect(); self.want(from, &l); } _ => {} }
-        let mut v = v; v["ev"] = json!("phone"); v["from"] = json!(from); (self.tell)(v); true
+        let mut v = v; /* (whether it moves the pointer here only this computer says) */ if let Some(o) = v.as_object_mut() { o.remove("now"); } v["ev"] = json!("phone"); v["from"] = json!(from); (self.tell)(v); true
     }
     /// The pictures of the apps, those we do not have yet.
     fn want(&self, from: &str, l: &[&str]) { let mut p: Vec<&str> = { let h = self.icons.lock().unwrap(); l.iter().copied().filter(|p| !p.is_empty() && !h.contains_key(*p)).collect() }; p.sort(); p.dedup(); for c in p.chunks(60) { self.say(from, "icons", json!({ "pkgs": c })); } }

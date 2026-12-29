@@ -17,10 +17,11 @@ use std::sync::{Arc, Mutex, OnceLock};
 fn mapped(p: &std::path::Path) -> Option<&'static [u8]> { let f = std::fs::File::open(p).ok()?; let m = unsafe { memmap2::Mmap::map(&f) }.ok()?; Some(&**Box::leak(Box::new(m))) }
 pub struct Face { font: FontRef<'static>, shaper: harfrust::Font, loc: Location, upem: f32, color: bool, slant: bool }
 
-fn face(file: &str, set: &[(&str, f32)], slant: bool) -> Option<Face> {
+fn face(file: &str, set: &[(&str, f32)], slant: bool) -> Option<Face> { face_at(file, 0, set, slant) }
+fn face_at(file: &str, at: u32, set: &[(&str, f32)], slant: bool) -> Option<Face> {
     static F: OnceLock<Mutex<HashMap<String, Option<&'static [u8]>>>> = OnceLock::new();
     let data = (*F.get_or_init(Default::default).lock().unwrap().entry(file.into()).or_insert_with(|| if file.contains(['/', '\\']) { mapped(&assets::dir().join("fonts").join(file)) } else { assets::read(&format!("fonts/{file}")) }))?;
-    let font = FontRef::from_index(data, 0).ok()?; let mut shaper = harfrust::Font::new(data, 0)?;
+    let font = FontRef::from_index(data, at).ok()?; let mut shaper = harfrust::Font::new(data, at)?;
     let loc = if set.is_empty() { Location::default() } else { shaper = shaper.instance_builder().variations(set.iter().copied()).build(); font.axes().location(set.iter().copied()) };
     let upem = font.metrics(Size::unscaled(), &loc).units_per_em as f32;
     let color = font.color_palettes().get(0).is_some(); Some(Face { font, shaper, loc, upem, color, slant })
@@ -40,6 +41,12 @@ pub const CLOCKS: [(&str, &str, u16, u16); 12] = [("Poppins", "Poppins", 100, 90
 /// The number of such letters, for `Style::face` (0: there are none of that name).
 pub fn clock_face(name: &str) -> u8 { CLOCKS.iter().position(|c| c.0 == name).map_or(0, |i| i as u8 + 1) }
 const CLOCK: u16 = 512;
+/// The same sign is written a little differently in Japan, Korea and China:
+/// our font has all of them, one after the other. Which one is used.
+const HAN: u16 = 256; static WAY: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
+/// Draws the signs as those who speak this language write them.
+pub fn signs_of(lang: &str) { WAY.store(match lang { "ko" => 1, "zh" => 2, _ => 0 }, std::sync::atomic::Ordering::Relaxed); }
+fn all_signs(f: &str) -> bool { f.ends_with("NotoSansCJK-Regular.ttc") }
 fn clock(i: usize, step: u16) -> Option<Face> { let c = CLOCKS.get(i)?; let w = (100.0 + step as f32 * 800.0 / 31.0).clamp(c.2 as f32, c.3 as f32); if i == 0 { return face(&format!("Poppins-{}.ttf", ["Thin", "ExtraLight", "Light", "Regular", "Medium", "SemiBold", "Bold", "ExtraBold", "Black"][((w / 100.0).round() as usize).clamp(1, 9) - 1]), &[], false); } face(&format!("{}.ttf", c.1), &[("wght", w), ("opsz", 32.0)][..if i == 1 { 2 } else { 1 }], false) }
 /// The fonts for all other letters. They are looked at in this order, the one
 /// for Chinese, Japanese and Korean (which is large) last.
@@ -59,6 +66,7 @@ fn get(n: u16) -> Option<&'static Face> {
         ROUND => face(match (n & 15) + 1 { 0..=2 => "Poppins-ExtraLight.ttf", 3 => "Poppins-Light.ttf", 4 if it => "Poppins-Italic.ttf", 4 => "Poppins-Regular.ttf", 5 => "Poppins-Medium.ttf", 6 => "Poppins-SemiBold.ttf", _ => "Poppins-Bold.ttf" }, &[], it && w != 400.0),
         MONO => face("JetBrainsMono.ttf", &[("wght", w.min(800.0))], it), SANS => face("NotoSans.ttf", &[("wght", w)], it), EMOJI => face("NotoColorEmoji.ttf", &[], false),
         k if k >= CLOCK => clock((k - CLOCK) as usize, n & 31),
+        k if k >= HAN => more().iter().find(|f| all_signs(f)).and_then(|f| face_at(f, (k - HAN) as u32, &[], it)),
         k => more().get((k - MORE) as usize).and_then(|f| face(f, &[], it)),
     }.map(|f| &*Box::leak(Box::new(f)));
     m.lock().unwrap().insert(n, f); f
@@ -125,7 +133,7 @@ fn pick(c: char, next: Option<char>, main: u16) -> u16 {
     if emoji(c, next) && has(EMOJI << 5, c) { return EMOJI << 5; }
     if c.is_ascii_graphic() || c == ' ' || has(main, c) { return main; }
     if has(SANS << 5 | w, c) { return SANS << 5 | w; }
-    for i in 0..more().len() as u16 { if has((MORE + i) << 5, c) { return (MORE + i) << 5; } }
+    for (i, f) in more().iter().enumerate() { let n = if all_signs(f) { HAN + WAY.load(std::sync::atomic::Ordering::Relaxed) } else { MORE + i as u16 } << 5; if has(n, c) { return n; } }
     // (arrows and other signs: those who write code have them)
     if has(MONO << 5 | w, c) { return MONO << 5 | w; }
     if has(EMOJI << 5, c) { EMOJI << 5 } else { main }
@@ -380,4 +388,7 @@ mod tests { use super::*;
     #[test] fn a_text_fits_in_its_own_width() { for w in ["15", "Partly cloudy", "Favourites", "W", "Everyone nearby"] { for z in 16..90 { for (weight, track) in [(400, 0.0), (600, 0.0), (500, 0.03), (700, -0.02)] {
         let st = Style { track, ..Style::new(z as f32 / 2.0, weight) }; let a = text(w, &st, &Lay::default()); for lines in [0, 1] { let b = text(w, &st, &Lay { width: a.w, lines, ..Default::default() }); assert_eq!((b.lines.len(), b.cut), (1, false), "{w} at {}", st.size); }
     } } } }
+    /// The same sign is drawn otherwise for those who read Japanese, Korean or Chinese.
+    #[test] fn signs_by_their_language() { if !more().iter().any(|f| all_signs(f)) { return; } let of = |l: &str| { signs_of(l); pick('直', None, UI << 5 | 3) }; let v = [of("ja"), of("ko"), of("zh"), of("it")]; signs_of(""); assert_eq!(v[0], v[3]); assert!(v[0] != v[1] && v[1] != v[2] && v[0] != v[2]);
+        let id = |n: u16| get(n).unwrap().font.charmap().map('直').unwrap(); assert!(id(v[0]) != id(v[2])); assert_eq!(pick('a', None, UI << 5 | 3), UI << 5 | 3); }
 }

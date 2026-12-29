@@ -6,7 +6,12 @@
     "es": "Discos",
     "fr": "Disques",
     "de": "Festplatten",
-    "pt": "Discos"
+    "pt": "Discos",
+    "ru": "Диски",
+    "uk": "Диски",
+    "ja": "ディスク",
+    "ko": "디스크",
+    "zh": "磁盘"
   },
   "version": "27.0",
   "author": "astraOS",

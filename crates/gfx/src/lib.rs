@@ -22,4 +22,4 @@ pub use image::Image;
 pub use list::{List, Look, Paint, Rec};
 pub use path::{Path, Seg, Xf};
 pub use render::Renderer;
-pub use text::{clock_face, rich, text, Align, Lay, Letters, Part, Style, Text, CLOCKS};
+pub use text::{signs_of, clock_face, rich, text, Align, Lay, Letters, Part, Style, Text, CLOCKS};

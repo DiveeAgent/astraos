@@ -611,3 +611,211 @@ This password would be too easy to guess
 Too many tries. Wait a little.
 The connection was lost
 The server is not responding
+Links
+Going
+Maybe
+Game
+Bubble
+Screen
+Small
+Large
+Are we still on for tonight? 🍕
+Of course! 8 o'clock?
+Perfect
+Slam
+Loud
+Invisible Ink
+Echo
+Balloons
+Confetti
+Fireworks
+Hearts
+Sticker
+Message taken back
+Tic-tac-toe
+Four in a Row
+Dawn
+Sky
+Mint
+Peach
+Dusk
+Smoke
+The computer hides its disk
+Restart, open the BIOS settings of the computer and turn off “Intel VMD” or “RST”, or choose “AHCI” for the storage. If Windows is on this disk, it may only start again once this is changed back.
+There is no driver for this storage yet
+A photo of this page helps us to add it.
+The disk does not answer
+Turn the computer fully off, wait a few seconds and try again. If nothing changes, look in the BIOS settings whether the disk is listed there.
+This computer reports no storage
+Look in the BIOS settings whether the disk is listed there and switched on.
+Indonesia
+Malaysia
+Singapore
+Philippines
+Vietnam
+Thailand
+Cambodia
+Laos
+Myanmar
+Brunei
+Timor-Leste
+China
+Taiwan
+Hong Kong
+Macao
+South Korea
+Mongolia
+Bangladesh
+Nepal
+Bhutan
+Sri Lanka
+Maldives
+Pakistan
+Afghanistan
+Uzbekistan
+Kazakhstan
+Kyrgyzstan
+Tajikistan
+Turkmenistan
+Iran
+Iraq
+Saudi Arabia
+United Arab Emirates
+Kuwait
+Bahrain
+Qatar
+Oman
+Yemen
+Israel
+Palestine
+Lebanon
+Syria
+Jordan
+Cyprus
+Azerbaijan
+Georgia
+Armenia
+Russia
+Ukraine
+Belarus
+Moldova
+Bulgaria
+Romania
+Greece
+Türkiye
+Serbia
+Croatia
+Slovenia
+Bosnia and Herzegovina
+North Macedonia
+Montenegro
+Albania
+Hungary
+Czechia
+Slovakia
+Poland
+Lithuania
+Latvia
+Estonia
+Finland
+Iceland
+Luxembourg
+Malta
+San Marino
+Egypt
+Morocco
+Algeria
+Tunisia
+Nigeria
+Kenya
+Ethiopia
+Ghana
+Senegal
+South Africa
+Chile
+Colombia
+Peru
+Venezuela
+Ecuador
+Bolivia
+Paraguay
+Uruguay
+Panama
+Costa Rica
+Guatemala
+Cuba
+Dominican Republic
+New Zealand
+Albanian
+Armenian
+Arabic
+Dari and Pashto
+Azerbaijani
+Belgian
+Bengali
+Bulgarian
+Dzongkha
+Belarusian
+Catalan
+Swiss
+Czech
+Danish
+Estonian
+Finnish
+Georgian
+Greek
+Gujarati
+Hindi
+Croatian
+Hungarian
+Indonesian
+Irish
+Hebrew
+Persian
+Icelandic
+Kannada
+Kyrgyz
+Khmer
+Kazakh
+Lao
+Lithuanian
+Latvian
+Malayalam
+Marathi
+Montenegrin
+Macedonian
+Burmese
+Mongolian
+Maltese
+Malay
+Dutch
+Norwegian
+Nepali
+Punjabi
+Filipino
+Urdu
+Polish
+Romanian
+Serbian
+Russian
+Ukrainian
+Swedish
+Slovenian
+Sinhala
+Slovak
+Tamil
+Telugu
+Thai
+Tajik
+Turkish
+Uzbek
+Vietnamese
+Japanese
+Korean
+Chinese
+Italian
+English
+Spanish
+French
+German
+Portuguese

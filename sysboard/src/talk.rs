@@ -44,8 +44,9 @@ pub fn heard(log: &str) -> Option<(String, f32)> { let x = log.split("auto-detec
 /// Whether the ear is to be believed. A few words are easily taken for a
 /// neighbour's, so a language is only changed when it is plain; one that she
 /// has no voice for has to be plainer still. What was written down helps: the
-/// ear is seldom sure of three words, but the words can tell by themselves.
-pub fn sure(l: &str, p: f32, now: &str, said: &str) -> bool { let ours = crate::models::pack(l).is_some(); l == now || p >= if ours { 0.7 } else { 0.85 } || ours && p >= 0.4 && guess(said, now) == Some(l) }
+/// ear is seldom sure of three words, but the words can tell by themselves (the
+/// letters cannot: she writes a noise that she takes for Russian in Russian ones).
+pub fn sure(l: &str, p: f32, now: &str, said: &str) -> bool { let ours = crate::models::pack(l).is_some(); l == now || p >= if ours { 0.7 } else { 0.85 } || ours && p >= 0.4 && script(said).is_none() && guess(said, now) == Some(l) }
 
 /// The names of languages in English, which is what she says when she cannot speak one.
 const NAMES: &str = "en English it Italian es Spanish fr French de German pt Portuguese nl Dutch pl Polish ro Romanian sv Swedish tr Turkish ru Russian uk Ukrainian el Greek ar Arabic he Hebrew hi Hindi ja Japanese zh Chinese ko Korean th Thai da Danish no Norwegian fi Finnish cs Czech sk Slovak hu Hungarian bg Bulgarian hr Croatian sr Serbian sl Slovenian ca Catalan gl Galician eu Basque vi Vietnamese id Indonesian fa Persian ur Urdu sq Albanian bn Bengali ta Tamil et Estonian lv Latvian lt Lithuanian is Icelandic mk Macedonian";

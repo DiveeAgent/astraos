@@ -27,10 +27,15 @@ arm64: firmware-qcom-soc
 libegl1 libgles2 libgl1 libgl1-mesa-dri libegl-mesa0 libglx-mesa0 libgbm1 mesa-vulkan-drivers mesa-va-drivers libvulkan1 mesa-utils-bin
 amd64: intel-media-va-driver i965-va-driver
 xwayland xkb-data
+# (Japanese, and Chinese by its sound or by its signs: sysboard/src/writer.rs asks them)
+emacs-mozc-bin mozc-server libpinyin15 libpinyin-data libchewing3 libchewing3-data
 
 # sound, films, pictures, papers
 pipewire pipewire-pulse pipewire-alsa pipewire-bin wireplumber libspa-0.2-bluetooth alsa-utils alsa-ucm-conf alsa-topology-conf
 mpv ffmpeg poppler-utils libheif-examples libheif-plugin-libde265
+# (what programs that play with GStreamer need: H.264, HEVC, AV1, VVC, MP3, AAC and the rest, on the graphics card where it can)
+gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly
+gstreamer1.0-libav gstreamer1.0-gl gstreamer1.0-alsa gstreamer1.0-pipewire
 
 # networks, Bluetooth, power, disks, phones, fingerprints
 network-manager wpasupplicant bluez bluez-obexd upower power-profiles-daemon udisks2 usbmuxd fprintd modemmanager

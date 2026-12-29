@@ -14,10 +14,12 @@ pub struct Conf {
     pub dock: Vec<String>, pub dock_size: f32, pub dock_zoom: f32, pub dock_hide: bool, /// how a window goes into the dock: flow or zoom
     pub dock_way: String, /// apps that open by themselves after signing in
     pub login: Vec<String>, pub widgets: Vec<String>, pub bar_percent: bool,
-    pub lang: String, pub region: String, pub zone: String, pub keys: String, pub h24: bool, pub city: String, pub place: [f64; 2],
+    pub lang: String, pub region: String, pub zone: String, pub keys: String, /// all keyboards that were chosen; `keys` is the one that writes now
+    pub layouts: Vec<String>, pub h24: bool, pub city: String, pub place: [f64; 2],
     /// the resolution ("2560x1440@120"); nothing: the best that the screen has, whichever is connected
     pub mode: String,
-    pub focus: bool, pub night: bool, pub night_warm: f32, pub sound_ui: bool, pub natural: bool, pub tap_click: bool, pub right_corner: bool, pub mouse_speed: f32, /// the screen goes dark after so many seconds, and the computer sleeps (0: never)
+    /// more light on a screen that has HDR, and how bright the white of windows is there
+    pub hdr: bool, pub hdr_white: f32, pub focus: bool, pub night: bool, pub night_warm: f32, pub sound_ui: bool, pub natural: bool, pub tap_click: bool, pub right_corner: bool, pub mouse_speed: f32, /// the screen goes dark after so many seconds, and the computer sleeps (0: never)
     pub screen_battery: u32, pub screen_plugged: u32, pub sleep_battery: u32, pub sleep_plugged: u32, /// the password, so many seconds after that (-1: never)
     /// a finger on the reader unlocks as well
     pub finger: bool,
@@ -27,7 +29,8 @@ pub struct Conf {
     pub saver: String, pub saver_after: u32,
     pub miria: bool, pub miria_model: String, pub miria_voice: bool, pub miria_web: bool, pub dictation: bool, pub search: String,
     /// who sees this computer in PetalDrop: always, open (while the app is) or never
-    pub petal: String, /// what is copied here can be pasted on the other devices, and the other way
+    pub petal: String, /// the own phone may be the mouse of this computer without asking each time
+    pub hand: bool, /// what is copied here can be pasted on the other devices, and the other way
     pub clip_share: bool, pub developer: bool, pub updates_auto: bool, /// no word about updates until then (seconds since 1970)
     pub updates_wait: f64, pub done: bool, /// the picture of the astraID that the account has (its sum)
     pub face: String, /// what was said once and need not be said again
@@ -37,7 +40,8 @@ pub struct Conf {
     pub openers: std::collections::BTreeMap<String, String>, /// the screen comes closer with Super and the wheel; how large the pointer is; it grows while it is shaken
     pub zoom: bool, pub pointer: f32, pub shake: bool, /// other colours (gray, red, green, blue, invert, strong) and how much of them
     pub filter: String, pub filter_how: f32, /// Shift, Ctrl, Alt and Super one after the other; messages light up the screen
-    pub sticky: bool, pub flash: bool, /// how long each app is in front is counted; minutes a day for some
+    pub sticky: bool, pub flash: bool, /// louder than what the sound card calls full: up to 150 %
+    pub loud: bool, /// how long each app is in front is counted; minutes a day for some
     pub usage: bool, pub limits: std::collections::BTreeMap<String, u32>, /// what is written out while one writes; two spaces are a full stop; capital letters
     /// the voice too, when the screen is recorded
     pub film_mic: bool, pub swaps: Vec<(String, String)>, pub dots: bool, pub caps: bool,
@@ -51,12 +55,12 @@ impl Default for Conf {
     fn default() -> Conf {
         let s = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         Conf { shade: Shade::Dark, accent: "#ff0084".into(), icons: "own".into(), wallpaper: "wallpaper".into(), solid: false, calm: false, speed: 1.0, bubbles: 1.0, scale: 0.0,
-            dock: s(&["files", "browser", "mail", "photos", "music", "calendar", "notes", "weather", "market", "settings"]), dock_size: 56.0, dock_zoom: 0.55, dock_hide: false, dock_way: "flow".into(), login: vec![], widgets: s(&["weather-small", "calendar"]), bar_percent: false,
-            lang: "en".into(), region: "US".into(), zone: "America/New_York".into(), keys: "us".into(), h24: false, city: "New York".into(), place: [40.71, -74.01],
-            mode: String::new(), focus: false, night: false, night_warm: 0.5, sound_ui: true, natural: true, tap_click: true, right_corner: true, mouse_speed: 0.5, screen_battery: 300, screen_plugged: 600, sleep_battery: 900, sleep_plugged: 0, finger: true, lock_wait: 0, lid_battery: "sleep".into(), lid_plugged: "sleep".into(), power_key: "ask".into(), saver: "flow".into(), saver_after: 300,
+            dock: s(&["files", "browser", "mail", "mechat", "photos", "music", "calendar", "notes", "weather", "market", "settings"]), dock_size: 56.0, dock_zoom: 0.55, dock_hide: false, dock_way: "flow".into(), login: vec![], widgets: s(&["weather-small", "calendar"]), bar_percent: false,
+            lang: "en".into(), region: "US".into(), zone: "America/New_York".into(), keys: "us".into(), layouts: vec![], h24: false, city: "New York".into(), place: [40.71, -74.01],
+            mode: String::new(), hdr: false, hdr_white: crate::hdr::WHITE, focus: false, night: false, night_warm: 0.5, sound_ui: true, natural: true, tap_click: true, right_corner: true, mouse_speed: 0.5, screen_battery: 300, screen_plugged: 600, sleep_battery: 900, sleep_plugged: 0, finger: true, lock_wait: 0, lid_battery: "sleep".into(), lid_plugged: "sleep".into(), power_key: "ask".into(), saver: "flow".into(), saver_after: 300,
             miria: true, miria_model: "medium".into(), miria_voice: true, miria_web: true, dictation: true, search: "https://www.google.com/search?q=".into(),
-            petal: "always".into(), clip_share: false, developer: false, updates_auto: true, updates_wait: 0.0, done: false, face: String::new(), told: vec![], quiet_apps: vec![], launched: vec![], corners: Default::default(), signs: vec![], desk_icons: true, desk_sort: "none".into(), desk_piles: false, openers: Default::default(),
-            zoom: true, pointer: 1.0, shake: true, filter: String::new(), filter_how: 1.0, sticky: false, flash: false, usage: true, limits: Default::default(),
+            petal: "always".into(), hand: false, clip_share: false, developer: false, updates_auto: true, updates_wait: 0.0, done: false, face: String::new(), told: vec![], quiet_apps: vec![], launched: vec![], corners: Default::default(), signs: vec![], desk_icons: true, desk_sort: "none".into(), desk_piles: false, openers: Default::default(),
+            zoom: true, pointer: 1.0, shake: true, filter: String::new(), filter_how: 1.0, sticky: false, flash: false, loud: false, usage: true, limits: Default::default(),
             lock_font: "Poppins".into(), lock_weights: Default::default(), film_mic: false, swaps: [("(c)", "©"), ("(r)", "®"), ("(tm)", "™"), ("...", "…"), ("->", "→")].map(|(a, b)| (a.into(), b.into())).to_vec(), dots: true, caps: false, quiet_plan: false, quiet_from: 22 * 60, quiet_to: 7 * 60, quiet_days: [true; 7], quiet_auto: false, quiet_until: 0.0, loud_apps: vec![], }
     }
 }
@@ -84,6 +88,13 @@ impl Conf {
     fn from_before(&mut self, b: &[u8]) { let Ok(o) = serde_json::from_slice::<serde_json::Value>(b) else { return }; if o.get("screen_battery").is_some() { return; } self.petal = if o["petal"] == "never" { "own" } else { "always" }.into(); if let Some(n) = o["lock_after"].as_u64() { self.screen_battery = n as u32; self.screen_plugged = n as u32; } if let Some(n) = o["sleep_after"].as_u64() { self.sleep_battery = n as u32; } }
     fn read_(b: &[u8]) -> Option<Conf> { if let Ok(c) = serde_json::from_slice(b) { return Some(c); } let serde_json::Value::Object(o) = serde_json::from_slice(b).ok()? else { return None }; let mut c = Conf::default(); for (k, v) in o { c.set(&k, v); } Some(c) }
     pub fn save(&self) { home::files::soon(dir().join("settings.json"), serde_json::to_vec_pretty(self).unwrap()); }
+    pub fn loudest(&self) -> f32 { if self.loud { 1.5 } else { 1.0 } }
+    pub fn boards(&self) -> Vec<String> { let mut v = self.layouts.clone(); if !v.contains(&self.keys) { v.insert(0, self.keys.clone()); } v }
+    /// The keyboards fit together: only such as there are, the one that writes among them, and one with Latin letters.
+    pub fn sort_boards(&mut self) {
+        let there = |k: &String| crate::places::KEYS.iter().any(|x| x.0 == k); if !there(&self.keys) { self.keys = "us".into(); } let mut v: Vec<String> = vec![]; for k in &self.layouts { if there(k) && !v.contains(k) { v.push(k.clone()); } }
+        if !v.contains(&self.keys) { if v.is_empty() { v.push(self.keys.clone()); } else { self.keys = v[0].clone(); } } if !v.iter().any(|k| crate::places::alone(k)) { v.push("us".into()); } self.layouts = v;
+    }
     pub fn get(&self, k: &str) -> serde_json::Value { serde_json::to_value(self).ok().and_then(|v| v.get(k).cloned()).unwrap_or_default() }
     pub fn set(&mut self, k: &str, v: serde_json::Value) -> bool { let Ok(mut o) = serde_json::to_value(&*self) else { return false }; if o.get(k).is_none() { return false; } o[k] = v; match serde_json::from_value(o) { Ok(c) => { *self = c; true } Err(_) => false } }
 }

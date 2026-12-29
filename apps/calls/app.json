@@ -6,7 +6,12 @@
     "es": "Teléfono",
     "fr": "Téléphone",
     "de": "Telefon",
-    "pt": "Telefone"
+    "pt": "Telefone",
+    "ru": "Телефон",
+    "uk": "Телефон",
+    "ja": "電話",
+    "ko": "전화",
+    "zh": "电话"
   },
   "version": "27.1",
   "author": "astraOS",

@@ -3,18 +3,19 @@
 //! a line on stdin is said to the computer: `note {json}`, `call {json}`, `hi {json}`, `unnote {json}`.
 //! ICONS: a directory with PKG.png (whole ones as PKG.full.png). FAR=1: nothing goes straight. SHAKY=1: three addresses,
 //! of the lines the last one is taken, and every third stream is cut in the middle.
+//! `hand {"on":true}` asks for the pointer of the computer; `did [["m",9,0]]` is what the hand does then.
 use link::{keys::{self, Key}, net::{Msg, Pen, PASS}, site::Me};
 use serde_json::{json, Value};
 use std::{collections::HashMap, io::{BufRead, Read, Write}, net::TcpListener, path::{Path, PathBuf}, sync::{atomic::{AtomicU64, Ordering::SeqCst}, Arc, Mutex}, time::{Duration, SystemTime, UNIX_EPOCH}};
 fn out(v: Value) { println!("{v}"); let _ = std::io::stdout().flush(); }
 fn ms() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as u64 }
-struct P { key: Key, mine: Mutex<String>, pcs: Mutex<Vec<String>>, pen: Mutex<Option<Pen>>, call: Mutex<Value>, notes: Mutex<Vec<Value>>, icons: PathBuf, film: Option<PathBuf>, pics: Option<PathBuf>, far: Mutex<HashMap<String, Arc<(AtomicU64, AtomicU64)>>> }
+struct P { key: Key, mine: Mutex<String>, pcs: Mutex<Vec<String>>, pen: Mutex<Option<Pen>>, call: Mutex<Value>, notes: Mutex<Vec<Value>>, icons: PathBuf, film: Option<PathBuf>, pics: Option<PathBuf>, far: Mutex<HashMap<String, Arc<(AtomicU64, AtomicU64)>>>, did: Mutex<Vec<Value>> }
 /// One way out: straight, or over the line. `state` is 0 waiting, 1 far, 2 over.
 struct Way { x: String, key: Key, i: u64, tcp: Option<std::net::TcpStream>, sent: u64, got: Arc<(AtomicU64, AtomicU64)> }
 impl P {
     fn say(&self, to: &str, what: &str, mut v: Value) { let mine = self.mine.lock().unwrap().clone(); v["do"] = json!(what); v["at"] = json!(ms()); v["n"] = json!(keys::hex(&keys::random::<8>())); let b = keys::close(&self.key, &format!("phone {mine} {to}"), v.to_string().as_bytes()); if let Some(p) = self.pen.lock().unwrap().as_ref() { p.json(&json!({ "to": to, "t": "phone", "v": b })); } }
     fn all(&self, what: &str, v: Value) { for p in self.pcs.lock().unwrap().clone() { self.say(&p, what, v.clone()); } }
-    fn hi(&self) -> Value { json!({ "name": "Pixel di Ada", "model": "Pixel 9", "battery": 82, "charging": true, "net": "wifi", "silent": false, "can": ["notes", "calls", "photos", "screen", "touch", "contacts"] }) }
+    fn hi(&self) -> Value { json!({ "name": "Pixel di Ada", "model": "Pixel 9", "battery": 82, "charging": true, "net": "wifi", "silent": false, "can": ["notes", "calls", "photos", "screen", "touch", "contacts", "sound", "hand"] }) }
     fn hear(self: &Arc<P>, from: &str, v: Value) {
         let re = v["re"].clone(); out(json!({ "heard": v["do"], "with": v }));
         match v["do"].as_str().unwrap_or("") {
@@ -28,6 +29,9 @@ impl P {
             "photos" => { let l: Vec<Value> = self.pictures().iter().enumerate().map(|(i, p)| { let m = p.metadata().unwrap(); json!({ "id": i + 1, "name": p.file_name().unwrap().to_string_lossy(), "time": m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |t| t.as_secs()), "size": m.len(), "kind": "image", "album": "Camera" }) }).filter(|p| p["id"].as_u64() > v["after"].as_u64()).collect(); self.say(from, "photos", json!({ "re": re, "list": l, "more": false })); }
             "photo" => { let i = v["id"].as_u64().unwrap_or(1) as usize - 1; let Some(p) = self.pictures().get(i).cloned() else { return self.say(from, "no", json!({ "re": re, "why": "It is not there any more." })) }; let b = std::fs::read(p).unwrap(); let me = self.clone(); self.give(from, re, "photo", json!({ "size": b.len() }), move |w, to| { for c in b.chunks(256 << 10) { if !w.put(&me, to, 0, c) { return; } } }); }
             "screen" => match self.film.clone() { None => self.say(from, "no", json!({ "re": re, "why": "It was not allowed on the phone." })), Some(f) => { let me = self.clone(); let fps = v["fps"].as_u64().unwrap_or(60).min(30); self.give(from, re, "screen", json!({ "w": 720, "h": 1600, "touch": true }), move |w, to| film(&me, w, to, &f, fps)) } },
+            // (a note that swells: 440 Hz, 20 ms a piece)
+            "sound" => { let me = self.clone(); self.give(from, re, "sound", json!({}), move |w, to| { let t = std::time::Instant::now(); let mut k = 0u64; loop { let b: Vec<u8> = (0..960u64).flat_map(|i| { let n = (k * 960 + i) as f32 / 48000.0; let v = ((n * 440.0 * std::f32::consts::TAU).sin() * (n * 3.0).sin() * 9000.0) as i16; [v.to_le_bytes(), v.to_le_bytes()].concat() }).collect(); if !w.put(&me, to, 5, &b) { return; } k += 1; if let Some(d) = Duration::from_millis(k * 20).checked_sub(t.elapsed()) { std::thread::sleep(d); } } }); }
+            "hand" if !re.is_null() => { let me = self.clone(); self.give(from, re, "hand", json!({}), move |w, to| loop { let l = std::mem::take(&mut *me.did.lock().unwrap()); if !w.put(&me, to, 6, json!(l).to_string().as_bytes()) { return; } std::thread::sleep(Duration::from_millis(15)); }); }
             "far" => if let Some(g) = self.far.lock().unwrap().get(v["x"].as_str().unwrap_or("")) { g.0.store(1, SeqCst); },
             "stop" => if let Some(g) = self.far.lock().unwrap().get(v["x"].as_str().unwrap_or("")) { g.0.store(2, SeqCst); },
             "got" => if let Some(g) = self.far.lock().unwrap().get(v["x"].as_str().unwrap_or("")) { g.1.store(v["n"].as_u64().unwrap_or(0), SeqCst); }, _ => {} }
@@ -53,9 +57,9 @@ fn film(me: &P, w: &mut Way, to: &str, f: &Path, fps: u64) {
 }
 fn main() {
     let a: Vec<String> = std::env::args().collect(); *PASS.lock().unwrap() = std::env::var("ASTRA_PASS").ok(); let me = Me::enter(&a[1], &a[2], &a[3], "", ("Pixel di Ada", "phone")).expect("in"); let dir = |i: usize| a.get(i).filter(|s| !s.is_empty()).map(PathBuf::from);
-    let p = Arc::new(P { key: keys::derive(&me.key(), "astra phone"), mine: Default::default(), pcs: Default::default(), pen: Default::default(), call: Default::default(), notes: Default::default(), icons: a[4].clone().into(), film: dir(5), pics: dir(6), far: Default::default() });
+    let p = Arc::new(P { key: keys::derive(&me.key(), "astra phone"), mine: Default::default(), pcs: Default::default(), pen: Default::default(), call: Default::default(), notes: Default::default(), icons: a[4].clone().into(), film: dir(5), pics: dir(6), far: Default::default(), did: Default::default() });
     { let p = p.clone(); std::thread::spawn(move || loop { match me.live("") { Ok((mut w, pen)) => { *p.pen.lock().unwrap() = Some(pen); out(json!({ "line": true })); while let Some(m) = w.read() { let Msg::Text(t) = m else { continue }; let v: Value = serde_json::from_str(&t).unwrap_or_default();
         if v["t"] == "who" { *p.mine.lock().unwrap() = v["me"].as_str().unwrap_or("").into(); let l: Vec<String> = v["all"].as_array().into_iter().flatten().filter(|x| x["kind"] != "phone").filter_map(|x| x["id"].as_str().map(String::from)).collect(); let new: Vec<String> = { let mut o = p.pcs.lock().unwrap(); let n = l.iter().filter(|x| !o.contains(x)).cloned().collect(); *o = l; n }; for x in new { p.say(&x, "hi", p.hi()); } }
         if v["t"] == "phone" { let f = v["from"].as_str().unwrap_or("").to_string(); let mine = p.mine.lock().unwrap().clone(); if let Some(x) = keys::open(&p.key, &format!("phone {f} {mine}"), v["v"].as_str().unwrap_or("")).and_then(|b| serde_json::from_slice::<Value>(&b).ok()) { p.hear(&f, x); } } } *p.pen.lock().unwrap() = None; } Err(e) => out(json!({ "error": e })) } std::thread::sleep(Duration::from_secs(1)); }); }
-    for l in std::io::stdin().lock().lines().map_while(Result::ok) { let (w, j) = l.split_once(' ').unwrap_or((&l, "{}")); let v: Value = serde_json::from_str(j).unwrap_or(json!({})); match w { "note" => p.notes.lock().unwrap().push(v.clone()), "call" => *p.call.lock().unwrap() = v.clone(), "bye" => return, _ => {} } p.all(w, v); }
+    for l in std::io::stdin().lock().lines().map_while(Result::ok) { let (w, j) = l.split_once(' ').unwrap_or((&l, "{}")); let v: Value = serde_json::from_str(j).unwrap_or(json!({})); match w { "note" => p.notes.lock().unwrap().push(v.clone()), "call" => *p.call.lock().unwrap() = v.clone(), "bye" => return, "did" => { p.did.lock().unwrap().extend(v.as_array().cloned().unwrap_or_default()); continue; } _ => {} } p.all(w, v); }
 }

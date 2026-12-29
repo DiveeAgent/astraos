@@ -6,7 +6,12 @@
     "es": "Vídeos",
     "fr": "Vidéos",
     "de": "Videos",
-    "pt": "Vídeos"
+    "pt": "Vídeos",
+    "ru": "Видео",
+    "uk": "Відео",
+    "ja": "ビデオ",
+    "ko": "비디오",
+    "zh": "视频"
   },
   "version": "27.0",
   "author": "astraOS",

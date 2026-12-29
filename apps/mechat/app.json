@@ -1,0 +1,30 @@
+{
+  "id": "mechat",
+  "name": "MeChat",
+  "version": "27.1.1",
+  "author": "astraOS",
+  "about": "Write to people with an astraID, encrypted from end to end.",
+  "icon": "mechat",
+  "category": "internet",
+  "words": [
+    "messages",
+    "chat",
+    "sms",
+    "write",
+    "friends",
+    "group",
+    "messaggi",
+    "chattare",
+    "amici",
+    "gruppo",
+    "mensajes",
+    "nachrichten",
+    "mensagens"
+  ],
+  "allow": [
+    "network",
+    "files",
+    "microphone",
+    "system"
+  ]
+}

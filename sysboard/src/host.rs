@@ -14,8 +14,7 @@ pub struct Dev { pub name: String, pub mac: String, pub kind: String, pub paired
 pub struct Sys {
     pub wifi: bool, pub wifi_there: bool, pub net: String, pub signal: u8, pub nets: Vec<Net>, pub joining: String, pub cable: bool, /// there is a network port (a cable may be missing); something is plugged in that has not given an address yet
     pub port: bool, pub plug: bool, /// the drivers of the graphics cards were left out, for nobody has seen a picture with them (crates/init)
-    pub careful: u8, /// it does not go to sleep, for it did not wake up again or somebody wants it so; and when that was (astrad/src/sleep.rs)
-    pub sleepless: bool, pub unwoken: f64,
+    pub careful: u8,
     pub bt: bool, pub bt_there: bool, pub devs: Vec<Dev>, pub volume: f32, pub mute: bool, pub mic: f32, pub outs: Vec<(String, String, bool)>, pub ins: Vec<(String, String, bool)>, pub light: f32, pub light_there: bool,
     pub battery: Option<f32>, pub charging: bool, pub left: String, pub saver: bool, pub name: String, pub user: String, pub full_name: String, pub version: String, pub cpu: String, pub gpu: String, pub ram: f32, pub disk: [f64; 2], pub awake: bool, /// what the maker calls the computer; whether there is a network at all
     pub model: String, pub online: bool,
@@ -48,6 +47,8 @@ pub fn demo_finger(d: &str) -> Option<Value> {
 pub fn demo_card(d: &str) -> Option<Value> { let k = std::env::var("ASTRA_DEMO_CARD").ok()?; matches!(d, "card" | "card.want").then(|| json!({ "name": "amdgpu", "on": k != "off", "runs": k == "on", "failed": k == "failed" })) }
 /// The last thing astrad said while it is at a long work.
 pub static NOW: Mutex<Value> = Mutex::new(Value::Null);
+/// This computer does not wake up again: instead of sleeping it only turns the screen off.
+pub static DARK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub fn root(what: &str, with: Value) -> Result<Value, String> { root_with(what, with, &mut |_| {}) }
 /// The same for what takes a while: `now` hears how far it is.
 pub fn root_with(what: &str, with: Value, now: &mut dyn FnMut(Value)) -> Result<Value, String> {
@@ -138,13 +139,13 @@ pub static SEEK: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(
 fn look(s: &mut Sys, slow: bool) {
     let num = |p: String| read(&p).parse::<f64>().ok();
     let (mut bat, mut chg) = (None, false);
-    for e in std::fs::read_dir("/sys/class/power_supply").into_iter().flatten().flatten() { let p = e.path().display().to_string(); match read(&format!("{p}/type")).as_str() { "Battery" => { if let Some(c) = num(format!("{p}/capacity")) { bat = Some(c as f32 / 100.0); let st = read(&format!("{p}/status")); chg |= st == "Charging" || st == "Full"; let (e, w) = (num(format!("{p}/energy_now")).or(num(format!("{p}/charge_now"))), num(format!("{p}/power_now")).or(num(format!("{p}/current_now")))); if let (Some(e), Some(w), Some(f)) = (e, w, num(format!("{p}/energy_full")).or(num(format!("{p}/charge_full")))) { let h = if st == "Charging" { (f - e) / w.max(1.0) } else { e / w.max(1.0) }; s.left = if w > 1000.0 && h < 48.0 { format!("{}:{:02}", h as u32, (h.fract() * 60.0) as u32) } else { String::new() }; } } } "Mains" => chg |= read(&format!("{p}/online")) == "1", _ => {} } }
-    s.battery = bat; s.charging = chg; let v: Value = serde_json::from_str(&read("/var/lib/astra/sleep.json")).unwrap_or_default(); s.sleepless = v["mode"] == "off"; s.unwoken = v["failed"].as_f64().unwrap_or(0.0);
+    for e in std::fs::read_dir("/sys/class/power_supply").into_iter().flatten().flatten() { let p = e.path().display().to_string(); match read(&format!("{p}/type")).as_str() { "Battery" if read(&format!("{p}/scope")) != "Device" => { if let Some(c) = num(format!("{p}/capacity")) { bat = Some(c as f32 / 100.0); let st = read(&format!("{p}/status")); chg |= st == "Charging" || st == "Full"; let (e, w) = (num(format!("{p}/energy_now")).or(num(format!("{p}/charge_now"))), num(format!("{p}/power_now")).or(num(format!("{p}/current_now")))); if let (Some(e), Some(w), Some(f)) = (e, w, num(format!("{p}/energy_full")).or(num(format!("{p}/charge_full")))) { let h = if st == "Charging" { (f - e) / w.max(1.0) } else { e / w.max(1.0) }; s.left = if w > 1000.0 && h < 48.0 { format!("{}:{:02}", h as u32, (h.fract() * 60.0) as u32) } else { String::new() }; } } } "Mains" => chg |= read(&format!("{p}/online")) == "1", _ => {} } }
+    s.battery = bat; s.charging = chg;
     let v = run("wpctl", &["get-volume", "@DEFAULT_AUDIO_SINK@"]); if let Some(q) = v.split_whitespace().nth(1).and_then(|q| q.parse().ok()) { s.volume = q; s.mute = v.contains("MUTED"); }
     s.light_there = false; for e in std::fs::read_dir("/sys/class/backlight").into_iter().flatten().flatten() { let p = e.path().display().to_string(); if let (Some(a), Some(m)) = (num(format!("{p}/brightness")), num(format!("{p}/max_brightness"))) { s.light = (a / m.max(1.0)) as f32; s.light_there = true; } }
     s.wifi_there |= names(NET).iter().any(|n| air(n)); (s.port, s.cable, s.plug) = wires(NET.as_ref(), addressed);
     if slow || crate::bt::news() { (s.bt_there, s.bt, s.devs) = crate::bt::look(); }
-    s.online = s.cable || !s.net.is_empty(); if !slow { return; }
+    s.online = s.cable || !s.net.is_empty(); if !slow { return; } { let (o, i, m) = crate::speak::look(); (s.outs, s.ins) = (o, i); if let Some(m) = m { s.mic = m; } }
     if s.wifi_there { s.wifi = run("nmcli", &["-t", "radio", "wifi"]).trim() == "enabled"; let k = SEEK.load(std::sync::atomic::Ordering::Relaxed); if k == 2 && !s.wifi { ok("nmcli", &["radio", "wifi", "on"]); }
         { static LAST: Mutex<Option<std::time::Instant>> = Mutex::new(None); let mut l = LAST.lock().unwrap(); if s.wifi && s.joining.is_empty() && l.is_none_or(|l| l.elapsed().as_secs() >= if s.nets.is_empty() || k > 0 { 9 } else { 120 }) { ok("nmcli", &["dev", "wifi", "rescan"]); *l = Some(std::time::Instant::now()); } } let saved = run("nmcli", &["-t", "-f", "NAME", "con", "show"]); let l = run("nmcli", &["-t", "-f", "IN-USE,SIGNAL,SECURITY,SSID", "dev", "wifi", "list", "--rescan", "no"]);
         let mut v: Vec<Net> = vec![]; for l in l.lines() { let p: Vec<&str> = l.splitn(4, ':').collect(); if p.len() < 4 || p[3].is_empty() { continue; } let n = Net { name: p[3].replace("\\:", ":"), signal: p[1].parse().unwrap_or(0), locked: !p[2].is_empty() && p[2] != "--", saved: saved.lines().any(|s| s == p[3]), on: p[0] == "*" }; match v.iter_mut().find(|o| o.name == n.name) { Some(o) => { o.on |= n.on; o.signal = o.signal.max(n.signal); } None => v.push(n) } } v.sort_by_key(|n| (!n.on, !n.saved, 100 - n.signal.min(100))); s.net = v.iter().find(|n| n.on).map_or(String::new(), |n| n.name.clone()); s.signal = v.iter().find(|n| n.on).map_or(0, |n| n.signal); s.nets = v; }

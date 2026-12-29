@@ -1,7 +1,14 @@
-Some laptops do not wake up from sleep, an HP ProBook 430 G8 among them: they stand still, the fans blow, and only a long press on the power button helps. astraOS cannot repair their firmware, but it notices at the next start. Then it uses the other kind of sleep, if there is one; if that fails as well, the computer no longer goes to sleep. The screen turns off instead and the computer is locked.
-Computers that stand still within two minutes after waking up are noticed too.
-After a failure, and whenever sleep is turned on again by hand, the parts of the computer go to sleep one after the other instead of all at once. That takes a moment longer, and has helped another HP ProBook.
-A computer that no longer sleeps keeps running when its lid is closed: shut it down before you put it in a bag.
-Settings › Energy & Sleep › "Let this computer sleep" turns sleep off by hand, or tries it again, for example after an update of the BIOS.
-A battery that ran out during sleep is not taken for a fault when it happens once.
-If sleep fails, /var/log/astra/astrad.log says which computer, firmware, kernel and kind of sleep it was. Please send us that line.
+MeChat is new: messages between people with an astraID. Bubbles with effects, reactions, answers, voice messages, photos, places, music, games, groups, reminders, and Miria if you ask for her. What you write is encrypted on your computer; the server carries it and cannot read it.
+MyAstra: the sound of your phone plays on the computer, and the phone can be the pointer and keyboard of the computer, once you allow it there. Update MyAstra on the phone for that (Android 10 or later for the sound).
+HDR: Settings › Display has a switch for screens that support it. Films and games with HDR are shown as they are, everything else keeps its colours, and you choose how bright white is.
+Keyboards for all languages, several at once: switch with Alt+Shift or in the bar. Japanese, Korean and Chinese are written with a list of suggestions.
+astraOS speaks Russian, Ukrainian, Japanese, Korean, Chinese and the Spanish of Latin America too.
+More time zones and cities of Asia, Indonesia among them, and of the rest of the world.
+Sound: louder than 100 % in Settings › Accessibility, and outputs over HDMI and DisplayPort with the name of the screen.
+The same three buttons at the top left of every window, also in Chrome, Firefox, Discord and GTK programs.
+Windows that take the whole screen fill it. Some programs, mpv among them, stayed small in the corner with black around them.
+The computer wakes up from sleep again, and the screen comes back at the first key.
+Setup looks for disks with every driver, says why it does not see one, and finds disks behind Intel VMD.
+Codecs for H.264, HEVC, AV1 and more also for programs that play with GStreamer. ffmpeg and ffprobe are part of the system.
+The Dock stays on the screen when it is full, and its icons still grow under the pointer.
+A terminal stays dark on a light desktop, and the battery of a pen is no longer taken for that of the computer.

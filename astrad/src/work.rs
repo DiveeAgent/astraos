@@ -24,16 +24,15 @@ pub fn work(what: &str, w: &Value, p: &Peer, say: &mut dyn FnMut(Value)) -> Out 
         "light" => { let v = w.as_f64().unwrap_or(1.0).clamp(0.01, 1.0); for e in std::fs::read_dir("/sys/class/backlight").into_iter().flatten().flatten() { let d = e.path(); let m: f64 = text(&d.join("max_brightness").display().to_string()).parse().unwrap_or(100.0); let _ = std::fs::write(d.join("brightness"), format!("{}", (v * m).round().max(1.0))); } let _ = std::fs::create_dir_all("/var/lib/astra"); let _ = std::fs::write("/var/lib/astra/light", v.to_string()); Ok(Value::Null) }
         // the desktop says whether pictures appear on the screen; what can be known and chosen of a driver that starts on request
         "screen" => { if p.pid != now().board.load(SeqCst) && p.uid != 0 { return Err("not you".into()); } crate::card::said(crate::card::STATE.as_ref(), w == "good") } "card" => Ok(crate::card::look()), "card.want" => crate::card::want(w["on"] == true),
-        "check" => { let u = s("user"); if p.uid != 0 && person(p)? != u { return Err("not yours".into()); } if people::check(&u, &s("word")) { crate::card::seen(); Ok(true.into()) } else { Err("wrong".into()) } }
-        "power" => { let k = w.as_str().unwrap_or(""); log(&format!("power: {k}")); match k {
-            "sleep" => { if crate::sleep::off() { return Err("This computer does not sleep".into()); } if sh("loginctl", &["suspend"]).is_err() { crate::sleep::pre(); let r = std::fs::write("/sys/power/state", "mem\n"); crate::sleep::post(); r.map_err(|e| e.to_string())?; } Ok(Value::Null) }
+        "check" => { let u = s("user"); if p.uid != 0 && person(p)? != u { return Err("not yours".into()); } if people::check(&u, &s("word")) { crate::card::seen(); crate::sleep::seen(); Ok(true.into()) } else { Err("wrong".into()) } }
+        "woken" => { crate::sleep::seen(); Ok(Value::Null) } "sleep.word" => Ok(crate::sleep::word()),
+        "power" => { let k = w.as_str().unwrap_or(""); log(&format!("power: {k}")); if k != "sleep" { crate::sleep::seen(); } match k {
+            "sleep" => crate::sleep::go(),
             "restart" => { sync(); sh("/usr/sbin/reboot", &[]) } "off" => { sync(); sh("/usr/sbin/poweroff", &[]) }
             // (it is forgotten that nobody was seen at the screen, and nothing is left out)
             "normal" => { crate::card::want(true)?; sync(); sh("/usr/sbin/reboot", &[]) }
             "recovery" => { crate::rescue::ask()?; sync(); sh("/usr/sbin/reboot", &[]) }
             "logout" => { end_board(Next { user: person(p)?, open: false }); Ok(Value::Null) } _ => Err("which?".into()) } }
-        // may it sleep at all? (one that did not wake up again does not, until somebody wants it)
-        "sleep.want" => crate::sleep::want(w["on"] == true),
         "zone" => { let z = w.as_str().unwrap_or(""); let f = format!("/usr/share/zoneinfo/{z}"); if z.contains("..") || !std::path::Path::new(&f).is_file() { return Err("There is no such time zone".into()); } let t = "/etc/localtime.new"; let _ = std::fs::remove_file(t); std::os::unix::fs::symlink(&f, t).map_err(|e| e.to_string())?; std::fs::rename(t, "/etc/localtime").map_err(|e| e.to_string())?; let _ = std::fs::write("/etc/timezone", format!("{z}\n")); let _ = sh("hwclock", &["-w"]); Ok(Value::Null) }
         "time" => { sure(p, w)?; sh("date", &["-s", &format!("@{}", w["at"].as_i64().ok_or("when?")?)])?; let _ = sh("hwclock", &["-w"]); Ok(Value::Null) }
         "host" => { let n: String = w.as_str().unwrap_or("").to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect(); let n = n.trim_matches('-').to_string(); if n.is_empty() || n.len() > 40 { return Err("This name cannot be used".into()); } std::fs::write("/etc/hostname", format!("{n}\n")).map_err(|e| e.to_string())?; let c = std::ffi::CString::new(n.clone()).unwrap(); unsafe { libc::sethostname(c.as_ptr(), n.len() as _); } let h = std::fs::read_to_string("/etc/hosts").unwrap_or_default(); let mut l: Vec<String> = h.lines().filter(|l| !l.starts_with("127.0.1.1")).map(String::from).collect(); l.insert(l.len().min(1), format!("127.0.1.1\t{n}")); let _ = std::fs::write("/etc/hosts", l.join("\n") + "\n"); Ok(n.into()) }
@@ -79,6 +78,8 @@ pub fn work(what: &str, w: &Value, p: &Peer, say: &mut dyn FnMut(Value)) -> Out 
         "update.back" => { if !rescue { sure(p, w)?; } run("astra-update", &["rollback", "-y", "--last"], say) }
         // (a disk inside the computer is only touched by who knows the password)
         "disk.all" => crate::disk::work(what, w, p, say),
+        // none is there: everything is asked once more, and what comes of it told
+        "disk.wake" => { if !setup && !rescue && p.uid != 0 && !std::path::Path::new("/run/astra-live").exists() { return Err("Only the setup asks for this".into()); } let why = crate::storage::wake(); Ok(json!({ "all": crate::disk::all(), "why": why["why"], "lines": why["lines"] })) }
         // from the stick: what is there, and putting the system on a disk
         "disk.found" => Ok(if crate::device::live() { crate::install::found() } else { vec![] }.into()), "disk.install" => crate::install::run(w, say),
         x if x.starts_with("disk.") => { let live = setup || std::path::Path::new("/run/astra-live").exists(); let d = s("disk"); let part = s("part"); let out = crate::disk::all().iter().any(|k| k["out"] == true && (k["dev"] == d.as_str() || k["parts"].as_array().is_some_and(|l| l.iter().any(|q| q["dev"] == part.as_str())))); if !live && !out && !(rescue && x == "disk.check") { sure(p, w)?; } log(&format!("{x}: {d}{part}")); crate::disk::work(what, w, p, say) }

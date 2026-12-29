@@ -39,7 +39,7 @@ window term "Terminal", width: 760, height: 480, minWidth: 380, minHeight: 200, 
         } }
         if x == none { gap() }
         if x?.over { row { small("The program has ended."); gap(); button("Close") { shut(x) } }.padding(14, 8).background(.card) }
-    }.fill().background(c)
+    }.fill().background(c).dark(look.theme != "paper")
     if w.asks == true { warning(w) } }
 }
 func front() { let w = wins.values().find({ it.win == focus_ }) ?? wins.values()[0]; return w?.asks == true ? none : w }

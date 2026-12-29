@@ -32,13 +32,14 @@ const EAR: File = f!("miria-ear.bin", hf!("ggerganov/whisper.cpp/resolve/5359861
 #[cfg(target_arch = "aarch64")] const MOUTH: File = f!("voice.tar.gz", "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_aarch64.tar.gz", 26004717, "fea0fd2d87c54dbc7078d0f878289f404bd4d6eea6e7444a77835d1537ab88eb");
 #[cfg(not(target_arch = "aarch64"))] const MOUTH: File = f!("voice.tar.gz", "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz", 26460462, "a50cb45f355b7af1f6d758c1b360717877ba0a398cc8cbe6d2a7a3a26e225992");
 // The voices: all free to use (public domain, CC0; the French one CC BY 4.0, SIWIS)
-const VOICES: [(&str, File, File); 6] = [
+const VOICES: [(&str, File, File); 7] = [
     ("en", f!("voice-en.onnx", say!("en/en_US/ljspeech/medium/en_US-ljspeech-medium.onnx"), 63531379, "6f52a751e2349abe7a76735eb09dc1875298c77ea2342ffd2fef79ff81b87f22"), f!("voice-en.onnx.json", say!("en/en_US/ljspeech/medium/en_US-ljspeech-medium.onnx.json"), 4972, "141d612cc0a95ed7efc1ca936b845c2364967f2e9217c5dbfcf69fc4d6c65860")),
     ("it", f!("voice-it.onnx", say!("it/it_IT/paola/medium/it_IT-paola-medium.onnx"), 63221984, "f9b8658aa8c01f8280aa88488f6e7643a639b6225a81514c40440a01f6364a20"), f!("voice-it.onnx.json", say!("it/it_IT/paola/medium/it_IT-paola-medium.onnx.json"), 6114, "10e46e8534dd2d4051f1534ba6542f189f854454acea44a6d45ff464a83260fa")),
     ("es", f!("voice-es.onnx", say!("es/es_ES/davefx/medium/es_ES-davefx-medium.onnx"), 63221984, "d2c9224e122321aac3c33343957fff4d0f465226cb74c66b0f520ca3f8c0dd07"), f!("voice-es.onnx.json", say!("es/es_ES/davefx/medium/es_ES-davefx-medium.onnx.json"), 6175, "7d82d069eccca0f87963bd23c33166fe1ef6d24a6b231543931bfe692397f256")),
     ("fr", f!("voice-fr.onnx", say!("fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx"), 63221984, "b1d946fd68d0347155fa59bce0a018924abbef3c1561181db45ca463d83963ef"), f!("voice-fr.onnx.json", say!("fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx.json"), 6369, "3b3efdbcdcae930c40d8255527170ec5c87bf05e510b67f53d75fd028df40f43")),
     ("de", f!("voice-de.onnx", say!("de/de_DE/thorsten/medium/de_DE-thorsten-medium.onnx"), 63221984, "fd270eb3d1ebf91d763f8a0f949b1b1bebdfefaea18c3aaf8577dd34536e064f"), f!("voice-de.onnx.json", say!("de/de_DE/thorsten/medium/de_DE-thorsten-medium.onnx.json"), 6455, "e5bb7410dcbbcc0be6f4544f6bc66612b315ab5cb3099ec44bb46d860bc7cca9")),
     ("pt", f!("voice-pt.onnx", say!("pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx"), 63221984, "75e913eb463db0b6ac7ddf68d3e4c9ac19ace36dc3b710a81039b448352b8ffc"), f!("voice-pt.onnx.json", say!("pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx.json"), 6257, "6b6801319e5a70aa4d75c63343515f55d1cd671ecd1ac511586bc16216812261")),
+    ("ru", f!("voice-ru.onnx", say!("ru/ru_RU/denis/medium/ru_RU-denis-medium.onnx"), 63221984, "879bc365cb14d1380e3f5ed6044162ccf54c99f6161871569b7f830aec3ce841"), f!("voice-ru.onnx.json", say!("ru/ru_RU/denis/medium/ru_RU-denis-medium.onnx.json"), 6196, "5891b94580ae739a8cdc5d17591db6800333f85164d13599aca893883d99b9eb")),
 ];
 
 pub fn dir() -> PathBuf { crate::conf::home().join(".local/share/astra/models") }
@@ -47,7 +48,7 @@ pub fn pack(lang: &str) -> Option<String> { VOICES.iter().find(|v| lang.split(['
 fn packs() -> impl Iterator<Item = String> { VOICES.iter().map(|v| format!("voice-{}", v.0)) }
 /// What belongs to a part: "light", "medium", "extra", "ear" or a language pack. The mouth is of all packs.
 fn files(id: &str) -> Vec<&'static File> {
-    static E: File = EAR; static M: File = MOUTH; static T: [File; 3] = MINDS; static V: [(&str, File, File); 6] = VOICES;
+    static E: File = EAR; static M: File = MOUTH; static T: [File; 3] = MINDS; static V: [(&str, File, File); 7] = VOICES;
     match id { "light" => vec![&T[0]], "medium" => vec![&T[1]], "extra" => vec![&T[2]], "ear" => vec![&E], id => id.strip_prefix("voice-").and_then(|l| V.iter().find(|v| v.0 == l)).map_or(vec![], |v| vec![&M, &v.1, &v.2]) }
 }
 /// (the archive of the voice is not kept: what was in it is)

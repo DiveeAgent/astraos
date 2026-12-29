@@ -16,7 +16,8 @@ pub struct Node {
     pub shows: bool, pub inside: bool,
     /// where it belongs, in its parent; and where it is now
     pub r: Rect, pub at: Motion<4>, pub tr: Anim, pub trans: Trans, pub gone: bool, fresh: bool,
-    pub alpha: Anim, pub zoom: Anim, pub shift: Motion<2>, pub bg: Option<Motion<4>>, pub fg: Option<Motion<4>>, pub hover: Anim, pub press: Anim, pub gel: Gel, pub pulled: Option<[f32; 2]>, pub val: Anim, pub sel: Option<(Motion<4>, Anim, u32)>, pub ex: Ex,
+    pub alpha: Anim, pub zoom: Anim, pub shift: Motion<2>, pub bg: Option<Motion<4>>, pub fg: Option<Motion<4>>, pub hover: Anim, pub press: Anim, pub gel: Gel, pub pulled: Option<[f32; 2]>, pub val: Anim, pub sel: Option<(Motion<4>, Anim, u32)>, pub ex: Ex, /// how long it has been there (only for what happens once)
+    pub age: f32,
 }
 
 pub fn style(t: &TextView) -> Style { Style { size: t.size, weight: t.weight, mono: t.mono, italic: t.italic, track: t.track, lead: t.lead, digits: t.digits, round: gfx::Letters::now(), face: t.face } }
@@ -26,7 +27,7 @@ pub fn editor_style(size: f32, mono: bool, grow: bool) -> Style { Style { mono, 
 /// The room around them, at the sides and above.
 pub fn editor_edge(grow: u16) -> (f32, f32) { if grow > 0 { (0.0, 0.0) } else { (10.0, 6.0) } }
 pub fn field_style(size: f32, weight: u16) -> Style { Style::new(size, weight) }
-fn value(k: &Kind) -> f32 { match k { Kind::Toggle { on, .. } | Kind::Check { on, .. } => *on as u8 as f32, Kind::Slider { v, .. } => v.clamp(0.0, 1.0), Kind::Segment { sel, .. } => *sel as f32, Kind::Progress { v, .. } => v.unwrap_or(0.0).clamp(0.0, 1.0), _ => 1.0 } }
+fn value(k: &Kind) -> f32 { match k { Kind::Toggle { on, .. } | Kind::Check { on, .. } => *on as u8 as f32, Kind::Slider { v, .. } => v.clamp(0.0, 1.0), Kind::Segment { sel, .. } => *sel as f32, Kind::Ink { open, .. } => *open as u8 as f32, Kind::Progress { v, .. } => v.unwrap_or(0.0).clamp(0.0, 1.0), _ => 1.0 } }
 
 impl Node {
     pub fn new(v: View, ids: &mut u32, inserted: bool) -> Node { Node::make(v, ids, inserted, inserted, 0.0) }
@@ -38,13 +39,13 @@ impl Node {
         if m.rigid { for k in &mut kids { k.m.rigid = true; } }
         // (what stands in a grid comes one after the other, the first ones at least)
         let cascade = part && !m.rigid && !m.still && matches!(kind, Kind::Grid { .. }) && sysanim::soft() > 0.0;
-        let val = value(&kind); let check = matches!(kind, Kind::Check { .. });
+        let val = value(&kind); let dust = matches!(kind, Kind::Ink { .. }); let check = matches!(kind, Kind::Check { .. });
         let ex = match &kind {
             Kind::Scroll { to, .. } => Ex::Scroll(Box::new(Scr { s: Scroller::default(), sp: Speed::default(), bar: Anim::at(0.0).with(Spring::SMOOTH), content: 0.0, page: 0.0, to: 0 & *to, fresh: true, ended: true })),
             Kind::Field { v, .. } => { let mut e = Edit::new(v, false, ""); e.go_to(v.len(), false); Ex::Edit(Box::new(e)) } Kind::Editor { v, lang, names, grow, .. } => { let mut e = Edit::new(v, true, lang); e.near = names.clone(); if *grow > 0 { e.go_to(v.len(), false); /* (one goes on writing where the draft ends) */ } Ex::Edit(Box::new(e)) },
             Kind::Text(_) => Ex::Text(Box::new(Tx { t: None, old: None })), _ => Ex::None,
         };
-        let mut n = Node { id, alpha: Anim::at(m.alpha.unwrap_or(1.0)).with(Spring::SMOOTH), zoom: Anim::at(m.zoom.unwrap_or(1.0)).with(Spring::BOUNCY), shift: Motion::new(m.shift).eps(0.05), kids: kids.into_iter().enumerate().map(|(i, k)| { let c = cascade && i < 40; Node::make(k, ids, c, part, if c { i as f32 * 0.013 } else { 0.0 }) }).collect(), kind, m, memo: vec![], fills: [false; 2], soft: false, shows: false, inside: false, r: Rect::default(), at: Motion::new([0.0; 4]).eps(0.05), tr, trans, gone: false, fresh: true, bg: None, fg: None, hover: Anim::at(0.0).with(Spring::QUICK), press: Anim::at(0.0).with(Gel::DOWN), gel: Gel::default(), pulled: None, val: Anim::at(val).with(if check { Spring::new(0.4, 0.5) } else { Spring::new(0.32, 0.78) }), sel: None, ex };
+        let mut n = Node { id, alpha: Anim::at(m.alpha.unwrap_or(1.0)).with(Spring::SMOOTH), zoom: Anim::at(m.zoom.unwrap_or(1.0)).with(Spring::BOUNCY), shift: Motion::new(m.shift).eps(0.05), kids: kids.into_iter().enumerate().map(|(i, k)| { let c = cascade && i < 40; Node::make(k, ids, c, part, if c { i as f32 * 0.013 } else { 0.0 }) }).collect(), kind, m, memo: vec![], fills: [false; 2], soft: false, shows: false, inside: false, r: Rect::default(), at: Motion::new([0.0; 4]).eps(0.05), tr, trans, gone: false, fresh: true, bg: None, fg: None, hover: Anim::at(0.0).with(Spring::QUICK), press: Anim::at(0.0).with(Gel::DOWN), gel: Gel::default(), pulled: None, val: Anim::at(val).with(if check { Spring::new(0.4, 0.5) } else if dust { Spring::new(0.95, 1.0) } else { Spring::new(0.32, 0.78) }), sel: None, ex, age: 0.0 };
         n.sum(); n
     }
     /// Take over what the view says now. true: something is different.
@@ -84,8 +85,8 @@ impl Node {
     /// What the parts together want.
     fn sum(&mut self) {
         self.shows = self.m.show != 0 || matches!(self.kind, Kind::Scroll { tells: 1.., .. }) || self.kids.iter().any(|k| k.shows);
-        let own = match &self.kind { Kind::Gap => [true, true], Kind::Editor { grow: 1.., .. } | Kind::Field { .. } | Kind::Waves { .. } | Kind::Drift { .. } | Kind::Grid { .. } | Kind::Progress { ring: false, .. } => [true, false], Kind::Slider { up, .. } => [!up, *up], Kind::Scroll { .. } | Kind::Editor { .. } | Kind::Term { .. } => [true, true], Kind::Row { .. } | Kind::Column { .. } | Kind::Pile => {
-            let any = |ax: usize| self.kids.iter().any(|k| !k.gone && k.fills[ax] && !(matches!(k.kind, Kind::Gap) && match self.kind { Kind::Row { .. } => ax == 1, Kind::Column { .. } => ax == 0, _ => true })); [any(0), any(1)] } _ => [false; 2] };
+        let own = match &self.kind { Kind::Gap | Kind::Party { .. } | Kind::Ink { .. } => [true, true], Kind::Editor { grow: 1.., .. } | Kind::Field { .. } | Kind::Waves { .. } | Kind::Drift { .. } | Kind::Grid { .. } | Kind::Progress { ring: false, .. } => [true, false], Kind::Slider { up, .. } => [!up, *up], Kind::Scroll { .. } | Kind::Editor { .. } | Kind::Term { .. } => [true, true], Kind::Row { .. } | Kind::Column { .. } | Kind::Pile => {
+            let any = |ax: usize| self.kids.iter().any(|k| !k.gone && k.fills[ax] && !(matches!(k.kind, Kind::Gap | Kind::Party { .. } | Kind::Ink { .. }) && match self.kind { Kind::Row { .. } => ax == 1, Kind::Column { .. } => ax == 0, _ => true })); [any(0), any(1)] } _ => [false; 2] };
         let f = |l: &Option<Len>, d: bool| match l { Some(Len::Fill(_)) => true, Some(_) => false, None => d };
         self.fills = [f(&self.m.w, own[0]), f(&self.m.h, own[1])];
         self.soft = matches!(self.kind, Kind::Text(_)) || !matches!(self.kind, Kind::Scroll { .. }) && self.kids.iter().any(|k| k.soft);
@@ -129,7 +130,7 @@ impl Node {
             Kind::Toggle { .. } => [46.0, 26.0], Kind::Check { .. } => [20.0, 20.0], Kind::Slider { fat, up, .. } => if *up { [54.0, 150.0] } else if *fat { [200.0, 34.0] } else { [160.0, 24.0] },
             Kind::Segment { items, .. } => { let w = items.iter().map(|i| segment_w(i)).fold(0.0, f32::max); [w * items.len() as f32 + 6.0, crate::kit::HIGH] }
             Kind::Field { size, bare, weight, .. } => [200.0, field_style(*size, *weight).size * 1.4 + if *bare { 0.0 } else if old() { 16.0 } else { 10.0 }], Kind::Editor { .. } => [300.0, 200.0], Kind::Term { .. } => [600.0, 380.0],
-            Kind::Progress { ring, .. } => if *ring { [28.0, 28.0] } else { [140.0, 6.0] }, Kind::Canvas { size, .. } => *size, Kind::Waves { .. } => [120.0, 36.0], Kind::Drift { size, rows, .. } => [size * 4.0, *rows as f32 * size * 1.19 - size * 0.19],
+            Kind::Progress { ring, .. } => if *ring { [28.0, 28.0] } else { [140.0, 6.0] }, Kind::Canvas { size, .. } => *size, Kind::Waves { .. } => [120.0, 36.0], Kind::Dots { .. } => [36.0, 11.0], Kind::Party { .. } | Kind::Ink { .. } => [0.0, 0.0], Kind::Drift { size, rows, .. } => [size * 4.0, *rows as f32 * size * 1.19 - size * 0.19],
         }
     }
     fn cells(&mut self, w: f32) -> (usize, f32) { let live = self.live().count().max(1); let Kind::Grid { min, cols, gap } = &self.kind else { return (1, w) }; let n = if *cols > 0 { *cols as usize } else { (((w + gap[0]) / (min + gap[0])) as usize).clamp(1, live.max(1).max(((w + gap[0]) / (min + gap[0])) as usize)) }.max(1); (n, ((w - gap[0] * (n - 1) as f32) / n as f32).max(0.0)) }
@@ -216,12 +217,12 @@ impl Node {
             Ex::Edit(e) => { go |= e.caret.tick(dt) | e.scroll.tick(dt); e.blink += dt; e.quiet += dt; go |= e.changed; }
             Ex::Text(x) => if !self.val.moving { x.old = None; }, Ex::None => {}
         }
-        if matches!(self.kind, Kind::Progress { v: None, .. } | Kind::Drift { .. }) { go = true; }
+        if matches!(self.kind, Kind::Progress { v: None, .. } | Kind::Drift { .. } | Kind::Dots { .. } | Kind::Ink { open: false, .. }) { go = true; } if let Kind::Party { what, .. } = &self.kind { if self.age <= crate::party::secs(what) { self.age += dt.min(0.05); go = true; } }
         let mut lost = false; for k in &mut self.kids { go |= k.tick(dt); lost |= k.gone && !k.tr.moving; } if lost { self.kids.retain(|k| !(k.gone && !k.tr.moving)); }
         go
     }
 }
-pub fn trans_spring(t: Trans) -> Spring { match t { Trans::Pop => Spring::new(0.5, 0.52), Trans::Fade => Spring::SMOOTH, Trans::Sheet => Spring::new(0.48, 0.74), Trans::Up | Trans::Down | Trans::Left | Trans::Right => Spring::new(0.46, 0.76), _ => Spring::new(0.38, 0.74) } }
+pub fn trans_spring(t: Trans) -> Spring { match t { Trans::Pop => Spring::new(0.5, 0.52), Trans::Fade => Spring::SMOOTH, Trans::Sheet => Spring::new(0.48, 0.74), Trans::Up | Trans::Down | Trans::Left | Trans::Right => Spring::new(0.46, 0.76), Trans::Slam => Spring::new(0.42, 0.62), Trans::Loud => Spring::new(1.25, 1.0), Trans::Soft => Spring::new(1.5, 1.0), _ => Spring::new(0.38, 0.74) } }
 /// A word goes on in the next line.
 pub fn broken(t: &gfx::Text, s: &str) -> bool { t.lines.windows(2).any(|l| s.get(..l[0].end).unwrap_or("").ends_with(char::is_alphanumeric) && s.get(l[1].start..).unwrap_or("").starts_with(char::is_alphanumeric)) }
 /// Where the parts of a segment lie: all as wide as the widest, or, when there is no room for that, each as its word needs.

@@ -6,7 +6,12 @@
     "es": "Ajedrez",
     "fr": "Échecs",
     "de": "Schach",
-    "pt": "Xadrez"
+    "pt": "Xadrez",
+    "ru": "Шахматы",
+    "uk": "Шахи",
+    "ja": "チェス",
+    "ko": "체스",
+    "zh": "国际象棋"
   },
   "version": "27.0",
   "author": "astraOS",

@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 type Say = Arc<dyn Fn(Value) + Send + Sync>;
 pub struct Lines { say: Say, places: Places, base: String, name: String, own: Mutex<Option<(Arc<Petal>, Arc<Phones>)>>, around: Mutex<Option<Arc<Petal>>>, turn: AtomicU64, room: Mutex<String>, last: Mutex<Value>, busy: AtomicBool, later: AtomicBool, /// PetalDrop is switched off: nothing comes in, from one's own devices either
-    shut: AtomicBool, film: AtomicU64, taken: Mutex<Option<Instant>> }
+    shut: AtomicBool, film: AtomicU64, tune: AtomicU64, touch: AtomicU64, hush: AtomicBool, taken: Mutex<Option<Instant>> }
 fn enc(s: &str) -> String { s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect() }
 /// Says every 25 seconds that we are there, until the line has ended.
 fn beat(pen: Pen, on: impl Fn() -> bool + Send + 'static) { std::thread::spawn(move || loop { std::thread::sleep(Duration::from_secs(25)); if !on() { pen.close(); break; } if !pen.ping() { break; } }); }
@@ -18,7 +18,7 @@ fn beat(pen: Pen, on: impl Fn() -> bool + Send + 'static) { std::thread::spawn(m
 fn way_in(p: &std::path::Path, on: impl Fn() -> bool) -> Option<std::fs::File> { use std::os::unix::fs::OpenOptionsExt; use std::os::fd::AsRawFd; let t = Instant::now(); loop { match std::fs::OpenOptions::new().write(true).custom_flags(libc::O_NONBLOCK).open(p) { Ok(f) => { unsafe { libc::fcntl(f.as_raw_fd(), libc::F_SETFL, 0); } return Some(f); } Err(_) if on() && t.elapsed() < Duration::from_secs(20) => std::thread::sleep(Duration::from_millis(20)), Err(_) => return None } } }
 
 impl Lines {
-    pub fn new(base: String, name: String, say: Say) -> Arc<Lines> { Arc::new(Lines { say, places: Places::here(), base, name, own: Default::default(), around: Default::default(), turn: Default::default(), room: Default::default(), last: Default::default(), busy: Default::default(), later: Default::default(), shut: Default::default(), film: Default::default(), taken: Default::default() }) }
+    pub fn new(base: String, name: String, say: Say) -> Arc<Lines> { Arc::new(Lines { say, places: Places::here(), base, name, own: Default::default(), around: Default::default(), turn: Default::default(), room: Default::default(), last: Default::default(), busy: Default::default(), later: Default::default(), shut: Default::default(), film: Default::default(), tune: Default::default(), touch: Default::default(), hush: Default::default(), taken: Default::default() }) }
     fn cache(&self) -> PathBuf { self.places.home.join(".cache/astra/phone") }
     fn state(&self) -> PathBuf { self.places.data().join("phone.json") }
     pub fn keep(&self) -> Value { std::fs::read(self.state()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(json!({ "photos": true })) }
@@ -72,16 +72,30 @@ impl Lines {
     /// The phone's screen, as a film that the player reads from a pipe with a name. The person has to allow it on the phone.
     fn screen(self: &Arc<Self>, w: &Value) -> Result<Value, String> {
         let turn = self.film.fetch_add(1, SeqCst) + 1; if w["on"] == false { return Ok(json!(true)); } let f = self.own.lock().unwrap().clone().ok_or("out")?.1; let to = f.first().ok_or("The phone is not available")?;
-        let mut s = f.stream(&to, "screen", json!({ "most": w["most"].as_u64().unwrap_or(1600), "fps": w["fps"].as_u64().unwrap_or(60) }), Duration::from_secs(90))?; if self.film.load(SeqCst) != turn { return Err("stop".into()); }
+        let mut s = f.stream(&to, "screen", json!({ "most": w["most"].as_u64().unwrap_or(1600), "fps": w["fps"].as_u64().unwrap_or(60), "sound": true }), Duration::from_secs(90))?; if self.film.load(SeqCst) != turn { return Err("stop".into()); }
         let e = |e: std::io::Error| e.to_string(); let d = self.places.home.join(".cache/astra/apps/phone"); std::fs::create_dir_all(&d).map_err(e)?; let p = d.join(format!("screen-{}.h264", s.x)); { use std::os::unix::ffi::OsStrExt; let c = std::ffi::CString::new(p.as_os_str().as_bytes()).map_err(|e| e.to_string())?; if unsafe { libc::mkfifo(c.as_ptr(), 0o600) } != 0 { return Err(e(std::io::Error::last_os_error())); } }
-        let r = json!({ "path": p, "x": s.x, "w": s.what["w"], "h": s.what["h"], "touch": s.what["touch"], "direct": s.direct }); let me = self.clone();
+        let r = json!({ "path": p, "x": s.x, "w": s.what["w"], "h": s.what["h"], "touch": s.what["touch"], "sound": s.what["sound"], "direct": s.direct }); let me = self.clone();
         std::thread::spawn(move || { let x = s.x.clone(); let on = || me.film.load(SeqCst) == turn; if let Some(o) = way_in(&p, on) { let _ = std::fs::remove_file(&p); me.pour(&mut s, o, on); } let _ = std::fs::remove_file(&p); drop(s); (me.say)(json!({ "ev": "phone", "do": "screen", "x": x, "on": false })); }); Ok(r)
     }
-    fn pour(&self, s: &mut crate::phone::Stream, mut o: std::fs::File, on: impl Fn() -> bool) { use std::io::Write; let mut size = Value::Null;
+    fn pour(&self, s: &mut crate::phone::Stream, mut o: std::fs::File, on: impl Fn() -> bool) { use std::io::Write; let mut size = Value::Null; let mut noise = None;
         while on() { let Some((k, b)) = s.next() else { return }; match k {
             4 => { let v: Value = serde_json::from_slice(&b).unwrap_or_default(); if !size.is_null() && v != size { (self.say)(json!({ "ev": "phone", "do": "screen", "x": s.x, "on": true, "w": v["w"], "h": v["h"] })); } size = v; }
             // (the mark of the next picture: so the player knows at once that this one is whole)
-            1..=3 => if o.write_all(&b).is_err() || k > 1 && o.write_all(&[0, 0, 0, 1, 9, 0xf0]).is_err() { return; }, _ => {} } } }
+            1..=3 => if o.write_all(&b).is_err() || k > 1 && o.write_all(&[0, 0, 0, 1, 9, 0xf0]).is_err() { return; }, 5 => self.heard(&mut noise, &b), _ => {} } } }
+    /// A piece of what the phone plays. (No player: then without.)
+    fn heard(&self, n: &mut Option<Option<crate::noise::Noise>>, b: &[u8]) { if self.hush.load(SeqCst) { *n = None; return; } let p = n.get_or_insert_with(crate::noise::Noise::new); if p.as_mut().is_some_and(|p| !p.play(b)) { *n = None; } }
+    /// Only the sound of the phone. This has to be allowed there too.
+    fn sound(self: &Arc<Self>, w: &Value) -> Result<Value, String> {
+        let turn = self.tune.fetch_add(1, SeqCst) + 1; if w["on"] == false { (self.say)(json!({ "ev": "phone", "do": "sound", "on": false })); return Ok(json!(true)); } let f = self.own.lock().unwrap().clone().ok_or("out")?.1; let to = f.first().ok_or("The phone is not available")?; let mut s = f.stream(&to, "sound", json!({}), Duration::from_secs(90))?; if self.tune.load(SeqCst) != turn { return Err("stop".into()); }
+        self.hush.store(false, SeqCst); let me = self.clone(); (self.say)(json!({ "ev": "phone", "do": "sound", "on": true })); std::thread::spawn(move || { let mut n = None; while me.tune.load(SeqCst) == turn { match s.next() { Some((5, b)) => me.heard(&mut n, &b), Some(_) => {} None => break } } drop(s); if me.tune.load(SeqCst) == turn { (me.say)(json!({ "ev": "phone", "do": "sound", "on": false })); } }); Ok(json!(true))
+    }
+    /// The phone as a touchpad and a keyboard, once the desktop said yes: it gives what the
+    /// fingers do as a stream, straight through the house where that goes.
+    fn hand(self: &Arc<Self>, w: &Value) -> Result<Value, String> {
+        let turn = self.touch.fetch_add(1, SeqCst) + 1; let f = self.own.lock().unwrap().clone().ok_or("out")?.1; let to = w["to"].as_str().unwrap_or("").to_string(); if w["on"] != true { f.say(&to, "hand", json!({ "on": false, "why": w["why"] })); return Ok(json!(true)); }
+        let mut s = f.stream(&to, "hand", json!({}), Duration::from_secs(12))?; let me = self.clone(); std::thread::spawn(move || { let on = || me.touch.load(SeqCst) == turn; (me.say)(json!({ "ev": "phone", "do": "hand", "from": to, "now": true }));
+            while on() { let Some((k, b)) = s.next() else { break }; if k == 6 && on() { if let Ok(l) = serde_json::from_slice::<Value>(&b) { if l.as_array().is_some_and(|l| !l.is_empty()) { (me.say)(json!({ "ev": "hand", "from": to, "l": l })); } } } } drop(s); if on() { (me.say)(json!({ "ev": "phone", "do": "hand", "from": to, "now": false })); } }); Ok(json!(true))
+    }
 
     // ---- what the desktop wants
     pub fn act(self: &Arc<Self>, what: &str, w: &Value) -> Result<Value, String> {
@@ -95,7 +109,7 @@ impl Lines {
             "phone.say" => { let f = phone()?; let to = if s("to").is_empty() { f.first().ok_or("The phone is not available")? } else { s("to").into() }; if f.say(&to, s("do"), if w["with"].is_object() { w["with"].clone() } else { json!({}) }) { Ok(json!(true)) } else { Err("The phone is not available".into()) } }
             // (nobody there is no fault)
             "phone.clip" => { let Ok(f) = phone() else { return Ok(json!(0)) }; let t = s("text"); if t.is_empty() || t.len() > crate::phone::CLIP { return Ok(json!(0)); } Ok(json!(f.copied(t))) }
-            "phone.screen" => self.screen(w),
+            "phone.screen" => self.screen(w), "phone.sound" => self.sound(w), "phone.hand" => self.hand(w), "phone.hush" => { self.hush.store(w["on"] == true, SeqCst); Ok(json!(true)) }
             // who called, the newest first
             "phone.calls" => { let f = phone()?; let to = f.first().ok_or("The phone is not available")?; f.ask(&to, "calls", json!({ "most": 200 }), Duration::from_secs(20)) }
             "phone.photos" => { let mut k = self.keep(); if let Some(on) = w["on"].as_bool() { k["photos"] = json!(on); crate::sync::put(&self.state(), &k).map_err(|e| e.to_string())?; } if let Ok(f) = phone() { if let Some(p) = f.list().as_array().and_then(|l| l.first().cloned()) { let me = self.clone(); std::thread::spawn(move || me.photos(p["id"].as_str().unwrap_or(""), p["name"].as_str().unwrap_or("Phone"), true)); } } Ok(k) }
