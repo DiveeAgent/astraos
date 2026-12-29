@@ -9,7 +9,7 @@ static WORDS: RwLock<Option<(String, HashMap<String, String>)>> = RwLock::new(No
 /// "es-419" is "es", and what is said otherwise there.
 fn base(l: &str) -> &str { l.split_once('-').map_or(l, |x| x.0) }
 pub fn table(lang: &str) -> HashMap<String, String> { let mut m = if base(lang) != lang { table(base(lang)) } else { HashMap::new() }; if let Some(t) = gfx::assets::read(&format!("lang/{lang}.txt")).and_then(|b| std::str::from_utf8(b).ok()) { for l in t.lines() { if let Some((a, b)) = l.split_once(" = ") { m.insert(a.trim().to_string(), b.trim().replace("\\n", "\n")); } } } m }
-pub fn set(lang: &str) { if WORDS.read().unwrap().as_ref().is_some_and(|w| w.0 == lang) { return; } *WORDS.write().unwrap() = Some((lang.into(), table(lang))); }
+pub fn set(lang: &str) { gfx::signs_of(lang); if WORDS.read().unwrap().as_ref().is_some_and(|w| w.0 == lang) { return; } *WORDS.write().unwrap() = Some((lang.into(), table(lang))); }
 type Words = Arc<HashMap<String, String>>;
 thread_local! { static OTHER: RefCell<Option<(String, Words)>> = const { RefCell::new(None) }; }
 /// What `f` says is said in another language than that of the system: who talks
@@ -93,10 +93,11 @@ pub fn long_day(t: &Time) -> String { let l = now(); match l.as_str() { "en" | "
 #[cfg(test)]
 mod tests { use super::*;
     #[test] fn for_a_while_in_another_language() { let (b, c) = within("de", || (day(1), within("fr", || day(1)))); assert_eq!((b, c), ("Montag", "lundi")); assert_eq!(within("nl", || t("Done.")), "Done."); }
-    #[test] fn written_far_away() {
+    // (one after the other: how dates are written is one setting for all)
+    fn written_far_away() {
         let t = Time { y: 2026, mon: 11, day: 5, wday: 6, h: 15, m: 4, s: 9 }; let say = |l: &str, p: &str| within(l, || fmt(&t, p)); assert_eq!(say("ja", "EEEE d MMMM yyyy"), "2026年12月5日 土曜日"); assert_eq!(say("zh", "E d MMM"), "12月5日 周六"); assert_eq!(say("ko", "d MMMM yyyy"), "2026년 12월 5일"); assert_eq!(say("ko", "MMMM yyyy"), "2026년 12월"); assert_eq!(say("ja", "MMMM"), "12月");
         assert_eq!(say("ru", "d MMMM yyyy"), "5 декабря 2026"); assert_eq!(say("ru", "MMMM yyyy"), "декабрь 2026"); assert_eq!(say("uk", "E d MMMM"), "сб 5 грудня"); assert_eq!(within("ru", || long_day(&t)), "Суббота, 5 декабря"); assert_eq!(within("es-419", || day(1)), "lunes"); assert_eq!(within("zh", || letter_day(1)), "一"); assert_eq!(say("ja", "yyyy-MM-dd"), "2026-12-05");
     }
-    #[test] fn written_as_people_do() {
+    #[test] fn written_as_people_do() { written_far_away();
         { let mut t = Time { y: 2026, mon: 6, day: 9, wday: 4, h: 15, m: 4, s: 9 }; way(true, false); set("fr"); assert_eq!(fmt(&t, "E d MMM"), "jeu 9 juil"); t.mon = 5; assert_eq!(fmt(&t, "MMM"), "juin"); t.mon = 7; assert_eq!(fmt(&t, "MMM"), "aoû"); set("de"); assert_eq!(fmt(&t, "E"), "Do"); set("en"); assert_eq!(fmt(&t, "E d MMM"), "Thu 9 Aug"); }
         let t = Time { y: 2026, mon: 11, day: 5, wday: 6, h: 15, m: 4, s: 9 }; set("en"); way(true, false); assert_eq!(fmt(&t, "EEEE d MMMM yyyy, HH:mm"), "Saturday 5 December 2026, 15:04"); way(false, true); assert_eq!(fmt(&t, "EEEE d MMMM yyyy, HH:mm"), "Saturday, December 5, 2026, 3:04 PM"); assert_eq!(fmt(&t, "d MMM"), "Dec 5"); assert_eq!(fmt(&t, "yyyy-MM-dd HH.mm.ss"), "2026-12-05 15.04.09"); assert_eq!(long_day(&t), "Saturday, December 5"); } }
