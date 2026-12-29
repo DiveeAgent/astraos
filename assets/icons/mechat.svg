@@ -1,0 +1,9 @@
+<svg width="344" height="344" viewBox="0 0 344 344" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="343.04" height="343.04" rx="120" fill="url(#cb)"/>
+<path d="M196 74 C246 74 284 104 284 144 C284 163 275.500 180 261 192.500 C262 206 269 217 279 224 C282 226.500 280.500 230.500 277 231 C259 233 243 227.500 231 216 C220 212 214 208 196 208 C146 208 108 182 108 141 C108 104 146 74 196 74 Z" fill="white" fill-opacity="0.42"/><path d="M144 108 C201 108 244 142 244 187 C244 232 201 266 144 266 C134 266 124.500 265 115.500 263 C101 275 83 281 64 279 C59.500 278.500 58 273.500 61.500 270.500 C72 262 79 250.500 81 238 C59 225 44 207 44 187 C44 142 87 108 144 108 Z" fill="white" /><circle cx="98" cy="187" r="15.5" fill="#FF4F9A" /><circle cx="144" cy="187" r="15.5" fill="#C446D8" /><circle cx="190" cy="187" r="15.5" fill="#8A3DFF" />
+<defs>
+<linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop stop-color="white" stop-opacity="0.98"/><stop offset="1" stop-color="white" stop-opacity="0.66"/></linearGradient>
+<linearGradient id="h" x1="0" y1="0" x2="0" y2="1"><stop stop-color="white" stop-opacity="0.62"/><stop offset="1" stop-color="white" stop-opacity="0.34"/></linearGradient>
+<linearGradient id="cb" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#FF6AA9"/><stop offset="1" stop-color="#7436FF"/></linearGradient>
+</defs>
+</svg>

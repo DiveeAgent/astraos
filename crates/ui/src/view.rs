@@ -32,7 +32,8 @@ pub enum Side { #[default] Start, Center, End, Fill }
 pub enum Spread { #[default] Start, Center, End, Between }
 /// How something comes and goes.
 #[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
-pub enum Trans { None, Fade, #[default] Zoom, Pop, Up, Down, Left, Right, Sheet, Grow }
+pub enum Trans { None, Fade, #[default] Zoom, Pop, Up, Down, Left, Right, Sheet, Grow, /// thrown onto the table; shouted; whispered
+    Slam, Loud, Soft }
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 pub enum Glass { /// what is behind the window
     Side, Panel, Menu, Bar, Thin, /// what is below it in the same window
@@ -53,6 +54,8 @@ pub struct Mods {
     #[serde(default)] pub one: bool, /// it and what is in it is no bubble: it does not give way, swing or fly
     #[serde(default)] pub rigid: bool, /// part of the title of a window: it can be pressed, but whoever pulls at it moves the window, and it does not give way
     #[serde(default)] pub bar: bool,
+    /// a bubble of somebody who speaks: 1 on the left, 2 on the right
+    #[serde(default)] pub tail: u8,
     pub off: bool, pub focus: bool, /// place inside a pile, 0 to 1
     pub at: Option<[f32; 2]>, pub cursor: u8, pub sel: bool,
 }
@@ -92,7 +95,8 @@ pub enum Kind {
         #[serde(default)] grow: u16, #[serde(default)] done: Act, #[serde(default)] hint: String, /// words of a colour of their own
     #[serde(default)] ink: Option<Col> },
     Progress { v: Option<f32>, ring: bool, col: Fill }, Canvas { size: [f32; 2], ops: Vec<Draw> }, Term { rows: Vec<TermRow>, cur: Option<[u16; 2]>, size: f32, act: Act, fit: Act }, Waves { v: Vec<f32>, col: Fill },
-    Drift { items: Vec<String>, size: f32, rows: u16 },
+    Drift { items: Vec<String>, size: f32, rows: u16 }, /// balloons and the like, once; the dust over a hidden word; somebody writes
+    Party { what: String, seed: u32, words: String }, Ink { seed: u32, open: bool, col: Fill }, Dots { col: Fill },
 }
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub struct View { pub kind: Kind, pub m: Mods, pub kids: Vec<View> }
@@ -158,6 +162,7 @@ impl View {
     pub fn one(mut self) -> View { self.m.one = true; self }
     pub fn rigid(mut self) -> View { self.m.rigid = true; self }
     pub fn titlebar(mut self) -> View { self.m.bar = true; self }
+    pub fn tail(mut self, t: u8) -> View { self.m.tail = t; self }
     pub fn off(mut self, o: bool) -> View { self.m.off = o; self }
     pub fn focus(mut self) -> View { self.m.focus = true; self }
     pub fn at(mut self, x: f32, y: f32) -> View { self.m.at = Some([x, y]); self }
@@ -167,10 +172,10 @@ impl View {
     pub fn spread(mut self, s: Spread) -> View { if let Kind::Row { spread, .. } | Kind::Column { spread, .. } = &mut self.kind { *spread = s; } self }
     fn t(mut self, f: impl FnOnce(&mut TextView)) -> View { if let Kind::Text(t) = &mut self.kind { f(t) } self }
     pub fn weight(mut self, w: u16) -> View { if let Kind::Field { weight, .. } = &mut self.kind { *weight = w; } self.t(|t| t.weight = w) }
-    pub fn col(mut self, c: impl Into<Col>) -> View { let c = c.into(); match &mut self.kind { Kind::Symbol { col, .. } | Kind::Progress { col, .. } | Kind::Waves { col, .. } => *col = c.into(), Kind::Image { tint, .. } => *tint = Some(c), Kind::Text(t) => t.col = c, Kind::Editor { ink, .. } => *ink = Some(c), _ => for k in &mut self.kids { k.inherit(c); } } self }
+    pub fn col(mut self, c: impl Into<Col>) -> View { let c = c.into(); match &mut self.kind { Kind::Symbol { col, .. } | Kind::Progress { col, .. } | Kind::Waves { col, .. } | Kind::Ink { col, .. } | Kind::Dots { col } => *col = c.into(), Kind::Image { tint, .. } => *tint = Some(c), Kind::Text(t) => t.col = c, Kind::Editor { ink, .. } => *ink = Some(c), _ => for k in &mut self.kids { k.inherit(c); } } self }
     /// The colour of the whole goes to the signs and texts in it that have none of their own.
     fn inherit(&mut self, c: Col) { let own = Col::from(Tone::Text); match &mut self.kind { Kind::Symbol { col, .. } if *col == Fill::from(Tone::Text) => *col = c.into(), Kind::Text(t) if t.col == own => t.col = c, _ => {} } for k in &mut self.kids { k.inherit(c); } }
-    pub fn paint(mut self, f: impl Into<Fill>) -> View { if let Kind::Symbol { col, .. } | Kind::Progress { col, .. } | Kind::Waves { col, .. } = &mut self.kind { *col = f.into(); } self }
+    pub fn paint(mut self, f: impl Into<Fill>) -> View { if let Kind::Symbol { col, .. } | Kind::Progress { col, .. } | Kind::Waves { col, .. } | Kind::Ink { col, .. } | Kind::Dots { col } = &mut self.kind { *col = f.into(); } self }
     pub fn lines(self, n: u16) -> View { self.t(|t| t.lines = n) }
     /// On one line, and a little smaller if there is no room.
     pub fn fits(self) -> View { self.t(|t| { t.lines = 1; t.fit = true; }) }
@@ -198,6 +203,9 @@ pub fn space(v: f32) -> View { View::new(Kind::Gap).size(v, v) }
 pub fn rule() -> View { View::new(Kind::Rule) }
 pub fn text(s: impl Into<String>, size: f32) -> View { View::new(Kind::Text(TextView { s: s.into(), size, weight: 400, col: Tone::Text.into(), align: Side::Start, lines: 0, mono: false, italic: false, track: 0.0, lead: 1.4, digits: false, roll: false, parts: vec![], links: vec![], fit: false, face: 0 })) }
 /// Icons of apps that go by in rows, each the other way, and fade at the sides.
+pub fn party(what: &str, seed: u32, words: &str) -> View { View::new(Kind::Party { what: what.into(), seed, words: words.into() }).still() }
+pub fn ink(open: bool, seed: u32) -> View { View::new(Kind::Ink { seed, open, col: Tone::Text.into() }) }
+pub fn dots() -> View { View::new(Kind::Dots { col: Tone::Text2.into() }) }
 pub fn drift(items: Vec<String>, size: f32, rows: u16) -> View { View::new(Kind::Drift { items, size, rows: rows.max(1) }) }
 pub fn symbol(n: impl Into<String>, size: f32) -> View { View::new(Kind::Symbol { name: n.into(), size, col: Tone::Text.into() }) }
 pub fn image(src: impl Into<String>) -> View { View::new(Kind::Image { src: src.into(), fit: Fit::Contain, tint: None }) }

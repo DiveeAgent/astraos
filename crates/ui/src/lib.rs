@@ -6,6 +6,7 @@ pub mod draw;
 pub mod edit;
 pub mod kit;
 pub mod node;
+pub mod party;
 pub mod theme;
 pub mod view;
 pub use draw::Behind;

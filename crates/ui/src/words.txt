@@ -70,6 +70,9 @@ progress(value)	How far it is, from 0 to 1
 ring(value, size)	The same as a ring; ring(none, 20) turns
 waves(level)	Waves that follow a voice
 drift(["a.png"], size, rows)	Rows of pictures that pass by slowly
+party("confetti", seed, words:)	Over all of a window, once: balloons, confetti, fireworks, hearts, snow or echo
+ink(open, seed)	Dust over something hidden; open blows it away
+typing()	Three dots: somebody is writing
 command(title, symbol:, color:, keys:, on:, disabled:, red:) { }	An entry of a menu
 submenu(title) { }	A menu in a menu
 line()	A line between entries of a menu
@@ -133,6 +136,7 @@ hsv(h, s, v)	A colour from its hue
 .light()	The light of the pointer
 .cursor(kind)	.hand .cross .across .up
 .enter(how)	How it comes: .fade .pop .slide
+.tail(side)	The box is a speech bubble: .left or .right
 .exit(how)	How it goes
 .transition(how)	How it changes places
 .spring(n)	How bouncy it moves
