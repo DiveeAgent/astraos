@@ -24,9 +24,10 @@ pub fn work(what: &str, w: &Value, p: &Peer, say: &mut dyn FnMut(Value)) -> Out 
         "light" => { let v = w.as_f64().unwrap_or(1.0).clamp(0.01, 1.0); for e in std::fs::read_dir("/sys/class/backlight").into_iter().flatten().flatten() { let d = e.path(); let m: f64 = text(&d.join("max_brightness").display().to_string()).parse().unwrap_or(100.0); let _ = std::fs::write(d.join("brightness"), format!("{}", (v * m).round().max(1.0))); } let _ = std::fs::create_dir_all("/var/lib/astra"); let _ = std::fs::write("/var/lib/astra/light", v.to_string()); Ok(Value::Null) }
         // the desktop says whether pictures appear on the screen; what can be known and chosen of a driver that starts on request
         "screen" => { if p.pid != now().board.load(SeqCst) && p.uid != 0 { return Err("not you".into()); } crate::card::said(crate::card::STATE.as_ref(), w == "good") } "card" => Ok(crate::card::look()), "card.want" => crate::card::want(w["on"] == true),
-        "check" => { let u = s("user"); if p.uid != 0 && person(p)? != u { return Err("not yours".into()); } if people::check(&u, &s("word")) { crate::card::seen(); Ok(true.into()) } else { Err("wrong".into()) } }
-        "power" => { let k = w.as_str().unwrap_or(""); log(&format!("power: {k}")); match k {
-            "sleep" => { if sh("loginctl", &["suspend"]).is_err() { std::fs::write("/sys/power/state", "mem\n").map_err(|e| e.to_string())?; } Ok(Value::Null) }
+        "check" => { let u = s("user"); if p.uid != 0 && person(p)? != u { return Err("not yours".into()); } if people::check(&u, &s("word")) { crate::card::seen(); crate::sleep::seen(); Ok(true.into()) } else { Err("wrong".into()) } }
+        "woken" => { crate::sleep::seen(); Ok(Value::Null) } "sleep.word" => Ok(crate::sleep::word()),
+        "power" => { let k = w.as_str().unwrap_or(""); log(&format!("power: {k}")); if k != "sleep" { crate::sleep::seen(); } match k {
+            "sleep" => crate::sleep::go(),
             "restart" => { sync(); sh("/usr/sbin/reboot", &[]) } "off" => { sync(); sh("/usr/sbin/poweroff", &[]) }
             // (it is forgotten that nobody was seen at the screen, and nothing is left out)
             "normal" => { crate::card::want(true)?; sync(); sh("/usr/sbin/reboot", &[]) }

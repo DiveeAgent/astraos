@@ -13,13 +13,22 @@ use ui::{item, line, Glass, Theme, Tone};
 pub enum Kind { App, Pad, Line(u8), Folder, Trash }
 pub struct It { pub id: String, pub kind: Kind, icon: String, name: String, grow: Anim, x: Anim, press: Anim, gel: Gel, hop: f32, busy: f32, run: bool, /// how wide the mark below it is
     mark: Anim, badge: String, gone: bool, pub r: Rect }
-pub struct Dock { pub items: Vec<It>, hover: Anim, mx: Anim, over: Option<usize>, label: Anim, lx: Anim, said: String, shown: Anim, near: bool, pub bar: Rect, away: Option<(String, [f32; 2])>, first: bool }
+pub struct Dock { pub items: Vec<It>, hover: Anim, mx: Anim, over: Option<usize>, label: Anim, lx: Anim, said: String, shown: Anim, near: bool, pub bar: Rect, away: Option<(String, [f32; 2])>, first: bool, /// how large it is now: as large as was asked for, or as the screen has room for
+    size: Anim, asked: f32 }
 const HOP: f32 = 0.46;
+/// How wide a line is, what is beside the icons, and what always stays free beside the dock.
+const LINE: f32 = 13.0;
+const PAD: f32 = 10.0;
+const EDGE: f32 = 8.0;
+/// An icon, and the gap beside it.
+fn cell(s: f32) -> (f32, f32) { ((s * 0.9).round(), (s * 0.13).round()) }
 
 fn it(id: &str, kind: Kind, first: bool) -> It { let mut g = Anim::at(if first { 1.0 } else { 0.0 }).with(Spring::new(0.42, 0.7)); g.set(1.0); It { id: id.into(), kind, icon: String::new(), name: String::new(), grow: g, x: Anim::at(f32::NAN).with(Spring::new(0.36, 0.78)), press: Anim::at(0.0).with(Spring::QUICK), gel: Gel::default(), hop: -1.0, busy: 0.0, run: false, mark: Anim::at(0.0).with(Spring::new(0.4, 0.58)).eps(0.03), badge: String::new(), gone: false, r: Rect::default() } }
 impl Dock {
-    pub fn new(_: Theme) -> Dock { Dock { items: vec![], hover: Anim::at(0.0).with(Spring::new(0.24, 0.92)), mx: Anim::at(0.0).with(Spring::new(0.10, 1.0)), over: None, label: Anim::at(0.0).with(Spring::QUICK), lx: Anim::at(0.0).with(Spring::new(0.2, 0.86)), said: String::new(), shown: Anim::at(0.0).with(Spring::new(0.5, 0.78)), near: false, bar: Rect::default(), away: None, first: true } }
-    pub fn room(&self, c: &Conf) -> f32 { c.dock_size + 16.0 + 10.0 + 4.0 }
+    pub fn new(_: Theme) -> Dock { Dock { items: vec![], hover: Anim::at(0.0).with(Spring::new(0.24, 0.92)), mx: Anim::at(0.0).with(Spring::new(0.10, 1.0)), over: None, label: Anim::at(0.0).with(Spring::QUICK), lx: Anim::at(0.0).with(Spring::new(0.2, 0.86)), said: String::new(), shown: Anim::at(0.0).with(Spring::new(0.5, 0.78)), near: false, bar: Rect::default(), away: None, first: true, size: Anim::at(f32::NAN).with(Spring::new(0.42, 0.86)), asked: 0.0 } }
+    pub fn room(&self, c: &Conf) -> f32 { let s = self.size.goal(); (if s.is_nan() { c.dock_size } else { s }) + 16.0 + 10.0 + 4.0 }
+    /// The size at which all of it lies on a screen that is so wide.
+    fn fits(&self, want: f32, w: f32) -> f32 { let l = self.items.iter().filter(|i| !i.gone && matches!(i.kind, Kind::Line(_))).count() as f32; let n = self.items.iter().filter(|i| !i.gone).count() as f32 - l; let mut s = want; while s > 14.0 { let (ic, g) = cell(s); if n * (ic + g) + l * LINE + 2.0 * (PAD + EDGE) <= w { break; } s -= 1.0; } s.max(14.0) }
     pub fn bounce(&mut self, id: &str) { if let Some(i) = self.items.iter_mut().find(|i| i.id == id && i.kind == Kind::App) { if i.hop < 0.0 { i.hop = 0.0; } i.busy = 8.0; } }
     /// Still on its way: a hop now and then.
     pub fn nudge(&mut self, id: &str) { if let Some(i) = self.items.iter_mut().find(|i| i.id == id && i.hop < 0.0) { i.hop = 0.0; i.busy = 0.0; } }
@@ -44,15 +53,17 @@ impl Board {
     fn trash_full(&self) -> bool { std::fs::read_dir(crate::conf::home().join(".local/share/Trash/files")).is_ok_and(|mut d| d.next().is_some()) }
     pub fn dock_tick(&mut self, dt: f32) -> bool {
         let full = self.active().is_some_and(|w| w.fit == Fit::Full) && !self.mission_on; let away = (full || self.conf.dock_hide && !self.mission_on) && !self.dock.near && self.pad.pane.open.goal() < 0.5; self.dock.shown.set(if away { 0.0 } else { 1.0 });
-        let front = self.active().map(|w| w.app.clone()); let (w, h, s, z) = (self.w, self.h, self.conf.dock_size, self.conf.dock_zoom); let d = &mut self.dock; let mut go = d.hover.tick(dt) | d.mx.tick(dt) | d.label.tick(dt) | d.lx.tick(dt) | d.shown.tick(dt);
+        let front = self.active().map(|w| w.app.clone()); let (w, h, want, z) = (self.w, self.h, self.conf.dock_size, self.conf.dock_zoom); let d = &mut self.dock; let fit = d.fits(want, w); let was = d.size.goal(); if was.is_nan() || d.asked != want { d.asked = want; d.size.snap(fit); } else if was != fit { d.size.set(fit); } let mut go = d.size.tick(dt); let s = d.size.val(); go |= d.hover.tick(dt) | d.mx.tick(dt) | d.label.tick(dt) | d.lx.tick(dt) | d.shown.tick(dt);
         for i in &mut d.items { i.mark.set(if !i.run { 0.0 } else if front.as_deref() == Some(i.id.as_str()) { 14.0 } else { 5.0 }); go |= i.grow.tick(dt) | i.press.tick(dt) | i.gel.tick(dt) | i.mark.tick(dt); if i.hop >= 0.0 { go = true; let a = (i.hop / HOP).floor(); i.hop += dt * sysanim::speed(); i.busy -= dt; if (i.hop / HOP).floor() > a && i.busy <= 0.0 { i.hop = -1.0; } } }
         let n = d.items.len(); d.items.retain(|i| !(i.gone && !i.grow.moving)); go |= n != d.items.len();
         // at rest
-        let ic = (s * 0.9).round(); let g = (s * 0.13).round(); let p = 10.0; let wd = |i: &It| match i.kind { Kind::Line(_) => 13.0, _ => ic + g } * i.grow.val().max(0.0); let total: f32 = d.items.iter().map(wd).sum(); let x0 = (w - total) / 2.0;
+        let (ic, g) = if d.size.moving { (s * 0.9, s * 0.13) } else { cell(s) }; let p = PAD; let wd = |i: &It| match i.kind { Kind::Line(_) => LINE, _ => ic + g } * i.grow.val().max(0.0); let total: f32 = d.items.iter().map(wd).sum(); let x0 = (w - total) / 2.0;
         // an icon that is dragged out leaves room only where it would land
         let hov = d.hover.val().clamp(0.0, 1.2); let m = d.mx.val().clamp(x0, x0 + total); let reach = s * 2.5; let bump = |c: f32| { let q = ((c - m) / reach).abs(); if q >= 1.0 { 0.0 } else { let c = (q * std::f32::consts::FRAC_PI_2).cos(); c * c } };
+        // (it grows no further than the edge of the screen)
+        let wide = w - 2.0 * (p + EDGE); let more: f32 = { let mut x = x0; d.items.iter().map(|i| { let r = wd(i); let e = if matches!(i.kind, Kind::Line(_)) { 0.0 } else { r * bump(x + r / 2.0) }; x += r; e }).sum() }; let z = if more > 0.01 { z.min(((wide - total) / more / hov.max(1.0)).max(0.0)) } else { z };
         let mut x = x0; let mut out = 0.0; let mut anchor = None; let mut place = vec![]; for i in &d.items { let r = wd(i); let k = if matches!(i.kind, Kind::Line(_)) { 1.0 } else { 1.0 + z * hov * bump(x + r / 2.0) }; let e = r * k; if m >= x && m <= x + r && r > 0.0 { anchor = Some(out + (m - x) / r * e); } place.push((out, e, k)); x += r; out += e; }
-        let left = if hov > 0.001 { let a = m - anchor.unwrap_or(out / 2.0); let rest = (w - out) / 2.0; rest + (a - rest) * hov.min(1.0) } else { x0 }; let down = (1.0 - d.shown.val()) * (s + 50.0); let base = h - 10.0 - 8.0 + down;
+        let left = if hov > 0.001 { let a = m - anchor.unwrap_or(out / 2.0); let rest = (w - out) / 2.0; let l = rest + (a - rest) * hov.min(1.0); l.min(w - p - EDGE - out).max(p + EDGE) } else { x0 }; let down = (1.0 - d.shown.val()) * (s + 50.0); let base = h - 10.0 - 8.0 + down;
         for (i, (o, e, k)) in d.items.iter_mut().zip(place) { let c = left + o + e / 2.0; if i.x.val().is_nan() { i.x.snap(0.0); } let q = ic * k * i.grow.val().max(0.0); let hop = if i.hop >= 0.0 { let t = (i.hop % HOP) / HOP; (4.0 * t * (1.0 - t)) * s * 0.52 } else { 0.0 }; i.r = rect(c - q / 2.0 + i.x.val(), base - (s - ic) / 2.0 - q - hop, q, q); go |= i.x.tick(dt); if let Kind::Line(_) = i.kind { i.r = rect(c - 0.5, base - s + 6.0, 1.0, s - 12.0); } }
         d.bar = rect(left - p, base - s - 8.0, out + 2.0 * p, s + 16.0); if let Some(o) = d.over { if let Some(i) = d.items.get(o) { let c = i.r.cx(); if d.label.val() < 0.02 { d.lx.snap(c); } else if (d.lx.goal() - c).abs() > 0.1 { d.lx.set(c); go = true; } } } go
     }
@@ -96,7 +107,7 @@ impl Board {
         for i in &d.items { let keep = c.fluid; c.fluid = moving || i.grow.moving || i.hop >= 0.0 || i.x.moving || i.press.moving || i.gel.0.moving || i.mark.moving; let away = d.away.as_ref().is_some_and(|a| a.0 == i.id); if let Kind::Line(_) = i.kind { c.fill(i.r, 0.5, th.tone(Tone::Text).fade(0.22 * i.grow.val().clamp(0.0, 1.0))); c.fluid = keep; continue; }
             if !away { let r = i.r.zoom(1.0 - 0.11 * i.press.val()); let r = if i.gel.still() { r } else { let q = i.gel.shape(r.w, r.h); rect(r.x + q[0], r.y + q[1], q[2], q[3]) }; let r = if i.hop >= 0.0 { squash(r, (i.hop % HOP) / HOP) } else { r }; c.with(|c| { c.fade(i.grow.val().clamp(0.0, 1.0)); draw_icon(c, &i.icon, r); if i.press.val() > 0.01 { c.fill(r, r.w * 0.35, black(0.26 * i.press.val().clamp(0.0, 1.0))); } if !i.badge.is_empty() { badge(c, &i.badge, r, th); } }); }
             { let w = i.mark.val(); if w > 0.3 { let k = ((w - 5.0) / 9.0).clamp(0.0, 1.0); let h = 3.0f32.min(w); c.fill(rect(i.r.cx() - w / 2.0, b.bottom() - 4.5 - h / 2.0, w, h), h / 2.0, th.tone(Tone::Text).fade(0.5 + 0.45 * k)); } } c.fluid = keep; }
-        if let Some((id, at)) = &d.away { let s = self.conf.dock_size * 1.12; let r = rect(at[0] - s / 2.0, at[1] - s / 2.0, s, s); let f = c.fluid; c.fluid = true; draw_icon(c, &self.apps.icon(id), r); c.fluid = f; if at[1] < b.y - 50.0 { label(c, &t("Remove"), at[0], r.y - 10.0, 1.0, th, self.w); } }
+        if let Some((id, at)) = &d.away { let s = d.size.val() * 1.12; let r = rect(at[0] - s / 2.0, at[1] - s / 2.0, s, s); let f = c.fluid; c.fluid = true; draw_icon(c, &self.apps.icon(id), r); c.fluid = f; if at[1] < b.y - 50.0 { label(c, &t("Remove"), at[0], r.y - 10.0, 1.0, th, self.w); } }
         else if d.label.val() > 0.01 && !self.fold.pane.shown { let top = d.over.and_then(|o| d.items.get(o)).map_or(b.y, |i| i.r.y); label(c, &d.said, d.lx.val(), top.min(b.y) - 10.0, d.label.val(), th, self.w); }
     }
 }
@@ -113,3 +124,17 @@ pub fn label(c: &mut Rec, s: &str, x: f32, bottom: f32, a: f32, th: Theme, w: f3
 fn own(o: Owner) -> bool { matches!(o, Owner::Own(_)) }
 /// The last files that came into a folder.
 fn recent(d: &str, a: &mut Acts) -> Vec<ui::Item> { let mut l: Vec<(std::time::SystemTime, String, String)> = std::fs::read_dir(d).into_iter().flatten().flatten().filter_map(|e| { let n = e.file_name().to_str()?.to_string(); if n.starts_with('.') { return None; } Some((e.metadata().ok()?.modified().ok()?, n, e.path().to_str()?.to_string())) }).collect(); l.sort_by(|a, b| b.0.cmp(&a.0)); l.truncate(8); l.into_iter().map(|(_, n, p)| { let m = if n.chars().count() > 38 { format!("{}…{}", n.chars().take(22).collect::<String>(), n.chars().skip(n.chars().count() - 14).collect::<String>()) } else { n }; item(&m, a.on(Msg::OpenFile(p))).sym("file") }).collect() }
+#[cfg(test)]
+mod tests {
+    use crate::{board::Board, conf::Conf};
+    fn go(b: &mut Board) { for _ in 0..90 { b.tick(1.0 / 60.0); } }
+    fn inside(b: &Board) -> bool { let r = b.dock.bar; r.x >= 0.0 && r.right() <= b.w && b.dock.items.iter().all(|i| i.r.x >= r.x && i.r.right() <= r.right() + 0.01) }
+    #[test] fn it_never_leaves_the_screen() {
+        let ids: Vec<String> = (0..34).map(|i| format!("app{i}")).collect(); let conf = |n: usize| Conf { done: true, dock: ids[..n].to_vec(), dock_size: 84.0, dock_zoom: 1.0, ..Default::default() };
+        for (w, h) in [(1024, 768), (1366, 768), (2560, 1440)] { for n in [0, 6, 14, 34] {
+            let mut b = Board::new(w, h, 1.0, conf(n), true); b.setup = None; b.stale = true; go(&mut b); assert!(inside(&b), "{w} {n}: {:?}", b.dock.bar); let small = b.dock.size.goal(); if n == 0 || w == 2560 && n == 6 { assert_eq!(small, 84.0); } if w == 1024 && n == 14 { assert!(small < 60.0); }
+            // under the pointer too, wherever it is
+            for k in 0..=12 { let r = b.dock.bar; let x = r.x + 1.0 + (r.w - 2.0) * k as f32 / 12.0; let y = r.cy(); b.dock_moved(x, y); go(&mut b); assert!(inside(&b), "{w} {n} at {x}: {:?}", b.dock.bar); }
+            b.dock.leave(); go(&mut b); b.conf.dock.truncate(2); b.stale = true; b.dock_sync(); go(&mut b); assert_eq!(b.dock.size.goal(), 84.0, "it grows back"); } }
+    }
+}

@@ -8,7 +8,7 @@ use ui::*; use ui::kit::pane::avatar;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum L { Text(String), Go, Wake, Caps }
-pub struct Lock { pub pane: Pane, pub on: bool, a: Anim, enter: Anim, shake: Anim, word: String, busy: bool, bad: bool, asks: bool, since: f32, tries: u32, big: bool }
+pub struct Lock { pub pane: Pane, pub on: bool, a: Anim, enter: Anim, shake: Anim, pub word: String, busy: bool, bad: bool, asks: bool, since: f32, tries: u32, big: bool }
 impl Lock {
     pub fn caps(&mut self, on: bool) { if self.big != on { self.big = on; } }
     pub fn new(t: Theme) -> Lock { Lock { pane: Pane::new(t).spring(Spring::new(0.5, 1.0)), on: false, a: Anim::at(0.0).with(Spring::new(0.52, 0.94)), enter: Anim::at(0.0).with(Spring::new(0.46, 0.82)), shake: Anim::at(0.0).with(Spring::new(0.16, 0.16)), word: String::new(), busy: false, bad: false, asks: false, since: 0.0, tries: 0, big: false } }

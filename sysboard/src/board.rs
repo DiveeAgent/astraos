@@ -233,7 +233,7 @@ impl Board {
     /// The resolution that the settings say.
     pub fn mode_back(&mut self) { self.mode_try = 0.0; self.display = Some(serde_json::json!({ "mode": self.conf.mode })); }
     pub fn set_power(&mut self, p: &'static str) {
-        self.close_panels(); if p == "sleep" { if self.conf.lock_wait >= 0 { self.lock_now(); } if !self.host.demo { self.host.job(|| { std::thread::sleep(std::time::Duration::from_millis(700)); let _ = crate::host::root("power", "sleep".into()); }); } return; }
+        self.close_panels(); if p == "sleep" { if self.conf.lock_wait >= 0 { self.lock_now(); } if !self.host.demo { self.host.job(|| { std::thread::sleep(std::time::Duration::from_millis(700)); if crate::host::root("power", "sleep".into()).is_err_and(|e| e == "dark") { crate::host::DARK.store(true, std::sync::atomic::Ordering::Relaxed); crate::wake(); } }); } return; }
         // all windows go, the light goes, then the computer
         self.clients.quit_all(); for w in &mut self.wins { w.close(); } self.power = Some((p, 0.0)); self.veil.set_with(1.0, Spring::new(0.9, 1.0));
     }

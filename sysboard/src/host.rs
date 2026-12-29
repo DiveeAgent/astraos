@@ -47,6 +47,8 @@ pub fn demo_finger(d: &str) -> Option<Value> {
 pub fn demo_card(d: &str) -> Option<Value> { let k = std::env::var("ASTRA_DEMO_CARD").ok()?; matches!(d, "card" | "card.want").then(|| json!({ "name": "amdgpu", "on": k != "off", "runs": k == "on", "failed": k == "failed" })) }
 /// The last thing astrad said while it is at a long work.
 pub static NOW: Mutex<Value> = Mutex::new(Value::Null);
+/// This computer does not wake up again: instead of sleeping it only turns the screen off.
+pub static DARK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub fn root(what: &str, with: Value) -> Result<Value, String> { root_with(what, with, &mut |_| {}) }
 /// The same for what takes a while: `now` hears how far it is.
 pub fn root_with(what: &str, with: Value, now: &mut dyn FnMut(Value)) -> Result<Value, String> {
