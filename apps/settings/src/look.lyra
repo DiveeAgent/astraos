@@ -127,6 +127,22 @@ component several() {
         }
     }
 }
+/// The colours of the chosen screen: only what its driver can do is shown.
+let PLAIN = [colour: 1, contrast: 1, gamma: 1, warm: 0, range: "", bits: 0]
+component tints() {
+    let p = screens.all.find({ it.id == screenShown }) ?? screens.all.find({ it.main }); let can = p?.tint
+    if can != none and (can.colour or can.curve or can.range or can.bits.count > 1) { let v = conf.screen_tint[p.id] ?? PLAIN; let set = { k, x in let c = conf.screen_tint.copy(); let t = v.copy(); t[k] = x; c[p.id] = t; put("screen_tint", c) }
+        group("Colours") {
+            if can.colour { setting("Saturation", symbol: "drop-half.fill", color: hue.pink) { slider(v.colour, from: 0, to: 2) { x in set("colour", x.round(to: 2)) }.width(260) }
+                setting("Colour temperature", symbol: "thermometer.fill", color: hue.orange, sub: "Cooler on the left, warmer on the right") { slider(v.warm, from: -1, to: 1) { x in set("warm", x.round(to: 2)) }.width(260) } }
+            if can.curve { setting("Contrast", symbol: "circle-half.fill", color: hue.grey) { slider(v.contrast, from: 0.6, to: 1.5) { x in set("contrast", x.round(to: 2)) }.width(260) }
+                setting("Gamma", symbol: "chart-line-up.bold", color: hue.indigo, sub: "Dark on the left, light on the right") { slider(v.gamma, from: 0.6, to: 1.6) { x in set("gamma", x.round(to: 2)) }.width(260) } }
+            if can.range { setting("Range of the signal", symbol: "plugs-connected.fill", color: hue.blue, sub: "If black looks grey or dark parts disappear, choose the other one") { segment([[id: "", name: "Automatic"], [id: "full", name: "Full"], [id: "limited", name: "Limited"]], v.range) { x in set("range", x) }.width(270) } }
+            if can.bits.count > 1 { setting("Colour depth", symbol: "stack.fill", color: hue.green) { segment([[id: 0, name: "Automatic"]].addAll(can.bits.map({ b in [id: b, name: b + " bit"] })), v.bits) { x in set("bits", x) }.width(330) } }
+            if v != PLAIN { setting("Original colours", symbol: "arrow-counter-clockwise.bold", color: hue.red) { button("Reset") { let c = conf.screen_tint.copy(); c.remove(p.id); put("screen_tint", c) } } }
+        }
+    }
+}
 component display() { if modes.empty { spawn { modes = board.ask("modes"); glow = board.ask("hdr"); screens = board.ask("screens") } }; if not adapterSeen { adapterSeen = true; spawn { adapter = try board.root("card", none) ?? none } }; leaf("Display", none) {
     if (screens?.all?.count ?? 0) > 1 { several() }
     if sys.light_there { group { setting("Brightness", symbol: "sun.fill", color: hue.orange) { slider(sys.light ?? 1, from: 0.05, to: 1) { v in sys.light = v; board.ask("light", v) }.width(260) } } }
@@ -134,6 +150,7 @@ component display() { if modes.empty { spawn { modes = board.ask("modes"); glow 
         if modes.count > 0 { setting("Resolution", symbol: "monitor.fill", color: hue.indigo) { let is = modes.findIndex { it.on }; picker([[id: "auto", name: "Automatic"]].addAll(modes.map({ m, i in [id: i, name: m.w + " × " + m.h + "  " + m.hz + " Hz"] })), (conf.mode ?? "") == "" or is == none ? "auto" : is) { i in resolution(i) } } }
         if glow != none { setting("HDR", symbol: "sun-dim.fill", color: hue.pink, sub: glow.can ? t("More light and more colours, for films and games that have them. This screen: up to {} nits.", str(glow.most)) : glow.card ? "This screen does not say that it can show it." : "Only where the graphics card draws the desktop.") { if glow.can { toggle(glow.on) { v in useHdr(v) } } }
             if glow.on { setting("Brightness of everything else", symbol: "app-window.fill", color: hue.orange, sub: "How bright white is in windows without HDR") { slider(conf.hdr_white, from: 80, to: 480) { v in put("hdr_white", v.round()) }.width(260) } } } }
+    if screens != none { tints() }
     group { more("Screen off and sleep", "moon.fill", hue.indigo, "battery") }
     if adapter?.name != none { group { setting("Graphics driver (experimental)", symbol: "graphics-card.fill", color: hue.green, sub: adapter.failed ? "The driver did not work, so the computer started without it." : adapter.runs ? "The graphics card draws the desktop." : "Without it the processor draws the desktop.") { toggle(adapter.on) { v in useAdapter(v) } } } }
     group { setting("Night light", symbol: "moon-stars.fill", color: hue.orange, sub: "Warmer colours, easier on the eyes in the evening") { toggle(conf.night) { v in put("night", v) } }; if conf.night { setting("Warmth", symbol: "thermometer-hot.fill", color: hue.red) { slider(conf.night_warm) { v in put("night_warm", v) }.width(260) } } }

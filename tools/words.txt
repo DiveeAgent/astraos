@@ -833,3 +833,5 @@ Left of the first
 Right of the first
 Above the first
 Below the first
+Full
+Limited

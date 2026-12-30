@@ -20,7 +20,8 @@ pub struct Conf {
     pub layouts: Vec<String>, pub h24: bool, pub city: String, pub place: [f64; 2],
     /// the resolution ("2560x1440@120"); nothing: the best that the screen has, whichever is connected
     pub mode: String, /// several screens: nothing is one large desktop, "mirror", "outer" or "inner"; which is the first; where each of the others lies (left, right, above, below) and what it is set to
-    pub screens: String, pub screen_main: String, pub screen_lay: std::collections::BTreeMap<String, String>, pub screen_modes: std::collections::BTreeMap<String, String>,
+    pub screens: String, pub screen_main: String, pub screen_lay: std::collections::BTreeMap<String, String>, pub screen_modes: std::collections::BTreeMap<String, String>, /// the colours of each screen that somebody changed
+    pub screen_tint: std::collections::BTreeMap<String, Tint>,
     /// more light on a screen that has HDR, and how bright the white of windows is there
     pub hdr: bool, pub hdr_white: f32, pub focus: bool, pub night: bool, pub night_warm: f32, pub sound_ui: bool, pub natural: bool, pub tap_click: bool, pub right_corner: bool, pub mouse_speed: f32, pub mouse_flat: bool, /// a program of others ends when its last window is closed
     pub close_ends: bool, /// how the pointer looks: a style of ours or "theme:NAME", and a colour of one's own
@@ -62,7 +63,7 @@ impl Default for Conf {
         Conf { shade: Shade::Dark, accent: "#ff0084".into(), icons: "own".into(), wallpaper: "wallpaper".into(), solid: false, calm: false, speed: 1.0, bubbles: 1.0, scale: 0.0,
             dock: s(&["files", "browser", "mail", "mechat", "photos", "music", "calendar", "notes", "weather", "market", "settings"]), dock_size: 56.0, dock_zoom: 0.55, dock_hide: false, dock_smart: false, badges: true, bar_hide: false, bar_look: "glass".into(), dock_way: "flow".into(), login: vec![], widgets: s(&["weather-small", "calendar"]), bar_percent: false,
             lang: "en".into(), region: "US".into(), zone: "America/New_York".into(), keys: "us".into(), layouts: vec![], h24: false, city: "New York".into(), place: [40.71, -74.01],
-            mode: String::new(), screens: String::new(), screen_main: String::new(), screen_lay: Default::default(), screen_modes: Default::default(), hdr: false, hdr_white: crate::hdr::WHITE, focus: false, night: false, night_warm: 0.5, sound_ui: true, natural: true, tap_click: true, right_corner: true, mouse_speed: 0.5, mouse_flat: false, close_ends: true, cursor: String::new(), cursor_color: String::new(), screen_battery: 300, screen_plugged: 600, sleep_battery: 900, sleep_plugged: 0, finger: true, lock_wait: 0, lid_battery: "sleep".into(), lid_plugged: "sleep".into(), power_key: "ask".into(), saver: "flow".into(), saver_after: 300,
+            mode: String::new(), screens: String::new(), screen_main: String::new(), screen_lay: Default::default(), screen_modes: Default::default(), screen_tint: Default::default(), hdr: false, hdr_white: crate::hdr::WHITE, focus: false, night: false, night_warm: 0.5, sound_ui: true, natural: true, tap_click: true, right_corner: true, mouse_speed: 0.5, mouse_flat: false, close_ends: true, cursor: String::new(), cursor_color: String::new(), screen_battery: 300, screen_plugged: 600, sleep_battery: 900, sleep_plugged: 0, finger: true, lock_wait: 0, lid_battery: "sleep".into(), lid_plugged: "sleep".into(), power_key: "ask".into(), saver: "flow".into(), saver_after: 300,
             miria: true, miria_model: "medium".into(), miria_voice: true, miria_web: true, dictation: true, search: "https://www.google.com/search?q=".into(),
             petal: "always".into(), hand: false, clip_share: false, developer: false, updates_auto: true, updates_wait: 0.0, done: false, face: String::new(), told: vec![], quiet_apps: vec![], launched: vec![], corners: Default::default(), signs: vec![], desk_icons: true, desk_sort: "none".into(), desk_piles: false, openers: Default::default(),
             zoom: true, pointer: 1.0, shake: true, filter: String::new(), filter_how: 1.0, sticky: false, flash: false, loud: false, usage: true, limits: Default::default(),
@@ -103,6 +104,11 @@ impl Conf {
     pub fn get(&self, k: &str) -> serde_json::Value { serde_json::to_value(self).ok().and_then(|v| v.get(k).cloned()).unwrap_or_default() }
     pub fn set(&mut self, k: &str, v: serde_json::Value) -> bool { let Ok(mut o) = serde_json::to_value(&*self) else { return false }; if o.get(k).is_none() { return false; } o[k] = v; match serde_json::from_value(o) { Ok(c) => { *self = c; true } Err(_) => false } }
 }
+/// The colours of a screen (tint.rs): strength, contrast and gamma around 1, warmth from -1 to 1, "full" or "limited", and bits for each colour (0: as the driver likes).
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)] #[serde(default)] pub struct Tint { pub colour: f32, pub contrast: f32, pub gamma: f32, pub warm: f32, pub range: String, pub bits: u32 }
+impl Default for Tint { fn default() -> Tint { Tint { colour: 1.0, contrast: 1.0, gamma: 1.0, warm: 0.0, range: String::new(), bits: 0 } } }
+impl Tint { /// Nobody may make the screen so dark or strange that it cannot be put back.
+    pub fn sane(&self) -> Tint { let k = |v: f32, a: f32, b: f32, d: f32| if v.is_finite() { v.clamp(a, b) } else { d }; Tint { colour: k(self.colour, 0.0, 2.0, 1.0), contrast: k(self.contrast, 0.6, 1.5, 1.0), gamma: k(self.gamma, 0.6, 1.6, 1.0), warm: k(self.warm, -1.0, 1.0, 0.0), range: self.range.clone(), bits: self.bits } } }
 #[cfg(test)]
 mod tests {
     use super::Conf;
