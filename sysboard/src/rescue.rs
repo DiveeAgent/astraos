@@ -20,7 +20,8 @@ pub enum R { Go(P), Lang(String), Pick(usize), Sure(bool), Start, Check(String),
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum P { Lang, Home, Where, How, Parts, Sure, Again, Disks, Wipe, Net, Renew, Versions, Before, Reset, Work, Done, Fault }
 #[derive(Default)]
-pub struct Rescue { at: Option<P>, forth: bool, all: Vec<Value>, found: Vec<Value>, looked: bool, /// somebody looks right now; and why there is no disk, as astrad says it
+pub struct Rescue { at: Option<P>, forth: bool, all: Vec<Value>, /// what lies on each partition: the system, whose files
+    inside: Value, found: Vec<Value>, looked: bool, /// somebody looks right now; and why there is no disk, as astrad says it
     looking: bool, why: Value, pick: usize, sure: bool, kind: &'static str, work: &'static str, err: String, said: String, busy: String, shown: f32, /// not from the stick: the system of this computer, and what astrad says about it
     pub own: bool, state: Value, word: String, room: Room, /// what astrad said when it was done
     out: Value, /// the versions that can be had (None: asked for just now), and the chosen one
@@ -32,6 +33,7 @@ impl Rescue {
     fn at(&self) -> P { self.at.unwrap_or(P::Lang) }
     /// Those the system could go on: not the stick it runs from.
     fn disks(&self) -> Vec<&Value> { self.all.iter().filter(|d| goes(d)).collect() }
+    fn know(&mut self) { for p in self.all.iter_mut().flat_map(|d| d["parts"].as_array_mut().into_iter().flatten()) { if let Some(i) = p["dev"].as_str().and_then(|d| self.inside.get(d)) { p["in"] = i.clone(); } } }
     pub fn see(&mut self, p: &str) {
         self.at = Some(match p { "Home" => P::Home, "Where" | "Why" => P::Where, "How" => P::How, "Parts" => P::Parts, "Sure" => P::Sure, "Again" => P::Again, "Disks" => P::Disks, "Wipe" => P::Wipe, "Work" => P::Work, "Done" => P::Done, "Fault" => P::Fault, "Own" => { self.own = true; self.state = serde_json::json!({ "before": "27.2.1", "version": "27.3", "people": ["Sole Neri"] }); P::Home } "Net" => P::Net, "Renew" => P::Renew, "Versions" => { self.versions = Some(Ok(some_versions())); self.version = Some("27.0.5".into()); P::Versions } "Before" => P::Before, "Reset" => P::Reset, _ => P::Lang }); self.looked = true; self.work = "install"; self.said = "Copying astraOS".into(); self.shown = 0.4; if self.err.is_empty() { self.err = "The disk could not be written".into(); }
         if self.all.is_empty() { self.all = vec![serde_json::json!({ "dev": "nvme0n1", "model": "SAMSUNG MZVL2512HCJQ", "size": 512_000_000_000u64, "way": "nvme", "parts": [{ "dev": "p1", "fs": "fat", "role": "efi", "start": 1_048_576, "size": 104_857_600 }, { "dev": "p2", "role": "msr", "start": 105_906_176, "size": 16_777_216 }, { "dev": "p3", "fs": "ntfs", "role": "data", "name": "Windows", "start": 122_683_392, "size": 380_000_000_000u64 }, { "dev": "p4", "fs": "ntfs", "role": "data", "name": "Foto", "start": 380_122_683_392u64, "size": 131_000_000_000u64 }, { "dev": "p5", "fs": "ntfs", "role": "recovery", "start": 511_122_683_392u64, "size": 800_000_000u64 }] }), serde_json::json!({ "dev": "sdb", "model": "Vacanze", "size": 64_000_000_000u64, "way": "usb", "parts": [] }), serde_json::json!({ "dev": "mmcblk0", "model": "SD Card", "size": 8_000_000_000u64, "way": "card", "parts": [] })]; }
@@ -53,12 +55,21 @@ fn reason(k: &str) -> (&'static str, &'static str) { match k {
     "driver" => ("There is no driver for this storage yet", "A photo of this page helps us to add it."),
     "silent" => ("The disk does not answer", "Turn the computer fully off, wait a few seconds and try again. If nothing changes, look in the BIOS settings whether the disk is listed there."),
     _ => ("This computer reports no storage", "Look in the BIOS settings whether the disk is listed there and switched on.") } }
-fn tell(d: &Value) -> String { let w = match d["way"].as_str().unwrap_or("") { "usb" => "USB", "card" => "Memory card", "nvme" => "SSD", _ => "Built in" }; format!("{} · {}", size(d["size"].as_f64().unwrap_or(0.0)), t(w)) }
+fn tell(d: &Value) -> String { let w = match d["way"].as_str().unwrap_or("") { "usb" => "USB", "card" => "Memory card", "nvme" => "SSD", _ => "Built in" }; let mut s = format!("{} · {}", size(d["size"].as_f64().unwrap_or(0.0)), t(w)); if let Some(n) = d["serial"].as_str().filter(|n| !n.is_empty()) { s += &format!(" · {}", tf("Serial number {}", n)); } s }
+/// The systems on a disk, by name.
+fn systems(d: &Value) -> Vec<&str> { let mut v: Vec<&str> = d["parts"].as_array().into_iter().flatten().filter_map(|p| p["in"]["system"].as_str()).collect(); v.dedup(); v }
+/// What is on a partition: "Ubuntu (casa: anna, marco)", or the files at its top.
+fn about(p: &Value) -> Option<String> {
+    let i = &p["in"]; let l = |k: &str| i[k].as_array().into_iter().flatten().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(", "); let (who, files) = (l("people"), l("files")); let host = i["host"].as_str().unwrap_or(""); let more = match (host, who.as_str()) { ("", "") => String::new(), (h, "") => h.into(), ("", w) => w.into(), (h, w) => format!("{h}: {w}") }; let name = p["name"].as_str().filter(|n| !n.is_empty()).map(|n| format!("“{n}”"));
+    match (i["system"].as_str(), more.is_empty()) { (Some(s), true) => Some(s.into()), (Some(s), _) => Some(format!("{s} ({more})")), (None, false) => Some(name.map_or(more.clone(), |n| format!("{n} ({more})"))), _ if !files.is_empty() => Some(name.map_or(files.clone(), |n| format!("{n} ({files})"))), _ => None }
+}
+/// Another disk that one could take for this one.
+fn twin(all: &[&Value], d: &Value) -> bool { let s = |d: &Value| size(d["size"].as_f64().unwrap_or(0.0)); all.iter().any(|x| x["dev"] != d["dev"] && s(x) == s(d)) }
 fn sign(d: &Value) -> &'static str { match d["way"].as_str().unwrap_or("") { "usb" => "usb.fill", "card" => "sim-card.fill", _ => "hard-drive.fill" } }
 /// What would be lost, in words.
 fn holds(d: &Value) -> String {
     let l: Vec<&Value> = d["parts"].as_array().into_iter().flatten().filter(|p| !matches!(p["role"].as_str(), Some("efi" | "msr" | "bios"))).collect(); if l.is_empty() { return t("This disk is empty"); }
-    let mut v: Vec<String> = l.iter().map(|p| match (p["name"].as_str().unwrap_or(""), p["fs"].as_str().unwrap_or("")) { ("", "ntfs") => "Windows".to_string(), ("", _) => size(p["size"].as_f64().unwrap_or(0.0)), (n, _) => format!("“{n}”") }).collect(); let more = v.len().saturating_sub(3); v.truncate(3); let s = v.join(", "); if more > 0 { tf("On it now: {} and more", &s) } else { tf("On it now: {}", &s) }
+    let mut v: Vec<String> = l.iter().map(|p| if let Some(a) = about(p) { a } else { match (p["name"].as_str().unwrap_or(""), p["fs"].as_str().unwrap_or("")) { ("", "ntfs") => "Windows".to_string(), ("", _) => size(p["size"].as_f64().unwrap_or(0.0)), (n, _) => format!("“{n}”") } }).collect(); let more = v.len().saturating_sub(3); v.truncate(3); let s = v.join(", "); if more > 0 { tf("On it now: {} and more", &s) } else { tf("On it now: {}", &s) }
 }
 
 impl Board {
@@ -74,15 +85,18 @@ impl Board {
                 let mut v = json!({}); if wake && !a.as_array().is_some_and(|l| l.iter().any(goes)) { if let Ok(w) = ask("disk.wake") { a = w["all"].clone(); v["why"] = json!({ "why": w["why"], "lines": w["lines"] }); } }
                 v["all"] = a; v["found"] = ask("disk.found").unwrap_or_default(); if own { v["state"] = ask("rescue.state").unwrap_or_default(); } v }) };
             let _ = tx.send((0, 11, r)); crate::wake();
+            // (every partition is looked into: that takes a moment, the disks are shown before)
+            if !quick && !demo { if let Ok(i) = ask("disk.inside") { let _ = tx.send((0, 11, Ok(json!({ "inside": i })))); crate::wake(); } }
         });
     }
     pub fn rescue_disks(&mut self, r: Result<Value, String>) {
         let demo = self.host.demo; let Some(s) = self.rescue() else { return }; s.looking = false; let list = |v: &Value, k: &str| v[k].as_array().cloned().unwrap_or_default(); let names = |l: &[Value]| l.iter().map(|d| (d["dev"].clone(), d["size"].clone())).collect::<Vec<_>>();
         if let Ok(v) = r {
+            if v["inside"].is_object() { s.inside = v["inside"].clone(); s.know(); self.stale = true; return; }
             if v["quick"] == true { if names(&list(&v, "all")) != names(&s.all) { self.rescue_look(); } return; }
             // (a disk that comes or goes must not make another one the chosen one)
             let of = matches!(s.at(), P::Where | P::How | P::Parts | P::Sure | P::Disks | P::Wipe); let was = s.disks().get(s.pick).map(|d| d["dev"].clone());
-            s.all = list(&v, "all"); if demo { for d in &mut s.all { d["system"] = false.into(); } } s.found = list(&v, "found"); if v["state"].is_object() { s.state = v["state"].clone(); } if v["why"].is_object() { s.why = v["why"].clone(); } if !s.disks().is_empty() { s.why = Value::Null; }
+            s.all = list(&v, "all"); s.know(); if demo { for d in &mut s.all { d["system"] = false.into(); } } s.found = list(&v, "found"); if v["state"].is_object() { s.state = v["state"].clone(); } if v["why"].is_object() { s.why = v["why"].clone(); } if !s.disks().is_empty() { s.why = Value::Null; }
             if let Some(was) = was.filter(|_| of) { let at = s.disks().iter().position(|d| d["dev"] == was); s.pick = at.unwrap_or(0); if at.is_none() { match s.at() { P::How | P::Parts | P::Sure => s.at = Some(P::Where), P::Wipe => s.at = Some(P::Disks), _ => {} } } }
         } s.looked = true; self.stale = true;
     }
@@ -119,7 +133,7 @@ impl Board {
             R::Way(w) => s.room.way = w, R::Slide(k) => s.slide(k), R::Row(at) => { s.room.row = Some(at); s.room.act = ""; s.said.clear(); } R::Act(a) => s.act(a),
             R::Part => { if !s.busy.is_empty() { return; } let Some((w, x)) = s.part_job() else { return }; s.busy = "part".into(); s.work = w; job = Some((w, x)); }
             R::Word(w) => { s.word = w; s.said.clear(); } R::Leave => { if !self.host.demo { self.host.job(|| { let _ = crate::host::root("rescue.leave", Value::Null); }); } return; }
-            R::Start => { if !ok { return; } let (what, with) = match was { P::Renew => ("update.go", json!({ "again": true })), P::Versions => { let Some(v) = s.version.clone() else { return }; ("update.go", json!({ "version": v })) } P::Before => ("update.back", json!({})), P::Reset => ("rescue.reset", json!({ "word": s.word })), P::Again => { let Some(f) = s.found.get(s.pick) else { return }; ("disk.install", json!({ "keep": true, "part": f["part"] })) } P::Wipe => { let Some(d) = s.disks().get(s.pick).map(|d| d["dev"].clone()) else { return }; ("disk.erase", json!({ "disk": d, "fs": if s.kind.is_empty() { "exfat" } else { s.kind }, "name": "Disk" })) } _ => { let Some(d) = s.disks().get(s.pick).map(|d| d["dev"].clone()) else { return }; let mut w = json!({ "disk": d }); if s.full() { match s.way() { Some(x) => w["way"] = x, None if s.room.way != Way::All => return, None => {} } } ("disk.install", w) } }; s.work = what; s.at = Some(P::Work); s.forth = true; s.sure = false; s.shown = 0.0; job = Some((what, with)); }
+            R::Start => { if !ok { return; } let (what, with) = match was { P::Renew => ("update.go", json!({ "again": true })), P::Versions => { let Some(v) = s.version.clone() else { return }; ("update.go", json!({ "version": v })) } P::Before => ("update.back", json!({})), P::Reset => ("rescue.reset", json!({ "word": s.word })), P::Again => { let Some(f) = s.found.get(s.pick) else { return }; ("disk.install", json!({ "keep": true, "part": f["part"] })) } P::Wipe => { let Some(d) = s.disks().get(s.pick).map(|d| d["dev"].clone()) else { return }; ("disk.erase", json!({ "disk": d, "fs": if s.kind.is_empty() { "exfat" } else { s.kind }, "name": "Disk" })) } _ => { let Some(mut w) = s.disks().get(s.pick).map(|d| json!({ "disk": d["dev"], "serial": d["serial"], "size": d["size"] })) else { return }; if s.full() { match s.way() { Some(x) => w["way"] = x, None if s.room.way != Way::All => return, None => {} } } ("disk.install", w) } }; s.work = what; s.at = Some(P::Work); s.forth = true; s.sure = false; s.shown = 0.0; job = Some((what, with)); }
             R::Check(p) => { if !s.busy.is_empty() { return; } s.busy = p.clone(); s.said.clear(); s.work = "disk.check"; job = Some(("disk.check", json!({ "part": p }))); }
             R::Wipe(i) => { s.pick = i; s.at = Some(P::Wipe); s.forth = true; s.sure = false; s.said.clear(); }
             R::Restart => power = Some("restart"), R::Off => power = Some("off"),
@@ -168,7 +182,7 @@ impl Board {
                 ("first-aid-kit.fill", "astra Recovery Tool".into(), t("What would you like to do?"), list(v))
             }
             P::Where => {
-                foot = (Some(R::Go(P::Home)), Some((t("Continue"), R::Go(P::How), Look::Main, ok))); let l = s.disks(); let v: Vec<View> = l.iter().enumerate().map(|(i, d)| { let small = d["size"].as_u64().unwrap_or(0) < 20_000_000_000; let x = line(("d", i), s.pick == i && !small, mark(sign(d), 22.0), d["model"].as_str().unwrap_or("").into(), format!("{} · {}", tell(d), if small { t("Too small: 20 GB are needed") } else { holds(d) }), if small { 0 } else { set(&mut a, R::Pick(i)) }); if small { x.alpha(0.5) } else { x } }).collect();
+                foot = (Some(R::Go(P::Home)), Some((t("Continue"), R::Go(P::How), Look::Main, ok))); let l = s.disks(); let v: Vec<View> = l.iter().enumerate().map(|(i, d)| { let small = d["size"].as_u64().unwrap_or(0) < 20_000_000_000; let x = line(("d", i), s.pick == i && !small, mark(sign(d), 22.0), d["model"].as_str().unwrap_or("").into(), format!("{}\n{}", tell(d), if small { t("Too small: 20 GB are needed") } else { holds(d) }), if small { 0 } else { set(&mut a, R::Pick(i)) }); if small { x.alpha(0.5) } else { x } }).collect();
                 ("hard-drive.fill", t("Select a Disk"), t("What is on the disk stays until you confirm."), if !s.looked { wait() } else if v.is_empty() && s.why.is_object() {
                     let (n, d) = reason(s.why["why"].as_str().unwrap_or("")); let l: Vec<View> = s.why["lines"].as_array().into_iter().flatten().filter_map(|l| l.as_str()).map(|l| text(l.to_string(), 12.0).mono().lead(1.45).col(Tone::Text2).fill_w()).collect();
                     scroll(column().gap(14.0).align(Side::Fill).fill_w().pad(20.0).add(row().gap(13.0).align(Side::Start).fill_w().add(symbol("hard-drives", 30.0).col(Tone::Text3)).add(column().gap(5.0).fill_w().add(text(t(n), 16.0).weight(600).fill_w()).add(text(t(d), 13.5).lead(1.5).col(Tone::Text2).fill_w())))
@@ -183,7 +197,7 @@ impl Board {
             }
             P::Sure => {
                 foot = (Some(R::Go(P::How)), Some((t("Erase and Install"), R::Start, Look::Red, ok))); let d = s.disks().get(s.pick).map_or(Value::Null, |d| (*d).clone()); let own = self.host.sys.battery.is_some() && !self.host.sys.charging;
-                ("warning.fill", t("Everything on this disk will be erased"), t("Files stored only there will be permanently deleted."), column().gap(14.0).align(Side::Fill).fill().add(column().gap(9.0).align(Side::Center).fill_w().pad(if own { 16.0 } else { 26.0 }).round(10.0).bg(Tone::Card).border(1.0, Tone::Line).add(mark(sign(&d), 40.0)).add(space(3.0)).add(text(d["model"].as_str().unwrap_or("").to_string(), 18.0).weight(600).center()).add(text(tell(&d), 13.5).col(Tone::Text2)).add(text(holds(&d), 13.5).col(Tone::Text2).center())).kids(own.then(|| warn(t("Connect the charger. This takes a few minutes and must not be interrupted.")))).add(gap()).add(tick(&mut a, "I know that everything on this disk will be erased")))
+                ("warning.fill", t("Everything on this disk will be erased"), t("Files stored only there will be permanently deleted."), column().gap(14.0).align(Side::Fill).fill().add(column().gap(9.0).align(Side::Center).fill_w().pad(if own { 16.0 } else { 26.0 }).round(10.0).bg(Tone::Card).border(1.0, Tone::Line).add(mark(sign(&d), 40.0)).add(space(3.0)).add(text(d["model"].as_str().unwrap_or("").to_string(), 18.0).weight(600).center()).add(text(tell(&d), 13.5).col(Tone::Text2)).add(text(holds(&d), 13.5).col(Tone::Text2).center())).kids(match systems(&d)[..] { [] => None, ref l => Some(warn(tf("This disk contains {}. The system and all its files will be lost.", &l.join(", ")))) }).kids(twin(&s.disks(), &d).then(|| warn(t("Another disk has the same size. Compare the serial number and the contents before you continue.")))).kids(own.then(|| warn(t("Connect the charger. This takes a few minutes and must not be interrupted.")))).add(gap()).add(tick(&mut a, "I know that everything on this disk will be erased")))
             }
             P::Again => { foot = (Some(R::Go(P::Home)), Some((t("Reinstall"), R::Start, Look::Main, ok))); let v = s.found.iter().enumerate().map(|(i, f)| { let who: Vec<&str> = f["people"].as_array().into_iter().flatten().filter_map(|p| p["name"].as_str()).collect(); line(("f", i), s.pick == i, mark("hard-drive.fill", 22.0), f["model"].as_str().unwrap_or("").into(), format!("astraOS {}{}", f["version"].as_str().unwrap_or(""), if who.is_empty() { String::new() } else { format!(" · {}", who.join(", ")) }), set(&mut a, R::Pick(i))) }).collect();
                 ("arrows-clockwise.bold", t("Reinstall astraOS"), t("The system will be reinstalled. Users, files, apps and settings are kept."), column().gap(14.0).align(Side::Fill).fill().add(list(v)).add(text(t("Legacy Apps will be downloaded again when the computer is online."), 12.5).col(Tone::Text2).center().fill_w())) }

@@ -22,10 +22,33 @@ fn text(p: impl AsRef<Path>) -> String { String::from_utf8_lossy(&fs::read(p).un
 fn any(at: &Path, rel: &str) -> Option<PathBuf> { let mut p = at.to_path_buf(); for x in rel.split('/') { p = fs::read_dir(&p).ok()?.flatten().find(|f| f.file_name().to_string_lossy().eq_ignore_ascii_case(x))?.path(); } Some(p) }
 fn os(root: &Path) -> Option<(String, String, String)> { let t = ["etc/os-release", "usr/lib/os-release"].iter().map(|f| text(root.join(f))).find(|t| !t.is_empty())?; let g = |k: &str| t.lines().find_map(|l| l.strip_prefix(k)).unwrap_or("").trim_matches('"').to_string(); Some((g("NAME="), g("ID="), g("ID_LIKE="))) }
 
+static LOOK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+/// Nobody looks into the partitions any more: what comes now may change them.
+pub fn calm() { drop(LOOK.lock().unwrap_or_else(|e| e.into_inner())); }
+/// Only to look: not even what a crash left open is written to the disk.
+fn quiet(fs: &str) -> &'static str { match fs { "ext4" | "ext3" => "ro,noload", "xfs" => "ro,norecovery", _ => "ro" } }
+/// What one needs to know a disk again: the system on each part, the name of
+/// the computer, whose files are there, and how much. Nothing is changed.
+pub fn inside() -> Value {
+    let _one = LOOK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut o = serde_json::Map::new();
+    for p in disk::all().iter().filter(|d| d["stick"] != true).flat_map(|d| d["parts"].as_array().cloned().unwrap_or_default()) {
+        let (Some(dev), Some(fs_)) = (p["dev"].as_str(), p["fs"].as_str()) else { continue }; if p["role"] == "efi" || !matches!(fs_, "ntfs" | "exfat" | "fat" | "ext4" | "ext3" | "ext2" | "btrfs" | "xfs") { continue; }
+        let mut v = json!({}); if let Some(s) = on(&p) { v["system"] = s.1.into(); }
+        let own; let mut h = Held::new(); let at = match p["at"].as_str().filter(|a| !a.is_empty()) { Some(a) => a, None => { own = format!("{WORK}/look"); if h.mount(dev, &own, &["-o", quiet(fs_)]).is_err() { continue; } &own } }; let root = Path::new(at);
+        let roots = [root.to_path_buf(), root.join("@"), root.join("root")]; if let Some(n) = roots.iter().map(|r| text(r.join("etc/hostname"))).find(|n| !n.is_empty()) { v["host"] = n.into(); }
+        // (a home of its own has the people at the top)
+        let mut who = vec![]; for d in roots.iter().map(|r| r.join("home")).chain([root.join("Users"), root.join("@home")]) { for f in fs::read_dir(d).into_iter().flatten().flatten() { let n = f.file_name().to_string_lossy().to_string(); if f.file_type().is_ok_and(|t| t.is_dir()) && !n.starts_with('.') && !["lost+found", "Public", "Default", "Default User", "All Users"].contains(&n.as_str()) && !who.contains(&n) { who.push(n); } } } who.sort(); who.truncate(6); if !who.is_empty() { v["people"] = who.into(); }
+        if who_only(&v) { let mut l: Vec<String> = fs::read_dir(root).into_iter().flatten().flatten().map(|f| f.file_name().to_string_lossy().to_string()).filter(|n| !n.starts_with(['.', '$']) && !["lost+found", "System Volume Information"].contains(&n.as_str())).collect(); l.sort(); l.truncate(4); v["files"] = l.into(); }
+        if let Some((all, free)) = disk::space(at) { v["used"] = (all - free).into(); } o.insert(dev.into(), v);
+    } Value::Object(o)
+}
+fn who_only(v: &Value) -> bool { v["system"].is_null() && v["people"].is_null() }
+
 /// What lies on a part that is no startup partition: ("windows" | "linux" | "astra", its name, id and relatives).
 pub fn on(p: &Value) -> Option<(&'static str, String, String)> {
     let (dev, fs_) = (p["dev"].as_str()?, p["fs"].as_str()?); if fs_ == "bitlocker" { return Some(("windows", "Windows".into(), String::new())); } if !matches!(fs_, "ntfs" | "ext4" | "ext3" | "btrfs" | "xfs") { return None; }
-    let own; let mut h = Held::new(); let at = match p["at"].as_str().filter(|a| !a.is_empty()) { Some(a) => a, None => { own = format!("{WORK}/look"); h.mount(dev, &own, &["-o", "ro"]).ok()?; &own } }; let at = Path::new(at);
+    let own; let mut h = Held::new(); let at = match p["at"].as_str().filter(|a| !a.is_empty()) { Some(a) => a, None => { own = format!("{WORK}/look"); h.mount(dev, &own, &["-o", quiet(fs_)]).ok()?; &own } }; let at = Path::new(at);
     if fs_ == "ntfs" { return any(at, "Windows/System32/ntoskrnl.exe").map(|_| ("windows", "Windows".into(), String::new())); }
     let (n, id, like) = [at.to_path_buf(), at.join("@"), at.join("root")].iter().find_map(|r| os(r))?; Some((if id == "astraos" { "astra" } else { "linux" }, if n.is_empty() { "Linux".into() } else { n }, format!("{id} {like}")))
 }
@@ -73,10 +96,10 @@ fn var(n: &str) -> Option<Vec<u8>> { fs::read(format!("{VARS}/{n}-{GLOBAL}")).ok
 fn set(n: &str, b: &[u8]) -> Res<()> { let mut v = 7u32.to_le_bytes().to_vec(); v.extend(b); fs::write(format!("{VARS}/{n}-{GLOBAL}"), v).map_err(e("The startup list of this computer could not be changed")) }
 fn wide(s: &str) -> Vec<u8> { s.encode_utf16().chain([0]).flat_map(|c| c.to_le_bytes()).collect() }
 /// The GUID of a part in the order it has on the disk.
-fn raw(id: &str) -> Option<[u8; 16]> { let h: Vec<u8> = id.bytes().filter(|c| *c != b'-').collect(); if h.len() != 32 { return None; } let mut b = [0u8; 16]; for i in 0..16 { b[i] = u8::from_str_radix(std::str::from_utf8(&h[i * 2..i * 2 + 2]).ok()?, 16).ok()?; } b[..4].reverse(); b[4..6].reverse(); b[6..8].reverse(); Some(b) }
+fn raw(id: &str) -> Option<[u8; 16]> { if let Some((s, _)) = id.split_once('-').filter(|x| x.0.len() == 8 && x.1.len() == 2) { let mut b = [0u8; 16]; b[..4].copy_from_slice(&u32::from_str_radix(s, 16).ok()?.to_le_bytes()); return Some(b); } let h: Vec<u8> = id.bytes().filter(|c| *c != b'-').collect(); if h.len() != 32 { return None; } let mut b = [0u8; 16]; for i in 0..16 { b[i] = u8::from_str_radix(std::str::from_utf8(&h[i * 2..i * 2 + 2]).ok()?, 16).ok()?; } b[..4].reverse(); b[4..6].reverse(); b[6..8].reverse(); Some(b) }
 /// An entry: the partition (number, first block, blocks, GUID) and the file on it.
 fn entry(name: &str, num: u32, first: u64, blocks: u64, id: &[u8; 16], file: &str) -> Vec<u8> {
-    let mut p = vec![4u8, 1, 42, 0]; p.extend(num.to_le_bytes()); p.extend(first.to_le_bytes()); p.extend(blocks.to_le_bytes()); p.extend(id); p.extend([2, 2]); let f = wide(file); p.extend([4, 4]); p.extend((f.len() as u16 + 4).to_le_bytes()); p.extend(f); p.extend([0x7f, 0xff, 4, 0]);
+    let mut p = vec![4u8, 1, 42, 0]; p.extend(num.to_le_bytes()); p.extend(first.to_le_bytes()); p.extend(blocks.to_le_bytes()); p.extend(id); p.extend(if id[4..].iter().all(|b| *b == 0) { [1, 1] } else { [2, 2] }); let f = wide(file); p.extend([4, 4]); p.extend((f.len() as u16 + 4).to_le_bytes()); p.extend(f); p.extend([0x7f, 0xff, 4, 0]);
     let mut v = 1u32.to_le_bytes().to_vec(); v.extend((p.len() as u16).to_le_bytes()); v.extend(wide(name)); v.extend(p); v
 }
 /// The name of an entry, and the partition it is on.

@@ -12,8 +12,13 @@ fn undo(s: &str) -> String { s.replace("\\040", " ").replace("\\011", "\t").repl
 fn mounts() -> Vec<(String, String)> { text("/proc/self/mounts").lines().filter_map(|l| { let mut f = l.split(' '); Some((undo(f.next()?), undo(f.next()?))) }).filter(|m| m.0.starts_with("/dev/")).map(|m| (std::fs::canonicalize(&m.0).map_or(m.0, |p| p.display().to_string()), m.1)).collect() }
 /// The device of part `n` of a disk: sda1, nvme0n1p1.
 pub fn node(disk: &str, n: u32) -> String { if disk.ends_with(|c: char| c.is_ascii_digit()) { format!("{disk}p{n}") } else { format!("{disk}{n}") } }
-fn space(at: &str) -> Option<(u64, u64)> { let c = std::ffi::CString::new(at).ok()?; let mut s: libc::statvfs = unsafe { std::mem::zeroed() }; (unsafe { libc::statvfs(c.as_ptr(), &mut s) } == 0).then(|| (s.f_blocks as u64 * s.f_frsize as u64, s.f_bfree as u64 * s.f_frsize as u64)) }
+pub fn space(at: &str) -> Option<(u64, u64)> { let c = std::ffi::CString::new(at).ok()?; let mut s: libc::statvfs = unsafe { std::mem::zeroed() }; (unsafe { libc::statvfs(c.as_ptr(), &mut s) } == 0).then(|| (s.f_blocks as u64 * s.f_frsize as u64, s.f_bfree as u64 * s.f_frsize as u64)) }
 
+/// The number that is printed on the disk itself.
+fn serial(n: &str) -> String {
+    let num = text(&format!("/sys/block/{n}/dev")); let u = text(&format!("/run/udev/data/b{num}")); let g = |k: &str| u.lines().find_map(|l| l.strip_prefix(k)).unwrap_or("").trim().to_string();
+    [g("E:ID_SERIAL_SHORT="), text(&format!("/sys/block/{n}/device/serial")), text(&format!("/sys/block/{n}/serial"))].into_iter().find(|s| !s.is_empty() && s.chars().any(|c| c != '0')).unwrap_or_default()
+}
 pub fn all() -> Vec<Value> {
     let mounts = mounts(); let from = text("/run/astra-live"); let mut v = vec![];
     let mut names: Vec<String> = std::fs::read_dir("/sys/block").into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into()).filter(|n: &String| !["loop", "ram", "zram", "sr", "fd", "dm-", "md"].iter().any(|p| n.starts_with(p))).collect(); names.sort();
@@ -23,7 +28,7 @@ pub fn all() -> Vec<Value> {
         let Ok(f) = File::open(&dev) else { continue }; let t = disks::table(&f, ss);
         let one = |dev: String, num: u32, start: u64, size: u64, kind: &str, name: &str, id: &str| { let fs = disks::probe(&f, start); let at: Vec<&String> = mounts.iter().filter(|m| m.0 == dev).map(|m| &m.1).collect(); let sp = at.first().and_then(|a| space(a)); json!({ "dev": dev, "num": num, "id": id, "start": start, "size": size, "role": disks::role(kind), "gpt": name, "name": if fs.label.is_empty() { name } else { &fs.label }, "label": fs.label, "fs": fs.kind, "uuid": fs.uuid, "at": at.first(), "used": sp.map(|s| s.0 - s.1), "free": sp.map(|s| s.1), "system": at.iter().any(|a| a.as_str() == "/" || a.starts_with("/boot") || a.starts_with("/System") || a.starts_with("/run/astra/")) }) };
         let mut parts: Vec<Value> = t.parts.iter().map(|p| one(node(&dev, p.num), p.num, p.start, p.size, &p.kind, &p.name, &p.uuid)).collect(); if t.kind.is_empty() { let p = one(dev.clone(), 0, 0, size, "", "", ""); if p["fs"] != "" { parts.push(p); } }
-        let system = parts.iter().any(|p| p["system"] == true) || from == dev || !from.is_empty() && parts.iter().any(|p| p["dev"] == from.as_str()); v.push(json!({ "dev": dev, "model": if model.is_empty() { "Disk".into() } else { model }, "size": size, "block": ss, "way": way, "out": s("removable") == "1" || way == "usb" || way == "card", "ro": s("ro") == "1", "stick": disks::iso::is(&f, "ASTRAOS") || parts.iter().any(|p| p["fs"] == "fat" && p["label"].as_str().is_some_and(|l| l.trim() == "ASTRAOS")), "table": t.kind, "system": system, "parts": parts }));
+        let system = parts.iter().any(|p| p["system"] == true) || from == dev || !from.is_empty() && parts.iter().any(|p| p["dev"] == from.as_str()); v.push(json!({ "dev": dev, "serial": serial(&n), "model": if model.is_empty() { "Disk".into() } else { model }, "size": size, "block": ss, "way": way, "out": s("removable") == "1" || way == "usb" || way == "card", "ro": s("ro") == "1", "stick": disks::iso::is(&f, "ASTRAOS") || parts.iter().any(|p| p["fs"] == "fat" && p["label"].as_str().is_some_and(|l| l.trim() == "ASTRAOS")), "table": t.kind, "system": system, "parts": parts }));
     } v
 }
 fn find(dev: &str) -> Result<Value, String> { let d = all().into_iter().find(|d| d["dev"] == dev).ok_or("This disk is no longer there")?; if d["ro"] == true { return Err("This disk can only be read".into()); } Ok(d) }
@@ -78,8 +83,8 @@ fn plan(dev: &str) -> Out {
     let d = find(dev)?; let f = File::open(dev).map_err(|e| format!("This disk cannot be opened ({e})"))?; let ss = d["block"].as_u64().unwrap_or(512); let t = disks::table(&f, ss); let l = d["parts"].as_array().cloned().unwrap_or_default();
     let mut systems = vec![]; let mut give = vec![]; for p in &l { let on = crate::start::on(p); if let Some((k, n, _)) = &on { systems.push(json!({ "part": p["dev"], "icon": k, "name": n })); }
         if p["size"].as_u64().unwrap_or(0) < 25_000_000_000 || p["system"] == true || !matches!(p["fs"].as_str(), Some("ntfs" | "bitlocker" | "ext4" | "ext3" | "ext2")) { continue; } let mut g = json!({ "part": p["dev"], "name": on.map(|o| o.1).unwrap_or(p["name"].as_str().unwrap_or("").into()), "size": p["size"] }); match least(p) { Ok(n) => g["least"] = n.into(), Err(e) => g["why"] = e.into() } give.push(g); }
-    let why = if !crate::install::uefi() { "This computer was started without UEFI. Choose the USB drive in UEFI mode in the startup menu of the computer." } else if t.kind == "mbr" { "This disk uses an older partition layout (MBR). astraOS can only use all of it." } else { "" };
-    Ok(json!({ "table": t.kind, "systems": systems, "rooms": disks::rooms(&f, ss).iter().filter(|r| r.1 >= 8 * disks::MIB).map(|r| json!({ "at": r.0, "size": r.1 })).collect::<Vec<_>>(), "give": give, "why": why }))
+    let why = if !crate::install::uefi() { "This computer was started without UEFI. Choose the USB drive in UEFI mode in the startup menu of the computer." } else { "" }; let old = t.kind == "mbr"; if old { give.clear(); }
+    Ok(json!({ "table": t.kind, "systems": systems, "rooms": disks::rooms(&f, ss).iter().filter(|r| r.1 >= 8 * disks::MIB).map(|r| json!({ "at": r.0, "size": r.1 })).collect::<Vec<_>>(), "give": give, "slots": disks::slots(&f, ss), "why": why }))
 }
 pub fn work(what: &str, w: &Value, p: &Peer, say: &mut dyn FnMut(Value)) -> Out {
     let s = |k: &str| w[k].as_str().unwrap_or("").to_string(); let step = |say: &mut dyn FnMut(Value), t: &str, k: f64| say(json!({ "text": t, "part": k }));

@@ -54,7 +54,7 @@ pub fn found() -> Vec<Value> {
     let mut v = vec![];
     for d in disk::all() {
         let Some(l) = d["parts"].as_array() else { continue }; if d["ro"] == true { continue; } if !l.iter().any(|p| p["role"] == "efi") { continue; }
-        for p in l.iter().filter(|p| p["fs"] == "ext4" && p["gpt"] == NAME) {
+        for p in l.iter().filter(|p| p["fs"] == "ext4" && (p["gpt"] == NAME || d["table"] == "mbr" && p["label"] == NAME)) {
             let Some(dev) = p["dev"].as_str() else { continue }; let at = format!("{WORK}/look"); let mut h = Held(vec![]); if h.mount(dev, &at, &["-t", "ext4", "-o", "ro"]).is_err() { continue; }
             let os = ["etc/os-release", "usr/lib/os-release"].iter().map(|f| text(format!("{at}/{f}"))).find(|t| !t.is_empty()).unwrap_or_default(); let get = |k: &str| os.lines().find_map(|l| l.strip_prefix(k)).unwrap_or("").trim_matches('"').to_string(); if get("ID=") != "astraos" { continue; }
             // our startup partition: another system on the same disk has its own
@@ -68,6 +68,8 @@ pub fn found() -> Vec<Value> {
 pub fn run(w: &Value, say: Say) -> Res<Value> {
     if !crate::device::live() { return Err("astraOS is installed already".into()); }
     let keep = w["keep"] == true; let dev = w["disk"].as_str().unwrap_or("").to_string(); log(&format!("install: {dev}{}", if keep { ", its people stay" } else { "" }));
+    // (a name like sda goes from one disk to another when something is unplugged: the number has to be the one that was shown)
+    if let Some(n) = w["serial"].as_str() { if disk::all().iter().find(|d| d["dev"] == dev.as_str()).is_none_or(|d| d["serial"] != n || w["size"].is_u64() && d["size"] != w["size"]) { return Err("The disks have changed. Go back and choose the disk again.".into()); } }
     let r = if keep { over(w["part"].as_str().unwrap_or(""), say) } else if w["way"].is_object() { next_to(&dev, &w["way"], say) } else { new(&dev, say) }; let _ = fs::remove_dir_all(format!("{WORK}/over"));
     match &r { Ok(_) => log("install: done"), Err(x) => log(&format!("install: {x}")) } r
 }
@@ -91,7 +93,7 @@ fn next_to(dev: &str, way: &Value, say: Say) -> Res<Value> {
     if !uefi() { return Err("This computer was started without UEFI. Choose the USB drive in UEFI mode in the startup menu of the computer.".into()); } files()?; for f in ["startup.efi", "art"] { if !Path::new(&format!("{BOOT}/{f}")).exists() { return Err(format!("This USB drive is incomplete. Create a new one. ({f})")); } }
     step(say, "Preparing the disk", 0.01); disk::free(&d)?; let ss = d["block"].as_u64().unwrap_or(512); let f = File::options().read(true).write(true).open(dev).map_err(e("This disk cannot be opened"))?; let find = |k: &str| d["parts"].as_array().into_iter().flatten().find(|p| p["dev"] == way[k] && p["num"] != 0).cloned().ok_or("This partition is no longer there"); let n = |v: &Value| v.as_u64().unwrap_or(0) / disks::MIB * disks::MIB; let small = || "There is not enough room: astraOS needs at least 20 GB".to_string();
     let (at, size) = if way["onto"].is_string() {
-        let p = find("onto")?; let start = n(&p["start"]); if p["size"].as_u64().unwrap_or(0) < LEAST { return Err(small()); } disks::remove(&f, ss, p["num"].as_u64().unwrap_or(0) as u32).map_err(e("The disk could not be written"))?; disks::rooms(&f, ss).into_iter().find(|r| r.0 < start + 2 * disks::MIB && r.0 + r.1 > start).ok_or("There is no room for it")?
+        let p = find("onto")?; let start = n(&p["start"]); if p["size"].as_u64().unwrap_or(0) < LEAST { return Err(small()); } if disks::slots(&f, ss) < 1 { return Err("This disk has too many partitions".into()); } disks::remove(&f, ss, p["num"].as_u64().unwrap_or(0) as u32).map_err(e("The disk could not be written"))?; disks::rooms(&f, ss).into_iter().find(|r| r.0 < start + 2 * disks::MIB && r.0 + r.1 > start).ok_or("There is no room for it")?
     } else if way["part"].is_string() {
         let p = find("part")?; let (was, give) = (p["size"].as_u64().unwrap_or(0), n(&way["bytes"])); if give < LEAST || give >= was { return Err(small()); } let keep = (was - give) / disks::MIB * disks::MIB; step(say, "Making room", 0.02); disk::size(&d, &p, keep, &mut |k| step(say, "Making room", 0.02 + k * 0.1))?;
         let end = p["start"].as_u64().unwrap_or(0) + keep; disks::rooms(&f, ss).into_iter().find(|r| r.0 >= end && r.0 < end + disks::MIB * 2).ok_or("There is no room for it")?

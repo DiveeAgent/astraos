@@ -31,17 +31,23 @@ impl Row {
 fn u(v: &Value) -> u64 { v.as_u64().unwrap_or(0) }
 pub fn from(plan: &Value) -> Option<From> {
     if plan["why"].as_str().is_some_and(|w| !w.is_empty()) { return None; }
-    let free = plan["rooms"].as_array().into_iter().flatten().map(|r| From::Free { at: u(&r["at"]), size: u(&r["size"]) }).filter(|r| r.most() >= LEAST).max_by_key(|r| r.most());
+    // (two parts are made; the older table has only four places)
+    let free = plan["rooms"].as_array().filter(|_| places(plan) >= 2).into_iter().flatten().map(|r| From::Free { at: u(&r["at"]), size: u(&r["size"]) }).filter(|r| r.most() >= LEAST).max_by_key(|r| r.most());
     let give = plan["give"].as_array().into_iter().flatten().filter(|g| u(&g["least"]) > 0 && u(&g["size"]) > u(&g["least"])).map(|g| From::Give { part: g["part"].as_str().unwrap_or("").into(), name: g["name"].as_str().unwrap_or("").into(), size: u(&g["size"]), least: u(&g["least"]) }).filter(|g| g.most() >= LEAST).max_by_key(|g| g.most());
     // (what is free already costs nobody anything, unless it is next to nothing)
     match (free, give) { (Some(f), Some(g)) => Some(if f.most() >= 80_000_000_000 || f.most() * 2 >= g.most() { f } else { g }), (f, g) => f.or(g) }
 }
+fn places(plan: &Value) -> u64 { plan["slots"].as_u64().unwrap_or(9) }
+/// A part inside another one, in the older table: it stays.
+fn inner(plan: &Value, r: &Row) -> bool { plan["table"] == "mbr" && u(&r.part["num"]) > 4 }
+const FOUR: &str = "This disk uses an older partition layout (MBR) with at most four partitions, and there is no place left for astraOS.";
 /// How much astraOS gets before anybody chooses: half of what can be had, but
 /// enough for games where there is enough.
 pub fn first(f: &From) -> u64 { match f { From::Free { size, .. } => *size, From::Give { .. } => (f.most() / 2).max(100_000_000_000.min(f.most() * 4 / 5)).max(LEAST).min(f.most()) } }
 /// Why nothing goes beside: the reason that is the person's to change comes first.
 pub fn why(plan: &Value) -> String {
     let w = plan["why"].as_str().unwrap_or(""); if !w.is_empty() { return t(w); }
+    if plan["table"] == "mbr" { return t(if places(plan) < 2 { FOUR } else { "On a disk with the older partition layout (MBR) astraOS needs free space or a partition of its own: choose “Manage partitions”." }); }
     plan["give"].as_array().into_iter().flatten().find_map(|g| g["why"].as_str()).map_or_else(|| t("There is not enough free space: astraOS needs at least 20 GB."), known)
 }
 fn others(plan: &Value) -> Vec<&str> { plan["systems"].as_array().into_iter().flatten().filter_map(|s| s["name"].as_str()).filter(|n| *n != "astraOS").collect() }
@@ -64,7 +70,7 @@ impl Rescue {
     fn plan(&self) -> Value { self.room.plan.as_ref().and_then(|p| p.as_ref().ok()).cloned().unwrap_or_default() }
     fn row(&self) -> Option<Row> { let at = self.room.row?; rows(&self.disk(), &self.plan()).into_iter().find(|r| r.at == at) }
     pub(super) fn how_ok(&self) -> bool { match self.room.way { Way::None => false, Way::All => true, Way::Beside => from(&self.plan()).is_some(), Way::Part => matches!(self.room.plan, Some(Ok(_))) } }
-    pub(super) fn row_ok(&self) -> bool { self.busy.is_empty() && self.room.act.is_empty() && self.row().is_some_and(|r| r.size >= LEAST && !r.needed()) }
+    pub(super) fn row_ok(&self) -> bool { self.busy.is_empty() && self.room.act.is_empty() && self.row().is_some_and(|r| { let p = self.plan(); r.size >= LEAST && !r.needed() && !inner(&p, &r) && places(&p) >= if r.free() { 2 } else { 1 } }) }
     /// What was chosen is lost afterwards, or may be?
     pub(super) fn risk(&self) -> bool { match self.room.way { Way::Beside => matches!(from(&self.plan()), Some(From::Give { .. })), Way::Part => self.row().is_none_or(|r| !r.free()), _ => true } }
     /// For `disk.install`.
@@ -141,8 +147,8 @@ pub(super) fn parts(s: &Rescue, a: &mut Acts, w: f32) -> View {
                 "new" => column().gap(11.0).align(Side::Fill).fill_w().add(segment(&KINDS.map(|k| k.1), KINDS.iter().position(|k| k.0 == s.room.kind).unwrap_or(0), a.num(|k| Msg::Set(S::Res(R::Kind(KINDS[(k as usize).min(2)].0)))))).add(bar(a)).add(two(a, t("Create"), Look::Main, true)),
                 "size" => column().gap(11.0).align(Side::Fill).fill_w().add(bar(a)).add(note(t("Your files stay. Back up important files first."), Tone::Text2)).add(two(a, t("Change Size"), Look::Main, s.room.want != r.size)),
                 "remove" => column().gap(11.0).align(Side::Fill).fill_w().add(note(tf("“{}” and everything on it will be permanently deleted.", &r.name()), Tone::Alarm)).add(two(a, t("Delete"), Look::Red, true)),
-                _ => { let why = if !s.said.is_empty() { s.said.clone() } else if r.needed() { t("Another system needs this partition.") } else if r.size < LEAST { t("Too small for astraOS: 20 GB are needed.") } else if r.free() { t("astraOS can use this space.") } else if let Err(e) = &r.least { e.clone() } else { String::new() };
-                    let mut x = row().gap(8.0).fill_w().add(note(why, Tone::Text2)); if r.free() { x = x.add(button(&t("New Partition…"), Look::Soft, set(a, R::Act("new")))); } else if !r.needed() { if hi > lo && matches!(r.part["fs"].as_str(), Some("ntfs" | "ext4" | "ext3" | "ext2")) { x = x.add(button(&t("Change Size…"), Look::Soft, set(a, R::Act("size")))); } x = x.add(button(&t("Delete…"), Look::Soft, set(a, R::Act("remove")))); } x }
+                _ => { let why = if !s.said.is_empty() { s.said.clone() } else if r.needed() { t("Another system needs this partition.") } else if r.size < LEAST { t("Too small for astraOS: 20 GB are needed.") } else if inner(&s.plan(), &r) { t("This partition lies inside another one and stays as it is.") } else if places(&s.plan()) < if r.free() { 2 } else { 1 } { t(FOUR) } else if r.free() { t("astraOS can use this space.") } else if let Err(e) = &r.least { if e.is_empty() { about(&r.part).map(|a| tf("On it now: {}", &a)).unwrap_or_default() } else { e.clone() } } else { about(&r.part).map(|a| tf("On it now: {}", &a)).unwrap_or_default() };
+                    let mut x = row().gap(8.0).fill_w().add(note(why, Tone::Text2)); if r.free() { x = x.add(button(&t("New Partition…"), Look::Soft, set(a, R::Act("new")))); } else if !r.needed() && !inner(&s.plan(), &r) { if hi > lo && matches!(r.part["fs"].as_str(), Some("ntfs" | "ext4" | "ext3" | "ext2")) { x = x.add(button(&t("Change Size…"), Look::Soft, set(a, R::Act("size")))); } x = x.add(button(&t("Delete…"), Look::Soft, set(a, R::Act("remove")))); } x }
             } }
     };
     column().gap(12.0).align(Side::Fill).fill().add(pic).add(list).add(column().align(Side::Fill).fill_w().min_h(34.0).add(foot.key(("ft", s.room.act, quiet))))
@@ -157,13 +163,13 @@ pub(super) fn sure(s: &Rescue, w: f32) -> Option<(String, String, View, &'static
             From::Free { size: b, .. } => (title, stays, card(vec![text(tf("astraOS uses {} of free space. No partition is changed.", &size(b as f64)), 14.0).lead(1.45).fill_w()]), ""),
         },
         (Way::Part, Some(r)) if r.free() => (title, stays, card(vec![text(tf("astraOS uses {} of free space. No partition is changed.", &size(r.size as f64)), 14.0).lead(1.45).fill_w()]), ""),
-        (Way::Part, Some(r)) => (tf("“{}” will be erased", &r.name()), t("Files stored only there will be permanently deleted. The other partitions are not changed."), card(vec![row().gap(12.0).fill_w().add(mark("hard-drive.fill", 26.0)).add(column().gap(1.0).fill_w().add(text(r.name(), 16.0).weight(600).lines(1)).add(text(size(r.size as f64), 13.0).col(Tone::Text2)))]), "I know that everything on this partition will be erased"),
+        (Way::Part, Some(r)) => (tf("“{}” will be erased", &r.name()), t("Files stored only there will be permanently deleted. The other partitions are not changed."), card(vec![row().gap(12.0).fill_w().add(mark("hard-drive.fill", 26.0)).add(column().gap(1.0).fill_w().add(text(r.name(), 16.0).weight(600).lines(1)).add(text(format!("{} · {}", size(r.size as f64), tell(&s.disk())), 13.0).col(Tone::Text2)).kids(about(&r.part).map(|a| text(tf("On it now: {}", &a), 13.0).col(Tone::Text2))))]), "I know that everything on this partition will be erased"),
         _ => return None,
     })
 }
 /// What to know before two systems share a computer.
 pub(super) fn notes(s: &Rescue) -> Vec<String> {
-    let p = s.plan(); let gone = if s.room.way == Way::Part { s.row().map(|r| r.part["dev"].clone()) } else { None }; if !p["systems"].as_array().into_iter().flatten().any(|x| x["icon"] == "windows" && Some(&x["part"]) != gone.as_ref()) { return vec![]; }
+    let p = s.plan(); if p["table"] == "mbr" { return vec![t("This disk uses an older partition layout (MBR). Its startup code and the other partitions are not changed, but a few computers cannot start astraOS from such a disk.")]; } let gone = if s.room.way == Way::Part { s.row().map(|r| r.part["dev"].clone()) } else { None }; if !p["systems"].as_array().into_iter().flatten().any(|x| x["icon"] == "windows" && Some(&x["part"]) != gone.as_ref()) { return vec![]; }
     if s.disk()["parts"].as_array().into_iter().flatten().any(|x| x["fs"] == "bitlocker") { return vec![t("Windows is encrypted with BitLocker. It may ask for the recovery key once: have it ready before you continue.")]; }
     if s.room.way == Way::Beside && matches!(from(&p), Some(From::Give { .. })) { vec![t("Windows checks its disk when it starts the next time. Let it finish.")] } else { vec![] }
 }
