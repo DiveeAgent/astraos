@@ -75,7 +75,7 @@ impl Host {
     pub fn new(demo: bool) -> Host {
         let (tx, back) = channel(); let (poke, poked) = channel();
         if !demo { crate::bt::tell(tx.clone()); } let sys = if demo { demo_sys() } else { first() }; let shared = Arc::new(Mutex::new(sys.clone()));
-        if !demo { let s = shared.clone(); std::thread::spawn(move || { let mut n = 0u32; loop { let mut v = s.lock().unwrap().clone(); look(&mut v, n % 4 == 0); if n == 0 { v.gpu = cards(); } { let mut g = s.lock().unwrap(); v.joining = g.joining.clone(); *g = v; } n += 1; let _ = poked.recv_timeout(Duration::from_millis(2500)); while poked.try_recv().is_ok() {} } }); }
+        if !demo { let s = shared.clone(); std::thread::spawn(move || { let mut n = 0u32; loop { let mut v = s.lock().unwrap().clone(); look(&mut v, n % 4 == 0); v.full_name = whole(&v.user); if n == 0 { v.gpu = cards(); } { let mut g = s.lock().unwrap(); v.joining = g.joining.clone(); *g = v; } n += 1; let _ = poked.recv_timeout(Duration::from_millis(2500)); while poked.try_recv().is_ok() {} } }); }
         Host { sys, shared, back, tx, demo, poke, busy: false }
     }
     /// Look now, not only in a while.
@@ -105,9 +105,11 @@ impl Host {
 }
 
 fn read(p: &str) -> String { std::fs::read_to_string(p).unwrap_or_default().trim().to_string() }
+/// What a person is called (they can change it at any time).
+fn whole(user: &str) -> String { read("/etc/passwd").lines().find(|l| l.starts_with(&format!("{}:", user))).and_then(|l| l.split(':').nth(4)).map(|g| g.split(',').next().unwrap_or("").to_string()).filter(|n| !n.is_empty()).unwrap_or(user.into()) }
 fn first() -> Sys {
     let mut s = Sys { volume: 0.5, light: 0.8, ..Default::default() }; s.careful = careful(); s.name = read("/etc/hostname"); s.user = std::env::var("USER").unwrap_or_default();
-    s.full_name = read("/etc/passwd").lines().find(|l| l.starts_with(&format!("{}:", s.user))).and_then(|l| l.split(':').nth(4)).map(|g| g.split(',').next().unwrap_or("").to_string()).filter(|n| !n.is_empty()).unwrap_or(s.user.clone());
+    s.full_name = whole(&s.user);
     s.model = { let rd = |f: &str| read(&format!("/sys/class/dmi/id/{f}")).trim().to_string(); let (a, b) = (rd("sys_vendor"), rd("product_name")); let a = a.trim_end_matches('.').trim_end_matches(" Inc").trim_end_matches(" COMPUTER").trim_end_matches(',').to_string(); if b.is_empty() || b.contains("System Product Name") || b.contains("To Be Filled") { String::new() } else if b.to_lowercase().starts_with(&a.to_lowercase()) { b } else { format!("{a} {b}").trim().into() } };
     s.version = read("/etc/os-release").lines().find_map(|l| l.strip_prefix("VERSION_ID=")).unwrap_or("").trim_matches('"').to_string(); let c = read("/proc/cpuinfo"); s.cpu = c.lines().find(|l| l.starts_with("model name")).and_then(|l| l.split(':').nth(1)).unwrap_or("").trim().replace("(R)", "").replace("(TM)", "").split(" @").next().unwrap_or("").to_string(); if s.cpu.is_empty() { s.cpu = arm(&c); }
     s.ram = read("/proc/meminfo").lines().next().and_then(|l| l.split_whitespace().nth(1)).and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0) / 1048576.0; look(&mut s, true); s

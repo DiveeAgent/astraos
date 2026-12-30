@@ -9,7 +9,8 @@ use std::process::{Command, Stdio};
 #[serde(default)]
 pub struct Person { pub user: String, pub name: String, pub face: String, /// no password is asked for at the start
     pub auto: bool, /// has taken the rights of the administrator (sudo), with the password
-    pub root: bool }
+    pub root: bool, /// the account name this one gets when the computer starts the next time
+    #[serde(skip_serializing_if = "String::is_empty")] pub then: String }
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct People { pub all: Vec<Person>, pub last: String, pub developer: bool }
@@ -43,6 +44,23 @@ pub fn check(user: &str, word: &str) -> bool { if !good(user) || word.contains('
 fn older(h: &str, word: &str) -> Option<bool> { use sha2::Digest; let (salt, sum) = h.strip_prefix("$tnu$")?.split_once('$')?; let d = sha2::Sha256::digest(format!("{salt}{word}").as_bytes()); Some(d.iter().map(|x| format!("{x:02x}")).collect::<String>() == sum) }
 #[test] fn an_older_password() { let h = "$tnu$ab$fb8e20fc2e4c3f248c60c39bd652f3c1347298bb977b8b4d5903b85055620603"; assert_eq!(older(h, "x"), Some(false)); assert_eq!(older(h, "c"), Some(false)); assert_eq!(older("$6$a$b", "x"), None); let s = { use sha2::Digest; sha2::Sha256::digest(b"abhello").iter().map(|x| format!("{x:02x}")).collect::<String>() }; assert_eq!(older(&format!("$tnu$ab${s}"), "hello"), Some(true)); }
 pub fn word(user: &str, word: &str) -> bool { good(user) && !word.is_empty() && !word.contains(['\n', '\0', ':']) && feed("chpasswd", &[], &format!("{user}:{word}\n")) }
+
+/// Another account name: only while nobody is in can it change, so at the next start.
+pub fn rename(user: &str, to: &str) -> Result<Value, String> {
+    if !good(to) { return Err("This account name cannot be used".into()); } let mut a = load(); if to != user && (pw(to).is_some() || Path::new("/home").join(to).symlink_metadata().is_ok() || a.all.iter().any(|x| x.then == to && x.user != user)) { return Err("This account name is taken".into()); }
+    for x in &mut a.all { if x.user == user { x.then = if to == user { String::new() } else { to.into() }; } } save(&a); Ok(Value::Null)
+}
+/// Before anybody is let in: those who asked for another account name get it. The
+/// old folder stays as a way to the new one, for what programs have written down.
+pub fn renames() {
+    let mut a = load(); if a.all.iter().all(|x| x.then.is_empty()) { return; }
+    for x in &mut a.all { let to = std::mem::take(&mut x.then); if to.is_empty() || pw(&to).is_some() { continue; } let Some(p) = pw(&x.user) else { continue }; let home = format!("/home/{to}"); let run = |c: &str, v: &[&str]| Command::new(c).args(v).status().is_ok_and(|s| s.success());
+        if Path::new(&home).symlink_metadata().is_ok() || !run("usermod", &["-l", &to, &x.user]) { crate::log(&format!("the account {} could not be renamed", x.user)); continue; } let _ = run("groupmod", &["-n", &to, &x.user]);
+        if p.home == format!("/home/{}", x.user) && std::fs::rename(&p.home, &home).is_ok() { if run("usermod", &["-d", &home, &to]) { let _ = std::os::unix::fs::symlink(&home, &p.home); } else { let _ = std::fs::rename(&home, &p.home); } }
+        for f in ["/etc/subuid", "/etc/subgid"] { if let Ok(t) = std::fs::read_to_string(f) { let _ = home::files::keep(Path::new(f), t.lines().map(|l| match l.split_once(':') { Some((u, r)) if u == x.user => format!("{to}:{r}\n"), _ => format!("{l}\n") }).collect::<String>().as_bytes()); } }
+        let _ = std::fs::rename(format!("/var/lib/astra/faces/{}", x.user), format!("/var/lib/astra/faces/{to}")); if a.last == x.user { a.last = to.clone(); } x.user = to; }
+    save(&a);
+}
 
 /// What somebody with an account here may use.
 const GROUPS: [&str; 12] = ["audio", "video", "render", "users", "netdev", "bluetooth", "plugdev", "dialout", "cdrom", "scanner", "lpadmin", "kvm"];

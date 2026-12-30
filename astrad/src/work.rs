@@ -40,11 +40,12 @@ pub fn work(what: &str, w: &Value, p: &Peer, say: &mut dyn FnMut(Value)) -> Out 
         // accounts
         "user.first" => { if !setup && p.uid != 0 { return Err("An account already exists".into()); } let r = people::make(w)?; crate::card::seen(); if let Some(z) = w["zone"].as_str() { let _ = work("zone", &z.into(), p, say); } if let Some(l) = w["lang"].as_str() { let _ = std::fs::write("/etc/locale.conf", format!("LANG={l}_{}.UTF-8\n", s("region"))); } let h = format!("{}-astra", s("user")); let _ = work("host", &h.into(), p, say); Ok(r) }
         "user.done" => { if !setup { return Err("nothing to do".into()); } let a = people::load(); let u = a.all.first().ok_or("nobody yet")?; crate::card::seen(); end_board(Next { user: u.user.clone(), open: true }); Ok(Value::Null) }
-        "user.all" => { let a = people::load(); let me = person(p).unwrap_or_default(); Ok(a.all.iter().map(|x| json!({ "user": x.user, "name": x.name, "face": x.face, "auto": x.auto, "me": x.user == me })).collect::<Vec<_>>().into()) }
+        "user.all" => { let a = people::load(); let me = person(p).unwrap_or_default(); Ok(a.all.iter().map(|x| json!({ "user": x.user, "name": x.name, "face": x.face, "then": x.then, "auto": x.auto, "me": x.user == me })).collect::<Vec<_>>().into()) }
         "user.add" => { sure(p, &json!({ "word": s("mine") }))?; let last = people::load().last; let r = people::make(w)?; let mut a = people::load(); a.last = last; people::save(&a); Ok(r) }
         "user.remove" => { sure(p, w)?; people::remove(&s("user")) }
         "user.word" => { let u = sure(p, w)?; if people::word(&u, &s("new")) { Ok(Value::Null) } else { Err("This password cannot be used".into()) } }
         "user.name" => { let u = person(p)?; let n = s("name").replace([':', ',', '\n'], " "); if n.trim().is_empty() { return Err("Enter a name".into()); } sh("usermod", &["-c", &n, &u])?; edit(&u, |x| x.name = n.clone()); Ok(Value::Null) }
+        "user.login" => { let u = sure(p, w)?; people::rename(&u, s("name").trim()) }
         "user.face" => { let u = person(p)?; let f = s("face"); people::face(&people::pw(&u).ok_or("no such person")?, &f); Ok(Value::Null) }
         "user.auto" => { let u = sure(p, w)?; let on = w["on"] == true; edit(&u, |x| x.auto = on); Ok(Value::Null) }
         // fingerprints: whoever adds or removes one shows first who they are

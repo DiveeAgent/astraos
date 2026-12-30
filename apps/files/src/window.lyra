@@ -64,6 +64,7 @@ component menuOf(p, f) {
         command("Copy", symbol: "copy", keys: "cmd+c") { pick(); hold(p.sel.copy(), false) }
         command("Cut", symbol: "scissors", keys: "cmd+x") { pick(); hold(p.sel.copy(), true) }
         command("Send with PetalDrop…", symbol: "flower-lotus") { pick(); board.launch("petal", p.sel.copy()) }
+        if f.ext.lower() in ["iso", "img"] { command("Write to a drive…", symbol: "usb") { board.launch("disks", ["write:" + f.path]) } }
         if fileKind(f.ext) == "archive" { command("Unpack", symbol: "package") { pick(); unpack(p) } } else { command("Compress", symbol: "file-zip") { pick(); pack(p) } }
         if fileKind(f.ext) == "image" { command("Use as Wallpaper", symbol: "image") { board.ask("set", [k: "wallpaper", v: f.path]) } }
         line()

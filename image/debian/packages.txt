@@ -4,7 +4,7 @@
 # begins with "amd64:" or "arm64:" is for that kind of processor only.
 
 # the ground: no systemd starts the system but our own init (crates/init)
-apt ca-certificates curl openssl locales tzdata kmod udev dbus dbus-bin elogind libpam-elogind polkitd
+apt ca-certificates curl openssl locales tzdata kmod udev dbus dbus-bin elogind libpam-elogind polkitd pkexec
 systemd-standalone-sysusers systemd-standalone-tmpfiles initramfs-tools zstd util-linux-extra chrony procps psmisc iproute2 iputils-ping nftables
 sudo passwd login python3 less nano man-db bash-completion file rsync wget openssh-client pciutils usbutils kbd
 amd64: linux-image-amd64 intel-microcode amd64-microcode

@@ -4,8 +4,11 @@ state all = none; state chosen = ""; state part = ""; state form = none; state b
 let KINDS = [exfat: ["exFAT", "For every computer: astraOS, macOS and Windows."], ext4: ["Ext4", "For astraOS and Linux. The most reliable option."], ntfs: ["NTFS", "For Windows."], fat: ["FAT32", "For cameras, consoles and older devices. Files up to 4 GB."]]
 let COLORS = [#0a84ff, #30d158, #ff9f0a, #bf5af2, #ff375f, #64d2ff, #ffd60a, #ac8e68]
 on start { look() }
+on open(l) { for f in l { if f.starts("write:") { let i = files.info(f.slice(6)); if i != none { look(); form = [kind: "image", d: none, from: i.path, word: "", wrong: "", sure: false]; fresh() } } } }
+/// The image goes to a connected drive: the only one, or the one that is chosen.
+func fresh() { let l = (all ?? []).filter({ it.out and not it.ro and not it.system }); if form?.kind == "image" and form.d == none and l.count == 1 { form.d = l[0] } }
 on active { look() }
-every 4 { if busy == none and form == none { look() } }
+every 2 { if busy == none and (form == none or form.kind == "image") { look(); fresh() } }
 func look() { try { all = board.root("disk.all", [:]); wrong = "" } catch e { if all == none { all = [] }; wrong = e }; if not all.any({ it.dev == chosen }) { chosen = all[0]?.dev ?? ""; part = "" } }
 func nameOf(d) { let n = d.parts.filter({ it.label != "" }); return d.out and n.count > 0 ? n[0].label : d.model }
 func iconOf(d) { return d.way == "usb" ? "usb" : d.way == "card" ? "sim-card" : d.way == "nvme" ? "graphics-card" : "hard-drives" }
@@ -46,12 +49,14 @@ window "Disks", width: 860, height: 560, minWidth: 640, minHeight: 420 { let d =
                 setting("Write an image to it", sub: "Create a bootable disk") { button("Choose…", disabled: d.system or d.ro) { image_(d) } } }
         }.padding(24, 20) }.fill() }
     }
-    if form != none { let f = form; let who = f.p != none ? partName(f.p) : nameOf(f.d); sheet(close: { form = none }, width: 400) {
+    if form != none { let f = form; let who = f.p != none ? partName(f.p) : f.d != none ? nameOf(f.d) : ""; sheet(close: { form = none }, width: 400) {
         if f.kind == "erase" { row(gap: 12) { symbol("eraser", 32).color(.red); column(gap: 1) { text(t("Erase “{}”?", who), 17).weight(600).lines(2); small(t("All data on it ({}) will be permanently erased.", (f.p ?? f.d).size.bytes())) }.fillWidth() }; label("Name"); field($f.name).focus(); label("Format"); for k, v in KINDS { row(gap: 11) { check(f.fs == k, round: true) { f.fs = k }; column(gap: 0) { text(v[0], 13.5).weight(600); small(v[1]) }.fillWidth() }.onTap { f.fs = k }.press(0.99) } }
-        else if f.kind == "image" { row(gap: 12) { symbol("disc", 32).color(.text2); column(gap: 1) { text(t("Write “{}” to “{}”?", f.from.name, who), 16).weight(600).lines(3); small("All data on the disk will be permanently erased.") }.fillWidth() } }
+        else if f.kind == "image" { row(gap: 12) { symbol("disc", 32).color(.text2); column(gap: 1) { text(f.d == none ? t("Write “{}” to a drive", f.from.name) : t("Write “{}” to “{}”?", f.from.name, who), 16).weight(600).lines(3); small("All data on the disk will be permanently erased.") }.fillWidth() }
+            let l = (all ?? []).filter({ it.out and not it.ro and not it.system }); if l.empty and f.d == none { row(gap: 10) { ring(none, 16); small("Connect a USB drive or a memory card.") } }
+            if f.d == none or f.d.out { for x in l { row(gap: 11) { check(f.d?.dev == x.dev, round: true) { f.d = x }; symbol(iconOf(x), 20).color(.text2); column(gap: 0) { label(nameOf(x)).lines(1); small(x.model + " · " + x.size.bytes()).lines(1) }.fillWidth() }.onTap { f.d = x } } } }
         else { row(gap: 12) { symbol("first-aid-kit", 32).color(.text2); text(t("Check “{}”?", who), 17).weight(600).fillWidth() } }
         let go_ = { if f.kind == "erase" { erase() } else if f.kind == "image" { write_() } else { looked2(f.p, f.word) } }
-        if needs(f.d) { field($f.word, hint: "Your password", secret: true, onEnter: go_) }; if f.wrong != "" { text(f.wrong, 12.5).color(.red) }
-        row { gap(); button("Cancel") { form = none }; button(f.kind == "erase" ? "Erase" : f.kind == "image" ? "Write" : "Check", style: f.kind == "check" ? .main : .red, disabled: f.kind == "erase" and f.name.trim().empty, action: go_) } } }
+        if f.d != none and needs(f.d) { field($f.word, hint: "Your password", secret: true, onEnter: go_) }; if f.wrong != "" { text(f.wrong, 12.5).color(.red) }
+        row { gap(); button("Cancel") { form = none }; button(f.kind == "erase" ? "Erase" : f.kind == "image" ? "Write" : "Check", style: f.kind == "check" ? .main : .red, disabled: f.d == none or f.kind == "erase" and f.name.trim().empty, action: go_) } } }
     if busy != none { sheet(width: 340) { heading(busy.title); progress(busy.part); small(busy.text == "" ? "Preparing…" : busy.text).lines(1); small("Keep the disk connected.") } }
 }

@@ -5,6 +5,7 @@ component account() { if faces.empty { faces = ["aurora", "balloon", "beach", "c
     group("Picture") { column(gap: 12, align: .fill) { grid(min: 54, gap: 10) { for f in faces { stack { photo("faces/" + f + ".jpg").size(54, 54).round(27).clip() }.onTap { face("faces/" + f + ".jpg") }.press(0.86) } }; row { gap(); button("Choose a picture…", symbol: "image") { let f = files.pick(kinds: ["png", "jpg", "jpeg", "webp"]); if f != none { face(f) } }; gap() }; if id.me != none { small("Also used for your astraID on all your devices.").center().fillWidth() } }.padding(14) }
     group {
         setting("Name", symbol: "identification-card.fill", color: hue.blue) { small(sys.full_name ?? ""); button("Change…") { form = [kind: "name", a: sys.full_name] } }
+        let then = who.find({ it.me })?.then ?? ""; setting("Account name", symbol: "at.bold", color: hue.teal, sub: then != "" ? t("“{}” from the next restart", then) : "Used by the terminal and for your folder") { small(sys.user ?? ""); button("Change…") { form = [kind: "login", a: then != "" ? then : sys.user, b: ""] } }
         setting("Password", symbol: "key.fill", color: hue.grey) { button("Change…") { form = [kind: "word", a: "", b: "", c: ""] } }
         setting("Log in automatically", symbol: "door-open.fill", color: hue.orange, sub: "The desktop opens automatically at startup") { toggle((who.find({ it.me }))?.auto ?? false) { v in if admin("user.auto", [on: v], "To enter without a password.") != none { who = board.root("user.all", none) } } }
     }
@@ -16,12 +17,14 @@ func face(f) { try { board.root("user.face", [face: f]); sleep(0.4); stamp += 1;
 component formSheet() { let f = form; let go = {
         f.wrong = ""
         if f.kind == "name" { if f.a.trim().empty { return }; try { board.root("user.name", [name: f.a.trim()]); sys.full_name = f.a.trim(); form = none } catch e { f.wrong = e } }
+        else if f.kind == "login" { try { board.root("user.login", [name: f.a.trim(), word: f.b]); form = none; who = board.root("user.all", none); if f.a.trim() != sys.user { alert("The new name is used after a restart", "Your files and settings stay as they are.", symbol: "check-circle.fill") } } catch e { f.wrong = e } }
         else if f.kind == "word" { if f.b != f.c { f.wrong = "The two passwords are not the same." } else if f.b.count < 4 { f.wrong = "At least 4 characters." } else { try { board.root("user.word", [word: f.a, new: f.b]); form = none; notify("Settings", "Your password was changed", symbol: "key.fill") } catch e { f.wrong = e } } }
         else { if f.b != f.c { f.wrong = "The two passwords are not the same." } else if f.a.trim().empty or f.b.count < 4 { f.wrong = "Enter a name and a password of at least 4 characters." } else { let w = word("To add an account."); if w == none { asks = none; return }; asks = none; try { board.root("user.add", [mine: w, name: f.a.trim(), user: f.a.plain().lower().replace(" ", ""), word: f.b, face: "faces/" + faces.random() + ".jpg"]); form = none; who = board.root("user.all", none) } catch e { f.wrong = e } } }
     }
     sheet(close: { form = none }, width: 360) {
-        heading(f.kind == "name" ? "Your name" : f.kind == "word" ? "Change the password" : "New user")
+        heading(f.kind == "name" ? "Your name" : f.kind == "login" ? "Account name" : f.kind == "word" ? "Change the password" : "New user")
         if f.kind == "word" { field($f.a, hint: "Current password", secret: true).focus(); field($f.b, hint: "New password", secret: true); field($f.c, hint: "Confirm password", secret: true, onEnter: go) }
+        else if f.kind == "login" { field($f.a, hint: "Lowercase letters and digits").focus(); field($f.b, hint: "Your password", secret: true, onEnter: go) }
         else { field($f.a, hint: "Name", onEnter: f.kind == "name" ? go : none).focus(); if f.kind == "new" { field($f.b, hint: "Password", secret: true); field($f.c, hint: "Confirm password", secret: true, onEnter: go) } }
         if (f.wrong ?? "") != "" { text(f.wrong, 12.5).color(.red) }
         row { gap(); button("Cancel") { form = none }; button("Save", style: .main, action: go) }
