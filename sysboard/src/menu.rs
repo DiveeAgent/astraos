@@ -7,7 +7,7 @@ use ui::{column, gap, row, rule, symbol, text, Glass, Item, Key, Side, Theme, To
 
 struct Level { ui: Ui, items: Vec<Item>, r: Rect, from: [f32; 2], open: Anim, at: Option<usize>, tops: Vec<(f32, f32)>, off: f32, h: f32 }
 #[derive(Default)]
-pub struct Menus { lv: Vec<Level>, old: Vec<Level>, pub acts: crate::pane::Acts, pub done: Vec<(u32, MenuFor, Val)>, pub who: Option<MenuFor>, flash: Option<(f32, u32)>, size: [f32; 2], theme: Theme, fresh: f32, pub from: Rect, aim: [f32; 2], hold: Option<(f32, f32, f32)> }
+pub struct Menus { lv: Vec<Level>, old: Vec<Level>, pub acts: crate::pane::Acts, pub done: Vec<(u32, MenuFor, Val)>, pub who: Option<MenuFor>, flash: Option<(f32, u32)>, on: Rect, theme: Theme, fresh: f32, pub from: Rect, aim: [f32; 2], hold: Option<(f32, f32, f32)> }
 const ROW: f32 = 29.0;
 
 /// Names of keys as they are on the keyboard.
@@ -28,11 +28,11 @@ impl Menus {
     pub fn retheme(&mut self, t: Theme) { self.theme = t; for l in &mut self.lv { l.ui.retheme(t); } }
     pub fn close(&mut self) { self.flash = None; self.hold = None; for mut l in std::mem::take(&mut self.lv) { l.open.set_with(0.0, Spring::new(0.18, 1.0)); self.old.push(l); } }
     #[allow(clippy::too_many_arguments)]
-    pub fn open(&mut self, items: Vec<Item>, r: Rect, at: bool, who: MenuFor, th: Theme, w: f32, h: f32) { if items.is_empty() { return; } let again = !self.lv.is_empty(); self.close(); if again { self.old.clear(); } self.theme = th; self.size = [w, h]; self.who = Some(who); self.fresh = 0.0; self.from = r; let _ = at; self.level(items, r, 0, again); }
+    pub fn open(&mut self, items: Vec<Item>, r: Rect, at: bool, who: MenuFor, th: Theme, on: Rect) { if items.is_empty() { return; } let again = !self.lv.is_empty(); self.close(); if again { self.old.clear(); } self.theme = th; self.on = on; self.who = Some(who); self.fresh = 0.0; self.from = r; let _ = at; self.level(items, r, 0, again); }
     fn level(&mut self, items: Vec<Item>, r: Rect, how: u8, quick: bool) {
-        let [sw, sh] = self.size; let w = width(&items); let mut tops = vec![]; let mut y = 6.0; for i in &items { let k = if i.line { 11.0 } else { ROW }; tops.push((y, k)); y += k; } let full = y + 6.0; let h = full.min(sh - 60.0);
+        let (ox, oy) = (self.on.x, self.on.y); let r = r.shift(-ox, -oy); let (sw, sh) = (self.on.w, self.on.h); let w = width(&items); let mut tops = vec![]; let mut y = 6.0; for i in &items { let k = if i.line { 11.0 } else { ROW }; tops.push((y, k)); y += k; } let full = y + 6.0; let h = full.min(sh - 60.0);
         let (x, y, from) = if how == 1 { let right = r.right() + w < sw - 8.0; (if right { r.right() - 3.0 } else { r.x - w + 3.0 }, (r.y - 6.0).min(sh - h - 8.0), [if right { 0.0 } else { 1.0 }, 0.1]) } else { let below = r.bottom() + 6.0 + h < sh - 6.0; let x = if r.w > 0.0 && !below { r.cx() - w / 2.0 } else { r.x }; (x.min(sw - w - 8.0).max(8.0), if below { r.bottom() + if r.h > 0.0 { 6.0 } else { 2.0 } } else { (r.y - h - 10.0).max(34.0) }, [((r.x + r.w / 2.0 - x) / w).clamp(0.0, 1.0), if below { 0.0 } else { 1.0 }]) };
-        let mut ui = Ui::new(w, full, self.theme); ui.set(view(&items, None, if quick { 0 } else if from[1] > 0.5 { 2 } else { 1 })); let mut open = Anim::at(if quick { 0.7 } else { 0.0 }).with(Spring::new(0.3, 0.72)); open.set(1.0); self.lv.push(Level { ui, items, r: rect(x.round(), y.round(), w, h), from, open, at: None, tops, off: 0.0, h: full });
+        let mut ui = Ui::new(w, full, self.theme); ui.set(view(&items, None, if quick { 0 } else if from[1] > 0.5 { 2 } else { 1 })); let mut open = Anim::at(if quick { 0.7 } else { 0.0 }).with(Spring::new(0.3, 0.72)); open.set(1.0); self.lv.push(Level { ui, items, r: rect(ox + x.round(), oy + y.round(), w, h), from, open, at: None, tops, off: 0.0, h: full });
     }
     fn hit(l: &Level, y: f32) -> Option<usize> { let y = y - l.r.y + l.off; l.tops.iter().position(|(t, h)| y >= *t && y < t + h).filter(|i| !l.items[*i].line) }
     fn point(&mut self, n: usize, at: Option<usize>, enter: bool) {
@@ -82,7 +82,7 @@ mod tests {
     use super::*;
     fn menus() -> Menus {
         let line = |n: &str, act: u32| Item { title: n.into(), act, ..Default::default() }; let kids = (0..8).map(|n| line(&format!("Playlist {n}"), 10 + n)).collect();
-        let mut m = Menus::default(); m.open(vec![line("Play", 1), Item { title: "Add to".into(), kids, ..Default::default() }, line("Copy", 2), line("Remove", 3), line("Share", 4)], rect(100.0, 100.0, 0.0, 0.0), true, MenuFor::ANY, Theme::default(), 1280.0, 800.0); m
+        let mut m = Menus::default(); m.open(vec![line("Play", 1), Item { title: "Add to".into(), kids, ..Default::default() }, line("Copy", 2), line("Remove", 3), line("Share", 4)], rect(100.0, 100.0, 0.0, 0.0), true, MenuFor::ANY, Theme::default(), rect(0.0, 0.0, 1280.0, 800.0)); m
     }
     fn on(m: &Menus, n: usize, i: usize) -> f32 { m.lv[n].r.y + m.lv[n].tops[i].0 + ROW / 2.0 }
     #[test]

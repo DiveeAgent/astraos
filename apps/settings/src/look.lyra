@@ -104,7 +104,31 @@ func useAdapter(on) {
     if on and not confirm("Try the graphics driver?", "The desktop gets faster with it, but it has not been tested on many computers yet. If the screen stays dark, turn the computer off and on again: it then starts without the driver.", yes: "Try It") { let a = adapter; adapter = none; adapter = a; return }
     try { adapter = board.root("card.want", [on: on]); power("restart") } catch e { alert("Something went wrong", e) }
 }
-component display() { if modes.empty { spawn { modes = board.ask("modes"); glow = board.ask("hdr") } }; if not adapterSeen { adapterSeen = true; spawn { adapter = try board.root("card", none) ?? none } }; leaf("Display", none) {
+/// {how, all: [{id, name, inner, main, on, w, h, hz, modes}], at: [{id, x, y, w, h}], w, h}: every screen that is plugged in.
+state screens = none; state screenShown = ""
+func screensAgain() { for i in 0..4 { sleep(i == 0 ? 0.3 : 1); screens = board.ask("screens"); modes = board.ask("modes") } }
+func useScreens(k, v) { put(k, v); spawn { screensAgain() } }
+let WAYS = [[id: "", name: "Extended desktop"], [id: "mirror", name: "Same picture on all"], [id: "outer", name: "Only the external screen"], [id: "inner", name: "Only the first screen"]]
+/// How they stand beside each other, small. A click chooses the one whose settings are below.
+component standing() {
+    let l = [[id: screens.all.find({ it.main })?.id ?? "", x: 0, y: 0, w: screens.w, h: screens.h]].addAll(screens.at); let x0 = l.map({ it.x }).min(); let y0 = l.map({ it.y }).min(); let ww = l.map({ it.x + it.w }).max() - x0; let hh = l.map({ it.y + it.h }).max() - y0; let k = [480 / ww, 170 / hh].min()
+    row { gap(); stack { for s in l { let p = screens.all.find { it.id == s.id }; let on = s.id == screenShown
+        column(gap: 2) { symbol(p?.inner == true ? "laptop.fill" : "monitor.fill", 20); small(p?.inner == true ? "Built-in" : p?.name ?? "").lines(1) }.center().size(s.w * k - 6, s.h * k - 6).background(on ? .accent : .field).color(on ? .onAccent : .text).round(10).at(0, 0).offset((s.x - x0) * k + 3, (s.y - y0) * k + 3).onTap { screenShown = s.id } } }.size(ww * k, hh * k); gap() }.padding(16)
+}
+component several() {
+    group("Displays") {
+        if (conf.screens ?? "") == "" and screens.at.count > 0 { standing() }
+        setting("Use of the displays", symbol: "monitor.fill", color: hue.blue, sub: "The key with the screens on the keyboard changes it too") { picker(WAYS, conf.screens ?? "") { v in useScreens("screens", v) } }
+        let p = screens.all.find({ it.id == screenShown }) ?? screens.all.find({ not it.main and it.on })
+        if p != none and (conf.screens ?? "") == "" {
+            if not p.main { setting(t("Position of {}", p.name), symbol: "arrows-out-cardinal.bold", color: hue.indigo) { picker([[id: "left", name: "Left of the first"], [id: "right", name: "Right of the first"], [id: "above", name: "Above the first"], [id: "below", name: "Below the first"]], conf.screen_lay[p.id] ?? "right") { v in let c = conf.screen_lay.copy(); c[p.id] = v; useScreens("screen_lay", c) } }
+                setting("Resolution", symbol: "frame-corners.bold", color: hue.grey, sub: p.name) { let name = { m in m[0] + "x" + m[1] + "@" + m[2] }; picker([[id: "", name: "Automatic"]].addAll(p.modes.map({ m in [id: name(m), name: m[0] + " × " + m[1] + "  " + m[2] + " Hz"] })), conf.screen_modes[p.id] ?? "") { v in let c = conf.screen_modes.copy(); c[p.id] = v; useScreens("screen_modes", c) } }
+                if not p.far { setting("Bar and dock on this display", symbol: "app-window.fill", color: hue.pink, sub: p.name) { button("Make it the first") { useScreens("screen_main", p.id) } } } }
+        }
+    }
+}
+component display() { if modes.empty { spawn { modes = board.ask("modes"); glow = board.ask("hdr"); screens = board.ask("screens") } }; if not adapterSeen { adapterSeen = true; spawn { adapter = try board.root("card", none) ?? none } }; leaf("Display", none) {
+    if (screens?.all?.count ?? 0) > 1 { several() }
     if sys.light_there { group { setting("Brightness", symbol: "sun.fill", color: hue.orange) { slider(sys.light ?? 1, from: 0.05, to: 1) { v in sys.light = v; board.ask("light", v) }.width(260) } } }
     group { setting("Size of text and windows", symbol: "text-aa.bold", color: hue.blue) { segment([[id: 0, name: "Automatic"], [id: 0.85, name: "Smaller"], [id: 1.15, name: "Larger"], [id: 1.3, name: "Largest"]], conf.scale) { v in put("scale", v) }.width(330) }
         if modes.count > 0 { setting("Resolution", symbol: "monitor.fill", color: hue.indigo) { let is = modes.findIndex { it.on }; picker([[id: "auto", name: "Automatic"]].addAll(modes.map({ m, i in [id: i, name: m.w + " × " + m.h + "  " + m.hz + " Hz"] })), (conf.mode ?? "") == "" or is == none ? "auto" : is) { i in resolution(i) } } }

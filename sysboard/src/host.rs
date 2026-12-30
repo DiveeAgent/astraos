@@ -90,6 +90,10 @@ impl Host {
     pub fn clone_poke(&self) -> Sender<()> { self.poke.clone() }
     pub fn mic(&mut self, v: f32) { self.change(|s| s.mic = v, move || { ok("wpctl", &["set-volume", "@DEFAULT_AUDIO_SOURCE@", &format!("{v:.2}")]); }); }
     pub fn mute(&mut self) { let m = !self.sys.mute; self.change(|s| s.mute = m, move || { ok("wpctl", &["set-mute", "@DEFAULT_AUDIO_SINK@", if m { "1" } else { "0" }]); }); }
+    /// The microphone is deaf or hears again.
+    pub fn mic_mute(&mut self) -> bool { static OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false); let m = !OFF.fetch_xor(true, std::sync::atomic::Ordering::Relaxed); if !self.demo { std::thread::spawn(move || ok("wpctl", &["set-mute", "@DEFAULT_AUDIO_SOURCE@", if m { "1" } else { "0" }])); } m }
+    /// The light under the keys: a step up or down; 0 turns it on or off. Says how much there is then.
+    pub fn key_light(&mut self, by: f32) -> f32 { static NOW: std::sync::Mutex<f32> = std::sync::Mutex::new(0.0); let mut g = NOW.lock().unwrap(); *g = if by == 0.0 { if *g > 0.0 { 0.0 } else { 1.0 } } else { (*g + by).clamp(0.0, 1.0) }; let v = *g; if !self.demo { std::thread::spawn(move || { let _ = root("keylight", json!(v)); }); } v }
     pub fn light(&mut self, v: f32) { self.change(|s| s.light = v, move || { let _ = root("light", json!(v)); }); }
     pub fn wifi(&mut self, on: bool) { self.change(|s| { s.wifi = on; if !on { s.net.clear(); s.nets.clear(); } }, move || { ok("nmcli", &["radio", "wifi", if on { "on" } else { "off" }]); }); }
     pub fn bluetooth(&mut self, on: bool) { self.change(|s| s.bt = on, move || { crate::bt::power(on); }); }

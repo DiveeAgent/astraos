@@ -11,7 +11,7 @@ pub struct Rest { a: Anim, /// the screen is dark, or on its way there
     pub on: bool, /// put out by hand, until somebody comes back
     by: bool, since: f32, /// nothing has kept the screen lit for so long
     free: f32, /// the lid is shut; and the computer has slept for it
-    lid: bool, slept: bool, /// the computer woke up so long ago
+    pub lid: bool, slept: bool, /// the computer woke up so long ago
     woke: f32 }
 impl Rest {
     pub fn new() -> Rest { Rest { a: Anim::at(0.0), on: false, by: false, since: 0.0, free: 0.0, lid: false, slept: false, woke: 99.0 } }
@@ -25,10 +25,10 @@ impl Rest {
 impl Board {
     /// In the mains, or without a battery at all.
     pub fn plugged(&self) -> bool { let s = &self.host.sys; s.battery.is_none() || s.charging }
-    fn shut(&self) -> &str { if !self.rest.lid { return ""; } let k = if self.plugged() { &self.conf.lid_plugged } else { &self.conf.lid_battery }; if k == "sleep" && (self.host.sys.awake || self.rest.slept) { "screen" } else { k } }
+    fn shut(&self) -> &str { if !self.rest.lid || self.outer && self.conf.screens != "inner" { return ""; } let k = if self.plugged() { &self.conf.lid_plugged } else { &self.conf.lid_battery }; if k == "sleep" && (self.host.sys.awake || self.rest.slept) { "screen" } else { k } }
     /// The screen goes dark now, though somebody is there.
     pub fn rest_now(&mut self) { if self.setup.is_some() { return; } self.close_panels(); self.rest.by = true; self.stale = true; }
-    pub fn lid(&mut self, shut: bool) { self.rest.lid = shut; self.rest.slept = false; if !shut { self.wake_up(); } self.dirty = true; }
+    pub fn lid(&mut self, shut: bool) { self.plugs_new |= self.rest.lid != shut; self.rest.lid = shut; self.rest.slept = false; if !shut { self.wake_up(); } self.dirty = true; }
     /// Somebody is there again.
     pub fn wake_up(&mut self) { crate::host::stay_awake(); self.idle = 0.0; self.dozed = false; self.rest.by = false; self.dirty = true; if self.rest.on && !matches!(self.shut(), "screen" | "sleep") { self.lit(false); } }
     /// The computer slept. The button that woke it up may arrive only now, and means nothing else.
