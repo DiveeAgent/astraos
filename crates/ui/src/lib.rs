@@ -32,7 +32,8 @@ pub enum Out { Event(Event), Menu(Vec<Item>, Rect, bool), Copy(String), Paste, D
 pub const SAY: Act = u32::MAX - 10; pub const CUT: Act = u32::MAX - 9; pub const COPY: Act = u32::MAX - 8; pub const PASTE: Act = u32::MAX - 7; pub const ALL: Act = u32::MAX - 6; pub const UNDO: Act = u32::MAX - 5; pub const REDO: Act = u32::MAX - 4;
 pub fn is_text(a: Act) -> bool { (SAY..=REDO).contains(&a) }
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
-pub enum Cursor { #[default] Arrow, Hand, Text, Grab, Grabbing, Wait, Cross, EastWest, NorthSouth }
+pub enum Cursor { #[default] Arrow, Hand, Text, Grab, Grabbing, Wait, Cross, EastWest, NorthSouth, /// from the lower left to the upper right, and the other way
+    Rising, Falling }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Grab { None, Term(u32), Tap(u32, [f32; 2]), Slide(u32), Segment(u32), Edit(u32, u8), Bar(u32, f32), Pull(u32, [f32; 2]) }

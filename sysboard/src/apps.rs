@@ -31,7 +31,7 @@ impl Apps {
     pub fn guest(&mut self, id: &str, mut name: String, mut icon: String) {
         // (a tool that is not among the apps still has a name and a picture of its own)
         let l = id.to_lowercase(); if let Some(r) = self.rest.iter().find(|a| a.id.to_lowercase() == l || a.wm.to_lowercase() == l || a.id.rsplit('.').next().is_some_and(|x| x.to_lowercase() == l)) { if icon.is_empty() { icon = r.icon.clone(); } if name.is_empty() || name == id { name = r.name.clone(); } }
-        self.guests.retain(|g| g.id != id); self.guests.push(App { id: id.into(), name: if name.is_empty() { crate::lang::cap(id) } else { name }, icon: if icon.is_empty() { "app".into() } else { icon }, hidden: true, ..Default::default() }); }
+        if name.is_empty() { name = written(id).unwrap_or_else(|| plain(id)); } self.guests.retain(|g| g.id != id); self.guests.push(App { id: id.into(), name: if name.is_empty() { crate::lang::cap(id) } else { name }, icon: if icon.is_empty() { "app".into() } else { icon }, hidden: true, ..Default::default() }); }
     /// Look at all of them again the next time.
     pub fn forget(&mut self) { self.stamp.clear(); }
     /// The program a window belongs to, from the name it gives itself.
@@ -48,7 +48,7 @@ impl Apps {
         self.all.iter().filter(can).min_by_key(|a| !a.system).map(|a| a.id.as_str())
     }
     pub fn icon(&self, id: &str) -> String { self.get(id).map_or("app".into(), |a| a.icon.clone()) }
-    pub fn name(&self, id: &str) -> String { self.get(id).map_or_else(|| crate::lang::cap(id), |a| a.name.clone()) }
+    pub fn name(&self, id: &str) -> String { self.get(id).map_or_else(|| plain(id), |a| a.name.clone()) }
 }
 /// What our own programs are driven by is no program for people: the browser is
 /// Firefox inside, the player has its films from mpv.
@@ -88,3 +88,14 @@ fn icon_file(n: &str) -> String {
     if n.starts_with('/') { return n.into(); } let h = crate::conf::home().join(".local/share/flatpak/exports/share/icons"); let roots = [h, crate::conf::home().join(".local/share/icons"), "/var/lib/flatpak/exports/share/icons".into(), "/usr/share/icons".into(), "/var/tpkg/share/icons".into()];
     for r in &roots { for s in ["512x512", "256x256", "192x192", "128x128", "96x96", "64x64", "48x48", "32x32"] { let p = r.join(format!("hicolor/{s}/apps/{n}.png")); if p.exists() { return p.display().to_string(); } } let p = r.join(format!("hicolor/scalable/apps/{n}.svg")); if p.exists() { return p.display().to_string(); } } let p = format!("/usr/share/pixmaps/{n}.png"); if Path::new(&p).exists() { p } else { "app".into() }
 }
+/// What the starter of a program says it is called, also when it is not in our list (yet).
+fn written(id: &str) -> Option<String> {
+    if id.contains('/') { return None; } let h = crate::conf::home(); let l = [h.join(".local/share/flatpak/exports/share/applications"), "/var/lib/flatpak/exports/share/applications".into(), h.join(".local/share/applications"), "/usr/share/applications".into()]; let t = l.iter().find_map(|d| std::fs::read_to_string(d.join(format!("{id}.desktop"))).ok())?;
+    let lang = crate::lang::which(); let get = |k: &str| t.lines().take_while(|l| !l.starts_with("[Desktop Action")).find_map(|l| l.strip_prefix(k)?.strip_prefix('=')).map(|n| n.trim().to_string()); get(&format!("Name[{lang}]")).or_else(|| get("Name")).filter(|n| !n.is_empty())
+}
+/// "com.example.PhotoEditor" is a "Photo Editor" for people.
+fn plain(id: &str) -> String {
+    let p: Vec<&str> = id.split('.').collect(); if p.len() < 3 || p.iter().any(|x| x.is_empty()) { return crate::lang::cap(id); } let mut n = p[p.len() - 1]; if matches!(n.to_lowercase().as_str(), "desktop" | "app" | "client" | "devel" | "beta") { n = p[p.len() - 2]; }
+    let mut o = String::new(); let mut low = false; for c in n.chars() { if c.is_uppercase() && low { o.push(' '); } low = c.is_lowercase(); o.push(if matches!(c, '_' | '-') { ' ' } else { c }); } crate::lang::cap(&o)
+}
+#[test] fn names_for_people() { assert_eq!([plain("com.example.PhotoEditor"), plain("org.signal.Signal"), plain("us.zoom.Zoom"), plain("com.spotify.Client"), plain("foot"), plain("io.github.some_tool")].map(String::from), ["Photo Editor", "Signal", "Zoom", "Spotify", "Foot", "Some tool"]); }

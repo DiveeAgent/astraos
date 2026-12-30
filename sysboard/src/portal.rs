@@ -14,17 +14,19 @@ const NOTES: &str = "org.freedesktop.Notifications"; const FILES: &str = "org.fr
 /// The numbers of notes that came over the bus begin here.
 pub const BASE: u32 = 1 << 30;
 /// What the board is to do for one of them.
-pub enum Job { Note { app: String, name: String, note: Note }, Gone(u32), Ask { id: u32, icon: String, title: String, text: String, yes: String, no: Option<String> }, AskOff(u32), Open(Vec<String>), Show(Vec<String>), Shot(u32, bool), Pick(u32) }
+pub enum Job { Note { app: String, name: String, note: Note }, Gone(u32), Ask { id: u32, icon: String, title: String, text: String, yes: String, no: Option<String> }, AskOff(u32), Open(Vec<String>), Show(Vec<String>), Shot(u32, bool), Pick(u32), Cast(crate::cast::Ask), CastOff(String) }
 /// Who waits for an answer: the call, the name of the question, the window that is asked.
 struct Wait { call: Call, at: String, pid: Option<u32> }
 /// A note, and what its presses are called: `Some(app)` if it came through the portal.
 struct Told { from: String, portal: Option<(String, String)>, acts: Vec<String> }
 #[derive(Default)]
-struct All { bus: Option<Bus>, jobs: Vec<Job>, waits: HashMap<u32, Wait>, told: HashMap<u32, Told>, holds: Vec<(u32, String, String)>, ids: u32, look: (bool, String), env: Vec<(String, String)> }
+struct All { bus: Option<Bus>, jobs: Vec<Job>, waits: HashMap<u32, Wait>, told: HashMap<u32, Told>, holds: Vec<(u32, String, String)>, ids: u32, casts: HashMap<String, (u32, bool)>, look: (bool, String), env: Vec<(String, String)> }
 static ALL: Mutex<Option<All>> = Mutex::new(None);
 fn with<R>(f: impl FnOnce(&mut All) -> R) -> R { let mut g = ALL.lock().unwrap(); f(g.get_or_insert_with(Default::default)) }
 fn job(j: Job) { with(|a| a.jobs.push(j)); crate::wake(); }
 fn next() -> u32 { with(|a| { a.ids += 1; a.ids }) }
+/// The person has stopped showing it.
+pub fn ended(session: &str) { if let Some(b) = with(|a| a.casts.remove(session).and(a.bus.clone())) { b.signal(session, &format!("{IMPL}Session"), "Closed", vec![]); } }
 /// Whether a program wants the screen to stay on.
 pub fn held() -> bool { ALL.lock().unwrap().as_ref().is_some_and(|a| !a.holds.is_empty()) }
 
@@ -51,11 +53,16 @@ fn take(b: &Bus, m: Call) {
     let s = |i: usize| m.arg(i).str().to_string(); let face = m.face.as_str(); let part = face.strip_prefix(IMPL).unwrap_or(""); let opt = |i: usize, k: &str| m.arg(i).at(k).cloned();
     let text = |i: usize, k: &str| opt(i, k).map_or(String::new(), |v| v.str().to_string());
     match (part, m.name.as_str()) {
+        _ if face == PROPS && s(0) == "org.freedesktop.impl.portal.ScreenCast" => { let l = [("AvailableSourceTypes", 3u32), ("AvailableCursorModes", 3), ("version", 4)]; if m.name == "GetAll" { b.answer(&m, vec![dict(l.iter().map(|(k, v)| (*k, V::U(*v))).collect())]); } else { b.answer(&m, vec![bus::any(V::U(l.iter().find(|x| x.0 == s(1)).map_or(0, |x| x.1)))]); } }
         _ if face == PROPS => { let of = s(0); let v = V::U(match of.strip_prefix(IMPL) { Some("Settings" | "Screenshot" | "Notification") => 2, Some("FileChooser") => 3, _ => 1 }); if m.name == "GetAll" { b.answer(&m, vec![dict(if of.starts_with(IMPL) { vec![("version", v)] } else { vec![] })]); } else if m.name == "Get" { b.answer(&m, vec![bus::any(v)]); } else { b.answer(&m, vec![]); } }
         _ if face == "org.freedesktop.DBus.Peer" => b.answer(&m, vec![]),
         _ if face == "org.freedesktop.DBus.Introspectable" => b.answer(&m, vec!["<node/>".into()]),
         ("Settings", "ReadAll") => { let want: Vec<String> = m.arg(0).list().iter().map(|v| v.str().to_string()).collect(); let ok = |ns: &str| want.is_empty() || want.iter().any(|w| w.is_empty() || w == ns || w.strip_suffix('*').is_some_and(|p| ns.starts_with(p))); let (d, c) = with(|a| a.look.clone()); b.answer(&m, vec![V::A("{sa{sv}}".into(), all_looks(d, &c).into_iter().filter(|n| ok(n.0)).map(|(n, l)| V::E(Box::new(n.into()), Box::new(dict(l)))).collect())]); }
         ("Settings", "Read" | "ReadOne") => { let (d, c) = with(|a| a.look.clone()); match all_looks(d, &c).into_iter().find(|n| n.0 == s(0)).and_then(|n| n.1.into_iter().find(|l| l.0 == s(1))) { Some(l) => b.answer(&m, vec![bus::any(l.1)]), None => b.refuse(&m, "org.freedesktop.portal.Error.NotFound", "there is no such setting") } }
+        ("ScreenCast", "CreateSession") => { with(|a| a.casts.insert(s(1), (1, true))); b.answer(&m, vec![V::U(0), dict(vec![("session_id", s(1).rsplit('/').next().unwrap_or("astra").into())])]); }
+        ("ScreenCast", "SelectSources") => { let k = opt(3, "types").and_then(|v| v.num()).map_or(1, |n| n as u32) & 3; let hand = opt(3, "cursor_mode").and_then(|v| v.num()).is_some_and(|n| n as u32 == 2); with(|a| a.casts.insert(s(1), (if k == 0 { 1 } else { k }, hand))); b.answer(&m, vec![V::U(0), dict(vec![])]); }
+        ("ScreenCast", "Start") => match with(|a| a.casts.get(&s(1)).copied()) { Some((k, hand)) => { let id = next(); let j = Job::Cast(crate::cast::Ask { id, session: s(1), app: s(2), screen: k & 1 != 0, wins: k & 2 != 0, hand, what: crate::cast::What::Screen }); wait(id, m, None); job(j); } None => b.answer(&m, vec![V::U(2), dict(vec![])]) },
+        ("Session", "Close") => { let p = m.path.clone(); with(|a| a.casts.remove(&p)); b.answer(&m, vec![]); job(Job::CastOff(p)); }
         ("FileChooser", what) => { let q = question(what, &m); choose(b, m, q); }
         ("Access", "AccessDialog") => { let id = next(); let (yes, no) = (text(6, "grant_label"), text(6, "deny_label")); let body = [s(4), s(5)].into_iter().filter(|x| !x.trim().is_empty()).collect::<Vec<_>>().join("\n"); let j = Job::Ask { id, icon: "hand.fill".into(), title: s(3), text: body, yes: if yes.is_empty() { t("Allow") } else { key(&yes) }, no: Some(if no.is_empty() { t("Don’t Allow") } else { key(&no) }) }; wait(id, m, None); job(j); }
         ("AppChooser", "ChooseApplication") => { let l: Vec<String> = m.arg(3).list().iter().map(|v| v.str().to_string()).collect(); let last = text(4, "last_choice"); let c = l.iter().find(|c| *c == "astra-open").or(l.iter().find(|c| **c == last)).or(l.first()).cloned().unwrap_or_default(); b.answer(&m, vec![V::U(if c.is_empty() { 2 } else { 0 }), dict(vec![("choice", c.as_str().into())])]); }
@@ -163,6 +170,7 @@ impl Board {
             Job::Ask { id, icon, title, text, yes, no } => { self.no(); self.dialog = Some(crate::control::Dialog { icon, title, text, yes, red: false, go: Some(Box::new(Msg::Bus(id, true))), or: no.map(|n| (n, Box::new(Msg::Bus(id, false)))), only: false }); self.about.show(true); }
             Job::AskOff(id) => if matches!(self.dialog.as_ref().and_then(|d| d.go.as_deref()), Some(Msg::Bus(i, _)) if *i == id) { self.dialog = None; self.about.show(false); },
             Job::Open(l) => for f in l { self.open_file(&f); }, Job::Show(l) => for f in l { self.start_with("files", &f); },
+            Job::Cast(a) => self.cast_ask(a), Job::CastOff(s) => self.cast_off(&s),
             Job::Pick(id) => self.pick_start(crate::pick::For::Portal(id)),
             Job::Shot(id, live) => self.shot_for(id, live),
         } }

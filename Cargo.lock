@@ -926,6 +926,7 @@ version = "27.1.2"
 dependencies = [
  "apkg",
  "flate2",
+ "libc",
  "lzma-rs",
  "ruzstd",
  "serde_json",

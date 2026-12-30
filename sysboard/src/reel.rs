@@ -17,7 +17,7 @@ fn film(r: &IRect, mic: bool, to: &std::path::Path) -> std::io::Result<Child> {
     c.args(["-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-fps_mode", "vfr", "-c:v", "libx264", "-preset", "superfast", "-crf", "20", "-threads", "4", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart"]); if mic { c.arg("-shortest"); }
     c.arg(to).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::inherit()).spawn()
 }
-fn blend(px: &mut [u32], w: i32, h: i32, p: &Image, x: i32, y: i32) {
+pub fn blend(px: &mut [u32], w: i32, h: i32, p: &Image, x: i32, y: i32) {
     let s = p.px(); for j in 0..p.h { let b = y + j; if b < 0 || b >= h { continue; } for i in 0..p.w { let a = x + i; if a < 0 || a >= w { continue; } let c = s[(j * p.w + i) as usize]; let k = c >> 24; if k == 0 { continue; } let d = &mut px[(b * w + a) as usize]; let m = |n: u32| (((c >> n) & 255) + ((*d >> n) & 255) * (255 - k) / 255).min(255) << n; *d = m(0) | m(8) | m(16) | 255 << 24; } }
 }
 impl Board {

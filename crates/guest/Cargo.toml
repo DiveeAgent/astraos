@@ -11,6 +11,7 @@ name = "astra-guest"
 path = "src/main.rs"
 
 [dependencies]
+libc = "0.2"
 apkg = { path = "../apkg" }
 serde_json = "1"
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }

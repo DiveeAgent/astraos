@@ -1,4 +1,4 @@
-state layouts = []; state findKeys = ""; state trial = ""; state swapOf = ""; state swapTo = ""
+state points = []; state layouts = []; state findKeys = ""; state trial = ""; state swapOf = ""; state swapTo = ""
 func boards() { if conf.keys in conf.layouts { conf.layouts } else { [conf.keys] + conf.layouts } }
 func addSwap() { let k = swapOf.trim(); if k == "" or swapTo == "" { return none }; put("swaps", conf.swaps.filter({ it[0] != k }) + [[k, swapTo]]); swapOf = ""; swapTo = "" }
 let SHORT = [["Search", "Super"], ["Apps", "Super Shift A"], ["Show all windows", "Super ↑"], ["Windows of this app", "Super Alt ↑"], ["Change app", "Alt Tab"], ["Next window of this app", "Super `"], ["Lock", "Super L"], ["Close Window", "Super W"], ["Quit the app", "Super Q"], ["Minimize", "Super M"], ["Full screen", "F11"], ["Tile window", "Super Shift ←"], ["Next desktop", "Super Alt →"], ["Screenshot", "Super Shift 3"], ["Screenshot of a part", "Super Shift 4"], ["Screenshot with tools", "Super Shift 5"], ["Record the screen", "Super Shift R"], ["Pick a colour", "Super Shift C"], ["Quick note", "Super Shift N"], ["Call Miria", "Super Shift Space"], ["Dictation", "Super Shift D"], ["Emoji and signs", "Super ."], ["What was copied", "Super Shift V"], ["Zoom in", "Super Alt +"], ["Zoom out", "Super Alt −"], ["Read selected text", "Alt Esc"]]
@@ -20,8 +20,18 @@ component keyboard() { if layouts.empty { spawn { layouts = board.ask("keys") } 
     group("Dictation") { setting("Dictation", symbol: "microphone.fill", color: hue.rose, sub: "Dictate text in any app. Speech is processed on this computer.") { toggle(conf.dictation) { v in put("dictation", v) } } }
     group("Shortcuts") { for s in SHORT { setting(s[0]) { row(gap: 4) { for k in s[1].words() { text(k.t(), 11.5).weight(600).padding(7, 3).round(7).background(.field).border(.line) } } } } }
 } }
-component pointer() { leaf("Mouse & Touchpad", none) {
+func pointsNow() { points = board.ask("cursors") }
+func addPointer() { let f = files.pick(kinds: ["gz", "xz", "zst", "bz2", "tar", "zip"], title: "Choose a pointer theme"); if f == none { return none }; try { let id = board.ask("cursor_add", f); put("cursor", id); pointsNow() } catch e { alert("This theme cannot be used", t(e)) } }
+component pointer() { if points.empty { spawn { pointsNow() } }; leaf("Mouse & Touchpad", none) {
+    group("Pointer") { column(gap: 12, align: .fill) {
+        grid(min: 92, gap: 10) { for p in points { let on = conf.cursor == p.id; column(gap: 6, align: .center) { stack { photo(p.picture).size(44, 44) }.frame(78, 62).round(12).background(on ? .accent.fade(0.18) : .field).border(on ? .accent : .clear, 2); text(p.name, 12).weight(on ? 600 : 400).lines(1) }.onTap { put("cursor", p.id) }.press(0.94).context { if p.own { command("Remove", symbol: "trash", red: true) { board.ask("cursor_drop", p.id); pointsNow() } } } } }
+        if conf.cursor == "own" { row(gap: 9) { for c in [[#ff375f, "#ff375f"], [#ff9f0a, "#ff9f0a"], [#ffd60a, "#ffd60a"], [#34c759, "#34c759"], [#0a84ff, "#0a84ff"], [#bf5af2, "#bf5af2"], [#8e8e93, "#8e8e93"]] { stack { gap() }.size(24, 24).round(12).background(c[0]).border(conf.cursor_color == c[1] ? .text : .clear, 2).onTap { put("cursor_color", c[1]); pointsNow() }.press(0.86) } } }
+        row { small("Pointer themes made for Linux (Xcursor) can be added too.").fillWidth(); button("Add a theme…", symbol: "plus") { addPointer() } }
+    }.padding(14)
+        setting("Pointer size", symbol: "cursor.fill", color: hue.blue) { slider(conf.pointer, from: 1, to: 4) { v in put("pointer", v.round(to: 2)) }.width(220) }
+    }
     group { setting("Speed", symbol: "cursor.fill", color: hue.blue) { symbol("person-simple-walk", 17).color(.text2); slider(conf.mouse_speed) { v in put("mouse_speed", v.round(to: 2)) }.width(220); symbol("person-simple-run", 17).color(.text2) }
+        setting("Acceleration", symbol: "gauge.fill", color: hue.purple, sub: "Off: the pointer moves exactly as far as the mouse") { toggle(not conf.mouse_flat) { v in put("mouse_flat", not v) } }
         setting("Natural scrolling", symbol: "hand-swipe-right.fill", color: hue.green, sub: "Content moves in the direction of your fingers") { toggle(conf.natural) { v in put("natural", v) } }
         setting("Tap to click", symbol: "hand-tap.fill", color: hue.orange) { toggle(conf.tap_click) { v in put("tap_click", v) } }
         setting("Right-click in the corner", symbol: "mouse-right-click.fill", color: hue.purple, sub: "Click the lower-right corner of the touchpad to right-click") { toggle(conf.right_corner) { v in put("right_corner", v) } } }

@@ -572,7 +572,6 @@ The installation drive is incomplete
 Windows has to check this partition first. Start Windows once, shut it down, then try again.
 Windows is not completely shut down. Start Windows, hold the Shift key while you click Shut down, then try again.
 The size of the partition could not be changed
-This disk uses an older partition layout (MBR). astraOS can only use all of it.
 This disk cannot be read here
 There is not enough room: astraOS needs at least 20 GB
 The startup list of this computer could not be changed
@@ -819,3 +818,8 @@ Spanish
 French
 German
 Portuguese
+Classic
+White
+Round
+Accent colour
+Your colour

@@ -116,7 +116,7 @@ impl Show {
     fn point(&mut self, i: usize) {
         let n = self.panes[i].n; let Some(f) = self.s.at(n) else { return }; let [x, y] = f.ui.mouse.unwrap_or([-1.0; 2]); let _ = (x, y); let m = f.at(); let e = f.edge(m[0], m[1]); let c = f.cursor(); let p = &mut self.panes[i];
         if e != 0 { p.cursor = ui::Cursor::Cross; p.w.set_cursor(match e { 1 | 2 => CursorIcon::EwResize, 4 | 8 => CursorIcon::NsResize, 5 | 10 => CursorIcon::NwseResize, _ => CursorIcon::NeswResize }); return; }
-        if c != p.cursor { p.cursor = c; use ui::Cursor::*; p.w.set_cursor(match c { Arrow => CursorIcon::Default, Hand => CursorIcon::Pointer, Text => CursorIcon::Text, Grab => CursorIcon::Grab, Grabbing => CursorIcon::Grabbing, Wait => CursorIcon::Progress, Cross => CursorIcon::Crosshair, EastWest => CursorIcon::EwResize, NorthSouth => CursorIcon::NsResize }); }
+        if c != p.cursor { p.cursor = c; use ui::Cursor::*; p.w.set_cursor(match c { Arrow => CursorIcon::Default, Hand => CursorIcon::Pointer, Text => CursorIcon::Text, Grab => CursorIcon::Grab, Grabbing => CursorIcon::Grabbing, Wait => CursorIcon::Progress, Cross => CursorIcon::Crosshair, EastWest => CursorIcon::EwResize, NorthSouth => CursorIcon::NsResize, Rising => CursorIcon::NeswResize, Falling => CursorIcon::NwseResize }); }
     }
     /// Time goes on: what moves is painted, and then it is waited for the next picture.
     fn beat(&mut self, el: &ActiveEventLoop) {

@@ -12,7 +12,8 @@ pub struct Axis { pub min: f32, pub max: f32, pub res: f32, /// where it is befo
 impl Axis { fn mm(&self, whole: f32) -> f32 { if self.res > 0.0 { 1.0 / self.res } else { whole / (self.max - self.min).max(1.0) } } }
 /// The owner's wishes.
 #[derive(Clone, Copy, Debug)]
-pub struct Taste { pub speed: f32, pub tap: bool, pub natural: bool, /// the lower right corner of a touchpad is the right button
+pub struct Taste { pub speed: f32, /// the pointer goes as far as the mouse, however quick; a game wants to know only that
+    pub flat: bool, pub tap: bool, pub natural: bool, /// the lower right corner of a touchpad is the right button
     pub corner: bool }
 /// To the board, or a key for the keymap.
 #[derive(Clone, Debug, PartialEq)]
@@ -61,7 +62,7 @@ impl Dev {
     fn cornered(&self) -> bool { let v: Vec<&Finger> = self.f.iter().filter(|f| f.on).collect(); v.len() == 1 && { let k = |a: &Axis, v: f32| (v - a.min) / (a.max - a.min).max(1.0); k(&self.x, v[0].x) > 0.68 && k(&self.y, v[0].y) > 0.80 } }
     fn flush(&mut self, now: f64, t: &Taste) {
         if self.at_new { self.at_new = false; let k = |a: &Axis, v: f32| ((v - a.min) / (a.max - a.min).max(1.0)).clamp(0.0, 1.0); self.out.push(Act::At(k(&self.x, self.at.0), k(&self.y, self.at.1))); if self.rel[0] != 0.0 && matches!(self.kind, Kind::Screen | Kind::Tablet) { self.rel[0] = 0.0; let d = self.touch; self.out.push(Act::In(InB::Button(0, d))); } }
-        if self.kind == Kind::Mouse && self.rel != [0.0; 2] { let dt = (now - self.last).clamp(0.0005, 0.05) as f32; self.last = now; let v = self.rel[0].hypot(self.rel[1]) / dt; self.speed += (v - self.speed) * 0.35; let k = 2f32.powf((t.speed - 0.5) * 3.0) * (0.72 + 0.9 * (self.speed / 2200.0).min(1.2)); self.out.push(Act::Move(self.rel[0] * k, self.rel[1] * k)); self.rel = [0.0; 2]; }
+        if self.kind == Kind::Mouse && self.rel != [0.0; 2] { let dt = (now - self.last).clamp(0.0005, 0.05) as f32; self.last = now; let v = self.rel[0].hypot(self.rel[1]) / dt; self.speed += (v - self.speed) * 0.35; let k = 2f32.powf((t.speed - 0.5) * 3.0) * if t.flat { 1.0 } else { 0.72 + 0.9 * (self.speed / 2200.0).min(1.2) }; self.out.push(Act::Move(self.rel[0] * k, self.rel[1] * k)); self.rel = [0.0; 2]; }
     }
     fn plain(&mut self, now: f64, t: &Taste) { self.flush(now, t); if self.wheel != [0.0; 2] { let s = if t.natural { 1.0 } else { -1.0 }; self.out.push(Act::In(InB::Wheel(self.wheel[0] * 56.0 * s, self.wheel[1] * 56.0 * s, true))); self.wheel = [0.0; 2]; } }
 
@@ -119,7 +120,7 @@ pub type Devs = HashMap<i32, Dev>;
 #[cfg(test)]
 mod tests {
     use super::*; use InB::*;
-    const T: Taste = Taste { speed: 0.5, tap: true, natural: true, corner: true };
+    const T: Taste = Taste { speed: 0.5, flat: false, tap: true, natural: true, corner: true };
     fn pad() -> Dev { let a = |m| Axis { min: 0.0, max: m, res: 12.0, now: 0.0 }; Dev::new(Kind::Pad, a(1260.0), a(780.0)) }
     fn put(d: &mut Dev, t: f64, f: &[(u16, i32, i32, i32)]) -> Vec<Act> { let mut o = vec![]; for (s, id, x, y) in f { o.extend(d.event(3, 0x2f, *s as i32, t, &T)); if *id != 0 { o.extend(d.event(3, 0x39, *id, t, &T)); } if *id >= 0 { o.extend(d.event(3, 0x35, *x, t, &T)); o.extend(d.event(3, 0x36, *y, t, &T)); } } o.extend(d.event(0, 0, 0, t, &T)); o }
     fn b(v: &[Act]) -> Vec<InB> { v.iter().filter_map(|a| if let Act::In(i) = a { Some(*i) } else { None }).collect() }
