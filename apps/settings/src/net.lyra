@@ -58,7 +58,7 @@ component network() { spawn { netLook() }; leaf("Network", none) {
         if not n.ip.empty { setting("IP address") { text(n.ip[0].before("/"), 13).color(.text2).digits() } }; if n.router != "" { setting("Router") { text(n.router, 13).color(.text2).digits() } }
         if not n.dns.empty { setting("DNS servers") { text(n.dns.slice(0, 3).join(", "), 13).color(.text2).lines(1) } }; if not n.ip6.empty { setting("IPv6 address") { text(n.ip6[0].before("/"), 13).color(.text2).lines(1) } }
         if n.mac != "" { setting("Hardware address (MAC)") { text(n.mac, 13).color(.text2) } }; if n.speed != "" { setting("Speed") { text(n.speed, 13).color(.text2) } }
-    }.context { command("Edit…", symbol: "pencil-simple") { netEdit(n) }; command("Copy the IP address", symbol: "copy") { board.copy((n.ip.first ?? "").before("/")) } } }
+    }.context { command("Edit…", symbol: "pencil-simple") { netEdit(n) }; command("Copy the IP address", symbol: "copy") { clip.set((n.ip.first ?? "").before("/")) } } }
     if sys.wifi { group { setting("Hidden network", symbol: "eye-slash.fill", color: hue.grey, sub: "Connect to a Wi-Fi network that does not show its name") { button("Connect…") { netOf = [hidden: true, name: "", pass: "", wrong: "", busy: false] } } } }
 } }
 every 6 { if page == "net" and win.id >= 0 and netOf == none { netLook() } }
