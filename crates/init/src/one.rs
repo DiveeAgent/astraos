@@ -70,8 +70,9 @@ fn preparing() {
     let _ = std::fs::create_dir_all("/var/log/astra"); number(); if text("/etc/adjtime").lines().nth(2) == Some("LOCAL") { run(&["hwclock", "--systz"], 5); } if let Ok(b) = std::fs::read("/var/lib/astra/seed") { let _ = std::fs::write("/dev/urandom", b); } seed(); splash::tell("36");
     // the numbers of the log are the kernel's again: what is written there from here on is ours to read
     if !live && ground::told("astra.graphics").as_deref() != Some("basic") { let k = text("/proc/sys/kernel/osrelease"); if !graphics(Path::new("/var/lib/gfx"), &k) { say("graphics: nobody has seen a picture with the driver of the card; this start goes without it"); cards_off(); } } else if ground::told("astra.graphics").as_deref() == Some("basic") { cards_off(); }
+    nodes(&text(format!("/lib/modules/{}/modules.devname", text("/proc/sys/kernel/osrelease").trim())), Path::new("/dev"));
     let _ = std::fs::create_dir_all("/run/udev"); run(&["/usr/lib/systemd/systemd-udevd", "--daemon"], 20); run(&["udevadm", "trigger", "--type=subsystems", "--action=add"], 20); run(&["udevadm", "trigger", "--type=devices", "--action=add"], 20); splash::tell("42");
-    for d in ["/usr/lib/modules-load.d", "/etc/modules-load.d"] { for f in std::fs::read_dir(d).into_iter().flatten().flatten() { modules(&text(f.path())); } } modules(&text("/etc/modules"));
+    for d in ["/usr/lib/modules-load.d", "/etc/modules-load.d"] { for f in std::fs::read_dir(d).into_iter().flatten().flatten() { modules(&text(f.path())); } } modules(&text("/etc/modules")); calls();
     std::thread::spawn(|| { run(&["sysctl", "--system", "-q"], 20); swap(); }); up("lo"); run(&["systemd-tmpfiles", "--create", "--remove", "--boot", "--exclude-prefix=/dev"], 40); splash::tell("48");
 }
 /// This computer knows its own name; what else is written there stays.
@@ -84,6 +85,30 @@ fn hosts(t: &str, name: &str) -> Option<String> {
     assert_eq!(hosts("# mine\n127.0.0.1 localhost\n127.0.1.1 astra\n192.168.1.4 nas\n", "desk").unwrap(), "# mine\n127.0.0.1 localhost\n127.0.1.1\tdesk\n192.168.1.4 nas\n"); assert_eq!(hosts("127.0.1.1 desk\n", "desk"), None);
 }
 fn cards_off() { let _ = std::fs::create_dir_all("/run/modprobe.d"); let _ = std::fs::write("/run/modprobe.d/astra-graphics.conf", CARDS.split(' ').map(|m| format!("blacklist {m}\ninstall {m} /bin/false\n")).collect::<String>()); let _ = std::fs::write("/run/astra-graphics-basic", ""); }
+/// Files in /dev for drivers that are not loaded yet: who opens one gets its driver from the kernel. Bluetooth mice
+/// come through uhid, controllers through uinput, a VPN through net/tun. (udev gives them their rights as it starts.)
+fn nodes(t: &str, dev: &Path) { for (at, c, major, minor) in devnames(t) { let p = dev.join(at); if p.exists() { continue; } if let Some(d) = p.parent() { let _ = std::fs::create_dir_all(d); } let Ok(n) = std::ffi::CString::new(p.as_os_str().as_encoded_bytes()) else { continue }; unsafe { libc::mknod(n.as_ptr(), if c { libc::S_IFCHR } else { libc::S_IFBLK } | 0o600, libc::makedev(major as _, minor as _)); } } }
+fn devnames(t: &str) -> Vec<(String, bool, u32, u32)> { t.lines().filter(|l| !l.starts_with('#')).filter_map(|l| { let mut w = l.split_whitespace(); let (_, at, n) = (w.next()?, w.next()?, w.next()?); if at.starts_with('/') || at.split('/').any(|x| x == "..") { return None; } let c = match n.as_bytes()[0] { b'c' => true, b'b' => false, _ => return None }; let (a, b) = n[1..].split_once(':')?; Some((at.into(), c, a.parse().ok()?, b.parse().ok()?)) }).collect() }
+/// Services that the bus starts when somebody asks for them, but that leave the starting to systemd (Exec=/bin/false):
+/// the same in a folder that the bus reads first, with the program that the service names. What we start ourselves, as
+/// that for Bluetooth, is left as it is.
+const CALLS: &str = "/usr/share/dbus-1/system-services"; const CALLS_OURS: &str = "/usr/local/share/dbus-1/system-services"; const MADE: &str = "# made by astra-init at every start\n";
+fn calls() {
+    let own = Path::new(CALLS_OURS); for f in std::fs::read_dir(own).into_iter().flatten().flatten() { if text(f.path()).starts_with(MADE.trim_end()) { let _ = std::fs::remove_file(f.path()); } }
+    let runs: Vec<String> = unit::all().iter().flat_map(|u| u.run.iter().filter_map(|r| r.split_whitespace().next()).map(String::from).collect::<Vec<_>>()).collect();
+    for f in std::fs::read_dir(CALLS).into_iter().flatten().flatten() { let to = own.join(f.file_name()); if to.exists() { continue; } let Some((t, u)) = call(&text(f.path()), &|n| unit::find(n)) else { continue }; if u.run[0].split_whitespace().next().is_some_and(|p| runs.iter().any(|r| r == p)) { continue; } for (at, d) in &u.makes { let _ = std::fs::create_dir_all(format!("{at}/{d}")); } let _ = std::fs::create_dir_all(own); let _ = std::fs::write(to, t); }
+}
+fn call(t: &str, find: &dyn Fn(&str) -> Option<unit::Unit>) -> Option<(String, unit::Unit)> {
+    let of = |k: &str| t.lines().find_map(|l| l.trim().strip_prefix(k)?.trim_start().strip_prefix('=')).map(|v| v.trim().to_string()); if !["/bin/false", "/usr/bin/false"].contains(&of("Exec")?.as_str()) { return None; }
+    let u = find(of("SystemdService")?.trim_end_matches(".service"))?; if u.ours || u.masked || u.run.len() != 1 { return None; } let run = u.run[0].trim_start_matches(['-', '@', ':', '+', '!']); if !run.starts_with('/') || run.contains(['$', '%']) { return None; }
+    let who = if u.user.is_empty() { "root" } else { &u.user }; Some((format!("{MADE}[D-BUS Service]\nName={}\nExec={run}\nUser={who}\n", of("Name")?), u))
+}
+#[cfg(test)] #[test] fn what_systemd_would_start() {
+    let bus = "#  a licence\n[D-BUS Service]\nName=net.hadess.PowerProfiles\nExec=/bin/false\nUser=root\nSystemdService=power-profiles-daemon.service\n"; let unit = |n: &str| (n == "power-profiles-daemon").then(|| unit::Unit::read(n, "[Service]\nType=dbus\nExecStart=/usr/libexec/power-profiles-daemon\nStateDirectory=power-profiles-daemon\n"));
+    let (t, u) = call(bus, &unit).unwrap(); assert_eq!(t, format!("{MADE}[D-BUS Service]\nName=net.hadess.PowerProfiles\nExec=/usr/libexec/power-profiles-daemon\nUser=root\n")); assert_eq!(u.makes, [("/var/lib", "power-profiles-daemon".to_string())]);
+    assert!(call(&bus.replace("/bin/false", "/usr/libexec/upowerd"), &unit).is_none()); assert!(call(&bus.replace("power-profiles-daemon.service", "gone.service"), &unit).is_none()); assert!(call(bus, &|n| unit(n).map(|u| unit::Unit { ours: true, ..u })).is_none());
+}
+#[cfg(test)] #[test] fn names_in_dev() { assert_eq!(devnames("# Device nodes\nuhid uhid c10:239\ntun net/tun c10:200\nloop loop0 b7:0\nbad ../x c1:1\nhalf\n"), [("uhid".to_string(), true, 10, 239), ("net/tun".into(), true, 10, 200), ("loop0".into(), false, 7, 0)]); }
 fn modules(t: &str) { for l in t.lines().map(|l| l.trim()).filter(|l| !l.is_empty() && !l.starts_with(['#', ';'])) { let mut a = vec!["modprobe", "-b"]; a.extend(l.split_whitespace()); run(&a, 20); } }
 fn seed() { let mut b = [0u8; 512]; if std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut b)).is_ok() { let _ = std::fs::create_dir_all("/var/lib/astra"); let _ = std::fs::write("/var/lib/astra/seed", b); use std::os::unix::fs::PermissionsExt; let _ = std::fs::set_permissions("/var/lib/astra/seed", std::fs::Permissions::from_mode(0o600)); } }
 fn up(n: &str) { unsafe { let s = libc::socket(libc::AF_INET, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, 0); if s < 0 { return; } let mut r = [0u8; 40]; r[..n.len()].copy_from_slice(n.as_bytes()); r[16..18].copy_from_slice(&((libc::IFF_UP | libc::IFF_RUNNING) as i16).to_ne_bytes()); libc::ioctl(s, 0x8914 as _, r.as_ptr()); libc::close(s); } }
