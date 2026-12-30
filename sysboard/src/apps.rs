@@ -52,7 +52,7 @@ impl Apps {
 }
 /// What our own programs are driven by is no program for people: the browser is
 /// Firefox inside, the player has its films from mpv.
-fn engine(p: &Path) -> bool { p.starts_with("/usr/share/applications") && matches!(p.file_stem().and_then(|s| s.to_str()), Some("firefox-esr" | "mpv" | "umpv" | "org.freedesktop.Xwayland" | "xdg-desktop-portal-gtk" | "astra-open")) }
+fn engine(p: &Path) -> bool { p.starts_with("/usr/share/applications") && matches!(p.file_stem().and_then(|s| s.to_str()), Some("firefox-esr" | "mpv" | "umpv" | "org.freedesktop.Xwayland" | "xdg-desktop-portal-gtk" | "astra-open") | Some("python3" | "python3.13" | "python3.14")) }
 fn ours(p: &Path, lang: &str, system: bool) -> Option<App> {
     let a = apkg::Apkg::open(p).ok()?; let m = &a.manifest; if m.phone() { return None; } let name = m.names.get(lang).or(m.names.get(lang.split('-').next().unwrap_or(lang))).or(m.names.get("en")).cloned().unwrap_or(m.name.clone());
     Some(App { id: m.id.clone(), name, icon: a.icon_file().map(|f| if system { f } else { format!("shape:{f}") }).unwrap_or_else(|| m.icon.clone()), path: p.into(), cat: apkg::kind(&m.category).into(), words: m.words.join(" "), exec: if system { m.run.clone() } else { String::new() }, hidden: m.hidden, system, developer: m.developer, opens: m.opens.clone(), version: m.version.clone(), ..Default::default() })
@@ -64,7 +64,7 @@ fn desktop(p: &Path, lang: &str) -> Option<App> {
     if g("TryExec").is_some_and(|x| !x.is_empty() && if x.starts_with('/') { !Path::new(&x).exists() } else { !std::env::var("PATH").unwrap_or_default().split(':').any(|d| Path::new(d).join(&x).exists()) }) { return None; }
     if g("Exec").is_some_and(|x| { let w = x.trim_start_matches('"').split([' ', '"']).next().unwrap_or("").to_string(); w.starts_with('/') && !Path::new(&w).exists() }) { return None; }
     let icon = icon_file(&g("Icon").unwrap_or_default()); let icon = if icon == "app" { icon } else { format!("plate:{icon}") }; let c = g("Categories").unwrap_or_default(); let cat = [("Game", "games"), ("Graphics", "create"), ("AudioVideo", "media"), ("Office", "work"), ("Network", "internet"), ("Development", "develop"), ("Education", "learn")].iter().find(|x| c.contains(x.0)).map_or("tools", |x| x.1);
-    Some(App { id: p.file_stem()?.to_string_lossy().into(), name: g(&format!("Name[{lang}]")).or(g("Name"))?, icon, path: p.into(), cat: cat.into(), words: g("Keywords").unwrap_or_default(), exec: g("Exec")?, opens: kinds(&g("MimeType").unwrap_or_default()), developer: !p.to_string_lossy().contains("flatpak"), term: g("Terminal").as_deref() == Some("true"), wm: g("StartupWMClass").unwrap_or_default(), strong: g("PrefersNonDefaultGPU").as_deref() == Some("true"), ..Default::default() })
+    Some(App { id: p.file_stem()?.to_string_lossy().into(), name: g(&format!("Name[{lang}]")).or(g("Name"))?, icon, path: p.into(), cat: cat.into(), words: g("Keywords").unwrap_or_default(), exec: g("Exec")?, opens: kinds(&g("MimeType").unwrap_or_default()), developer: g("Terminal").as_deref() == Some("true"), term: g("Terminal").as_deref() == Some("true"), wm: g("StartupWMClass").unwrap_or_default(), strong: g("PrefersNonDefaultGPU").as_deref() == Some("true"), ..Default::default() })
 }
 /// What a program of Linux opens: the kinds as it names them, and the endings of
 /// files that go with those, as our own apps say it. "http": it shows the web.

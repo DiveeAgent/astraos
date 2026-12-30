@@ -1,6 +1,7 @@
 app "Terminal"
 
 save look = [size: 13, theme: "astra"]
+save seeThrough = false
 let THEMES = [astra: [#17131a, "Astra"], night: [#0c0c10, "Night"], sea: [#0b2230, "Sea"], wood: [#14210f, "Wood"], paper: [#fbf7ef, "Paper"]]
 state wins = [:]           // number of the window → [tabs, at]
 state n = 0
@@ -39,7 +40,7 @@ window term "Terminal", width: 760, height: 480, minWidth: 380, minHeight: 200, 
         } }
         if x == none { gap() }
         if x?.over { row { small("The program has ended."); gap(); button("Close") { shut(x) } }.padding(14, 8).background(.card) }
-    }.fill().background(c).dark(look.theme != "paper")
+    }.fill().background(seeThrough ? c.fade(0.55) : c).glass(seeThrough ? "side" : none).dark(look.theme != "paper")
     if w.asks == true { warning(w) } }
 }
 func front() { let w = wins.values().find({ it.win == focus_ }) ?? wins.values()[0]; return w?.asks == true ? none : w }
@@ -47,4 +48,4 @@ state focus_ = 0
 on active { focus_ = win.id }
 menu "File" { command("New Window", symbol: "app-window", keys: "cmd+n") { fresh(none) }; command("New Tab", symbol: "plus", keys: "cmd+t") { let w = front(); if w != none { w.tabs.add(tab(none, none)); w.at = w.tabs.count - 1 } }; line(); command("Close Tab", symbol: "x", keys: "cmd+w") { let w = front(); if w != none { shut(w.tabs[w.at]) } } }
 menu "Edit" { command("Copy", symbol: "copy", keys: "cmd+shift+c") { let w = front(); if w != none { clip.set(w.tabs[w.at].term.selected) } }; command("Paste", symbol: "clipboard-text", keys: "cmd+shift+v") { let w = front(); if w != none { w.tabs[w.at].term.send(clip.get()) } }; command("Clear", symbol: "eraser", keys: "cmd+k") { let w = front(); if w != none { w.tabs[w.at].term.clear() } } }
-menu "View" { command("Bigger", keys: "cmd+plus") { look.size = min(28, look.size + 1) }; command("Smaller", keys: "cmd+minus") { look.size = max(8, look.size - 1) }; line(); for k, v in THEMES { command(v[1], on: look.theme == k) { look.theme = k } }; line(); command("Next Tab", keys: "cmd+tab") { let w = front(); if w != none { w.at = (w.at + 1) % w.tabs.count } } }
+menu "View" { command("Bigger", keys: "cmd+plus") { look.size = min(28, look.size + 1) }; command("Smaller", keys: "cmd+minus") { look.size = max(8, look.size - 1) }; line(); for k, v in THEMES { command(v[1], on: look.theme == k) { look.theme = k } }; line(); command("Transparent", symbol: "drop-half", on: seeThrough) { seeThrough = not seeThrough }; line(); command("Next Tab", keys: "cmd+tab") { let w = front(); if w != none { w.at = (w.at + 1) % w.tabs.count } } }

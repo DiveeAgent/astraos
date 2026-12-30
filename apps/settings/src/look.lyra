@@ -1,8 +1,13 @@
 let ACCENTS = ["#ff0084", "#ff375f", "#ff9f0a", "#ffcc00", "#30d158", "#40c8e0", "#0a84ff", "#5e5ce6", "#bf5af2", "#8e8e93"]
 state popped = none
+state owned = false
+state code = ""
+func clean(s) { let c = s.trim().lower().replace("#", ""); if c.count != 6 { return none }; for i in 0..6 { if not "0123456789abcdef".has(c.slice(i, i + 1)) { return none } }; return "#" + c }
+func own() { let c = clean(code); if c != none { code = c; put("accent", c) } }
 component looks() { leaf("Appearance", none) {
     group { row(gap: 14) { for k in [[id: "light", name: "Light"], [id: "dark", name: "Dark"], [id: "auto", name: "Automatic"]] { let on = conf.shade == k.id; column(gap: 7, align: .center) { sample(k.id).border(on ? .accent : .line, on ? 2 : 1); text(k.name, 12).weight(on ? 500 : 400).color(on ? .text : .text2) }.fillWidth().onTap { put("shade", k.id) }.press(0.95) } }.padding(16) }
-    group("Colour") { row(gap: 8) { gap(); for c in ACCENTS { let on = conf.accent == c; stack { stack { gap() }.size(20, 20).round(10).background(c.color()) }.size(28, 28).round(14).border(on ? .text2 : .clear, 1.5).onTap { put("accent", c) }.press(0.82) }; gap() }.padding(12) }
+    group("Colour") { row(gap: 8) { gap(); for c in ACCENTS { let on = conf.accent == c; stack { stack { gap() }.size(20, 20).round(10).background(c.color()) }.size(28, 28).round(14).border(on ? .text2 : .clear, 1.5).onTap { put("accent", c) }.press(0.82) }; let own = not (conf.accent in ACCENTS); stack { stack { gap() }.size(20, 20).round(10).background(own ? conf.accent.color() : gradient(#ff5f6d, #4a7dff, kind: "slant")) }.size(28, 28).round(14).border(own ? .text2 : .clear, 1.5).tip("Your own colour").onTap { owned = not owned; code = conf.accent }.press(0.82); gap() }.padding(12)
+        if owned or not (conf.accent in ACCENTS) { setting("Your own colour", symbol: "palette.fill", color: hue.purple, sub: "Six digits after #: red, green and blue") { field($code, hint: "#ff0084", onEnter: { own() }).width(110); button("Use") { own() }.disabled(clean(code) == none) } } }
     group("Icons") { row(gap: 14) { for k in [[id: "own", name: "Colourful"], [id: "dark", name: "Dark"], [id: "clear", name: "Glass"], [id: "tint", name: "Tinted"]] { let on = conf.icons == k.id; column(gap: 7, align: .center) { stack { photo(wall(conf.wallpaper)).fill(); row(gap: 6) { for i in ["music", "calendar", "weather"] { image("dress:" + k.id + ":" + i).size(26) } } }.frame(118, 58).round(8).clip().border(on ? .accent : .line, on ? 2 : 1); text(k.name, 12).weight(on ? 500 : 400).color(on ? .text : .text2) }.fillWidth().onTap { put("icons", k.id) }.press(0.95) } }.padding(16) }
     group("ASTRA Bubble Motion") {
         row(gap: 10) { gap(); for c in ACCENTS.slice(0, 9) { stack { stack { gap() }.size(30, 30).round(15).background(c.color()) }.size(34, 34).onTap { popped = c }.press(0.78) }; gap() }.padding(12, 18)
@@ -54,7 +59,12 @@ component dock() { leaf("Desktop & Dock", none) {
         setting("Size", symbol: "arrows-out-line-horizontal", color: hue.blue) { slider(conf.dock_size, from: 38, to: 84) { v in put("dock_size", v.round()) }.width(250) }
         setting("Magnification", symbol: "magnifying-glass-plus.bold", color: hue.indigo) { slider(conf.dock_zoom, from: 0, to: 1) { v in put("dock_zoom", v.round(to: 2)) }.width(250) }
         setting("Minimise effect", symbol: "magic-wand.fill", color: hue.purple) { segment([[id: "flow", name: "Flow"], [id: "zoom", name: "Scale"]], conf.dock_way) { v in put("dock_way", v) }.width(210) }
-        setting("Hide when not in use", symbol: "eye-slash.fill", color: hue.grey) { toggle(conf.dock_hide) { v in put("dock_hide", v) } }
+        setting("Hide", symbol: "eye-slash.fill", color: hue.grey) { segment([[id: "no", name: "Never"], [id: "smart", name: "Under windows"], [id: "yes", name: "Always"]], conf.dock_hide ? "yes" : conf.dock_smart ? "smart" : "no") { v in put("dock_hide", v == "yes"); put("dock_smart", v == "smart") }.width(290) }
+        setting("Unread notifications on the icons", symbol: "bell.fill", color: hue.red) { toggle(conf.badges) { v in put("badges", v) } }
+    }
+    group("Bar at the top") {
+        setting("Hide the bar", symbol: "eye-slash.fill", color: hue.grey, sub: "It comes when the pointer is at the top edge") { toggle(conf.bar_hide) { v in put("bar_hide", v) } }
+        setting("Background", symbol: "square-half.fill", color: hue.blue) { segment([[id: "glass", name: "Glass"], [id: "clear", name: "Transparent"]], conf.bar_look) { v in put("bar_look", v) }.width(210) }
     }
     group("Desktop") {
         setting("Show files on the desktop", symbol: "files.fill", color: hue.blue, sub: "Shows the contents of the Desktop folder") { toggle(conf.desk_icons) { v in put("desk_icons", v) } }

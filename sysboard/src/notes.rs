@@ -11,7 +11,8 @@ use wire::Note;
 pub struct Entry { pub id: u64, pub app: String, pub client: Option<u32>, pub n: Note, pub at: lang::Time, pub when: f64, /// how far it is
     pub bar: Option<f32> }
 pub struct Toast { pub id: u64, pub pane: Pane, pub left: f32, y: Anim, dx: Anim, h: f32 }
-pub struct Notes { pub pane: Pane, pub toasts: Vec<Toast>, pub list: Vec<Entry>, ids: u64, pub fresh: usize, pub month: i32, pub open: Vec<String>, grab: Option<(u64, f32, f32)>, planned: Option<bool>, speed: sysanim::Speed, held: f32, theme: Theme, now: f64, w: f32 }
+pub struct Notes { pub pane: Pane, pub toasts: Vec<Toast>, pub list: Vec<Entry>, ids: u64, /// up to which of them everything, and what came with one app, was seen
+    upto: u64, read: std::collections::HashMap<String, u64>, pub month: i32, pub open: Vec<String>, grab: Option<(u64, f32, f32)>, planned: Option<bool>, speed: sysanim::Speed, held: f32, theme: Theme, now: f64, w: f32 }
 const W: f32 = 352.0;
 /// The sign of an announcement: it is shown whole, and for longer.
 pub const WORD: &str = "megaphone.fill";
@@ -27,8 +28,11 @@ fn body(e: &Entry, icon: &str, name: &str, now: f64, a: &mut Acts, toast: bool, 
     if !e.n.buttons.is_empty() { c = c.add(row().gap(8.0).pad4(50.0, 0.0, 0.0, 0.0).fill_w().kids(e.n.buttons.iter().map(|b| button(&b.title, if b.on { Look::Main } else { Look::Soft }, a.on(Msg::NoteDo(e.id, b.act))).fill_w()))); } c
 }
 impl Notes {
-    pub fn new(t: Theme) -> Notes { Notes { pane: Pane::new(t).slide(W + 40.0, 0.0).spring(Spring::new(0.44, 0.84)), toasts: vec![], list: vec![], ids: 0, fresh: 0, month: 0, open: vec![], grab: None, planned: None, speed: Default::default(), held: 0.0, theme: t, now: 0.0, w: 0.0 } }
-    pub fn seen(&mut self) { self.fresh = 0; self.month = 0; for i in &mut self.toasts { if i.id != crate::near::CALL { i.left = 0.0; } } }
+    pub fn new(t: Theme) -> Notes { Notes { pane: Pane::new(t).slide(W + 40.0, 0.0).spring(Spring::new(0.44, 0.84)), toasts: vec![], list: vec![], ids: 0, upto: 0, read: Default::default(), month: 0, open: vec![], grab: None, planned: None, speed: Default::default(), held: 0.0, theme: t, now: 0.0, w: 0.0 } }
+    /// How many there are of an app that nobody has looked at; "": of all.
+    pub fn unread(&self, app: &str) -> usize { self.list.iter().filter(|e| (app.is_empty() || e.app == app) && e.id > self.upto && self.read.get(&e.app).is_none_or(|r| e.id > *r)).count() }
+    pub fn read(&mut self, app: &str) { if self.list.iter().any(|e| e.app == app) { self.read.insert(app.into(), self.ids); } }
+    pub fn seen(&mut self) { self.upto = self.ids; self.month = 0; for i in &mut self.toasts { if i.id != crate::near::CALL { i.left = 0.0; } } }
     /// Not now: something else is there.
     pub fn hush(&mut self) { for t in &mut self.toasts { if t.id != crate::near::CALL { t.left = 0.0; } } }
     /// One that stays until it is sent away.
@@ -64,7 +68,7 @@ impl Board {
     pub fn quiet_for(&mut self, m: u32) { let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |n| n.as_secs_f64()); let t = &self.time; self.conf.focus = true; self.conf.quiet_auto = false; self.conf.quiet_until = if m > 0 { n + m as f64 * 60.0 } else { crate::lang::secs(t.y, t.mon as i32, t.day as i32 + (t.h >= 5) as i32, 7, 0, 0) }; self.conf.save(); self.stale = true; self.dirty = true; }
     pub fn add_note(&mut self, client: Option<u32>, app: &str, n: Note) {
         self.notes.w = self.w; self.notes.theme = self.theme; let quiet = n.quiet || self.conf.focus && !self.conf.loud_apps.iter().any(|a| a == app) || self.conf.quiet_apps.iter().any(|a| a == app) || self.setup.is_some(); if n.id != 0 { let old: Vec<u64> = self.notes.list.iter().filter(|e| e.app == app && e.n.id == n.id).map(|e| e.id).collect(); for o in old { self.notes.close(o); } }
-        self.usage_note(app); self.notes.ids += 1; let id = self.notes.ids; let left = if n.symbol == WORD { 14.0 } else { 5.5 }; self.notes.list.insert(0, Entry { id, app: app.into(), client, n, at: self.time, when: self.now, bar: None }); self.notes.list.truncate(120); self.stale = true; if quiet || self.notes.pane.shown { return; } self.notes.fresh += 1; if self.lock.on { return; }
+        self.usage_note(app); self.notes.ids += 1; let id = self.notes.ids; let left = if n.symbol == WORD { 14.0 } else { 5.5 }; self.notes.list.insert(0, Entry { id, app: app.into(), client, n, at: self.time, when: self.now, bar: None }); self.notes.list.truncate(120); if self.notes.pane.shown { self.notes.upto = id; } self.stale = true; if quiet || self.notes.pane.shown { return; } if self.lock.on { return; }
         let mut p = Pane::new(self.theme).slide(W + 40.0, 0.0).spring(Spring::new(0.5, 0.72)); p.show(true); let y = crate::bar::H + 10.0; self.notes.toasts.insert(0, Toast { id, pane: p, left, y: Anim::at(y).with(Spring::new(0.42, 0.76)), dx: Anim::at(0.0).with(Spring::new(0.4, 0.75)), h: 70.0 }); if self.notes.toasts.len() > 4 { if let Some(t) = self.notes.toasts.iter_mut().rev().find(|t| t.pane.shown) { t.left = 0.0; } }
         self.eyes_flash(); if self.conf.sound_ui { crate::sound::play("note"); }
     }

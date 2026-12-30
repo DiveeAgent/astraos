@@ -31,6 +31,16 @@ func select(p, f) {
     } else { p.sel = [f.path] }
     p.look = p.look == none ? none : f
 }
+/// Pulling over the empty room chooses what the band touches; with Ctrl or Shift, what was chosen stays.
+state band = none
+func pull(p, l, d) {
+    if p.path == "apps:" or l.empty { return }
+    if d.start { band = [id: p.id, was: win.cmd or win.shift ? p.sel.copy() : [], on: false, x: 0, y: 0, w: 0, h: 0]; return }
+    if band == none { return }
+    if d.end { let on = band.on; band = none; if not on { return } }
+    else { if not band.on and max(d.dx.abs(), d.dy.abs()) < 5 { return }; band.on = true; band.x = min(d.x, d.x - d.dx); band.y = min(d.y, d.y - d.dy); band.w = d.dx.abs(); band.h = d.dy.abs() }
+    let was = band?.was ?? []; let s = was.copy(); for i in d.over ?? [] { let f = l[i]; if f != none and not (f.path in s) { s.add(f.path) } }; if band != none { p.sel = s }
+}
 func move(p, by) { let l = shown(p); if l.empty { return }; let i = p.sel.empty ? -1 : (l.findIndex { it.path == p.sel.last } ?? -1); let k = (i + by).clamp(0, l.count - 1); p.sel = [l[k].path]; if p.look != none { p.look = l[k] } }
 
 component menuOf(p, f) {
@@ -172,7 +182,8 @@ window finder p.path == "apps:" ? t("Applications") : p.home() ? t("Home") : p.p
                 if p.path == "apps:" { appGrid(p) }
                 else if l.empty { nothing(p.path == trash ? "trash" : p.find.empty ? "folder-open" : "magnifying-glass", p.path == trash ? "The trash is empty" : p.find.empty ? "This folder is empty" : "No Results", "") }
                 else if view == "list" { rows(p, l) } else if view == "columns" and p.found == none { columnView(p, l) } else { icons(p, l) }
-            }.fill().onTap { p.sel = []; if p.rename != none { renamed(p) } }.press(1).onDrop { d in if p.path != "apps:" { paste(p, d.lines(), true) } }
+                if band?.on == true and band.id == p.id { stack { gap() }.frame(band.w, band.h).round(3).background(.accent).opacity(0.22).at(0, 0).offset(band.x, band.y).still() }
+            }.fill().onDrag { d in if view != "columns" or p.found != none { pull(p, l, d) } }.onTap { p.sel = []; if p.rename != none { renamed(p) } }.press(1).onDrop { d in if p.path != "apps:" { paste(p, d.lines(), true) } }
              .context {
                 command("New Folder", symbol: "folder-plus") { newFolder(p) }
                 command("Paste", symbol: "clipboard-text", keys: "cmd+v") { paste(p) }

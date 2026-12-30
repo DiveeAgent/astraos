@@ -133,7 +133,12 @@ impl Ui {
             Grab::Bar(id, off) => { let Some(r) = &mut self.root else { return }; let Some(w) = r.where_is(id) else { return }; if let Some(n) = r.find(id) { if let (Ex::Scroll(s), Kind::Scroll { across, .. }) = (&mut n.ex, &n.kind) { let (p, page) = if *across { (x - w.x, w.w) } else { (y - w.y, w.h) }; let l = (page * page / (page + s.s.max)).max(28.0); let k = ((p - off) / (page - l).max(1.0)).clamp(0.0, 1.0) * s.s.max; s.s.jump(k); s.s.idle = 0.0; s.s.moving = true; } } self.dirty = true; }
         }
     }
-    fn pull(&mut self, id: u32, from: [f32; 2], x: f32, y: f32, how: u8) { let Some((a, w)) = self.root.as_ref().and_then(|r| Some((find(r, id)?.m.pull, r.where_is(id)?))) else { return }; self.emit(a, Val::Pull([x - w.x, y - w.y, x - from[0], y - from[1]], how)); self.dirty = true; }
+    fn pull(&mut self, id: u32, from: [f32; 2], x: f32, y: f32, how: u8) { let Some((a, w)) = self.root.as_ref().and_then(|r| Some((find(r, id)?.m.pull, r.where_is(id)?))) else { return }; let v = [x - w.x, y - w.y, x - from[0], y - from[1]];
+        // what can be taken along and lies between where it began and here
+        fn all(n: &Node, v: &mut Vec<u32>) { if n.gone { return; } if n.m.drag.is_some() { v.push(n.id); } else { for k in &n.kids { all(k, v); } } }
+        let mut l = vec![]; if let Some(n) = self.root.as_ref().and_then(|r| find(r, id)) { for k in &n.kids { all(k, &mut l); } }
+        let b = Rect { x: from[0].min(x), y: from[1].min(y), w: (x - from[0]).abs(), h: (y - from[1]).abs() }; let hit = |i: &u32| self.root.as_ref().and_then(|r| r.where_is(*i)).is_some_and(|q| q.x < b.right() && q.right() > b.x && q.y < b.bottom() && q.bottom() > b.y);
+        let e = if l.is_empty() { Val::Pull(v, how) } else { Val::Band(v, how, l.iter().enumerate().filter(|(_, i)| hit(i)).map(|(n, _)| n.min(65535) as u16).collect()) }; self.emit(a, e); self.dirty = true; }
     fn slide(&mut self, id: u32, x: f32, y: f32, first: bool) {
         let Some(r) = &mut self.root else { return }; let Some(w) = r.where_is(id) else { return }; let Some(n) = r.find(id) else { return }; let Kind::Slider { v, act, up, fat, marks, .. } = &mut n.kind else { return };
         let k = if *up { 1.0 - (y - w.y) / w.h } else if *fat { (x - w.x) / w.w } else { (x - w.x - 10.0) / (w.w - 20.0) }.clamp(0.0, 1.0); let k = k.clamp(0.0, 1.0); let k = if *marks > 1 { (k * (*marks - 1) as f32).round() / (*marks - 1) as f32 } else { k };

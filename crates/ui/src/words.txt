@@ -154,7 +154,7 @@ hsv(h, s, v)	A colour from its hue
 .onAlt { }	It was pressed with the other button; .onAlt { p in } hears where
 .onHover { over in }	The pointer came or went
 .onMove { p in }	The pointer moved over it
-.onDrag { d in }	It is pulled: d.x d.y is where, d.dx d.dy how far, d.start and d.end when
+.onDrag { d in }	It is pulled: d.x d.y is where, d.dx d.dy how far, d.start and d.end when; d.over: which of the things in it that can be taken along are touched
 .onDrop { s in }	Something was let go above it
 .onWheel { d in }	The wheel, or two fingers: d.x d.y is where, d.dx d.dy how far
 .onShow { }	It came into sight, by scrolling too: the sign to load more

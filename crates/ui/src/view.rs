@@ -106,7 +106,8 @@ pub struct View { pub kind: Kind, pub m: Mods, pub kids: Vec<View> }
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub enum Val { None, Bool(bool), Num(f64), Str(String), Pt(f32, f32), /// pulled: where it is, how far from where it began; 0 begins, 1 goes on, 2 ends
     Pull([f32; 4], u8), /// dropped here by the person
-    Drop(String) }
+    Drop(String), /// pulled over things that can be taken along: which of them (in their order) are touched
+    Band([f32; 4], u8, Vec<u16>) }
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Event { pub act: Act, pub val: Val }
 
