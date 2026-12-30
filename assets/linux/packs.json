@@ -16,5 +16,6 @@
     "about": "Finds printers and scanners on USB and in the network and sets them up.",
     "long": "CUPS, SANE and drivers for printers by Brother, Canon, Epson, HP and Samsung; most newer printers need none. A printer on USB or in the network sets itself up, and programs show it when they print." },
   { "id": "engine", "pack": "firefox", "has": "/usr/lib/firefox-esr/firefox-esr", "fixed": true, "apt": ["firefox-esr"], "desktop": "", "hidden": true, "name": "Firefox",
-    "about": "What draws the pages in our browser." }
+    "about": "What draws the pages in our browser." },
+  {"id": "mywallet", "guest": "my-wallet", "desktop": "my-wallet", "from": "https://github.com/mywallet-org/mytonwallet/releases/latest/download", "name": "My Wallet", "by": "My Wallet", "cat": "tools", "size": 134000000, "icon": "https://raw.githubusercontent.com/mywallet-org/mytonwallet/master/public/icon-192x192.png", "about": "Gram Wallet for the computer: a wallet for Gram, TON and more.", "long": "Gram Wallet itself exists only for phones; this is the app of the same makers for computers, taken from them as it is. The secret words stay on this computer: never give them to anyone."}
 ]

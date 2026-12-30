@@ -95,7 +95,7 @@ component one(a) { column(gap: 0, align: .fill) {
         facts(a)
         if (a.wrong ?? "") != "" { text(a.wrong, 13).color(.red) }
         if not (a.shots ?? []).empty { scroll(across: true) { row(gap: 14) { for s in a.shots { photo(pic(s)).size(480, 300).round(10).clip().background(.card).id(s) } } } }
-        else if a.full != true { row { gap(); ring(none, 26); gap() }.padding(30) }
+        else if a.full != true and a.kind != "pack" { row { gap(); ring(none, 26); gap() }.padding(30) }
         if (a.long ?? "") != "" { text(a.long, 14).leading(1.5) }
         if (a.notes ?? "") != "" { column(gap: 6, align: .fill) { heading("What's New"); text(a.notes, 13.5).color(.text2) } }
         let q = asks(a); if not q.empty { group("Permissions") { for x in q { setting(x[1], symbol: x[0], color: #8e8e93) } } }
@@ -109,7 +109,7 @@ component facts(a) { row(gap: 0) {
     if (a.size ?? 0) > 0 { fact("Size", gb(a.size)) }
     if (a.version ?? "") != "" { fact("Version", a.version) }
     if (a.licence ?? "") != "" { fact("Licence", a.licence.starts("LicenseRef-proprietary") ? t("Proprietary") : a.licence.slice(0, 18)) }
-    fact("From", a.kind == "ours" ? "astraOS Market" : a.kind == "flat" ? "Flathub" : "astraOS")
+    fact("From", a.kind == "ours" ? "astraOS Market" : a.kind == "flat" ? "Flathub" : a.guest != none ? "GitHub" : "astraOS")
 }.round(10).background(.card).padding(4, 12) }
 component fact(k, v) { column(gap: 3, align: .center) { small(k); text(v, 15).weight(600).lines(1) }.fillWidth() }
 state mineStars = 0; state mineText = ""
