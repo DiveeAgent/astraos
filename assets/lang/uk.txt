@@ -2887,3 +2887,4 @@ Zooms the screen around the pointer = Збільшує екран навколо
 “{}” is ready = «{}»: готово
 “{}” is ready. = «{}»: готово.
 “{}” will be erased = «{}» буде стерто
+This app is for phones with astraOS. = Цей застосунок для телефонів з astraOS.

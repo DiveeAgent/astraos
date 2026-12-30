@@ -2887,3 +2887,4 @@ Zooms the screen around the pointer = 포인터 주변의 화면을 확대합니
 “{}” is ready = ‘{}’ 준비 완료
 “{}” is ready. = ‘{}’ 준비가 완료되었습니다.
 “{}” will be erased = ‘{}’이(가) 지워집니다
+This app is for phones with astraOS. = 이 앱은 astraOS 휴대폰용입니다.

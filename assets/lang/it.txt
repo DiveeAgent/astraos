@@ -2887,3 +2887,4 @@ Zooms the screen around the pointer = Ingrandisce lo schermo attorno al puntator
 “{}” is ready = “{}” è pronta
 “{}” is ready. = “{}” è pronto.
 “{}” will be erased = La partizione “{}” verrà cancellata
+This app is for phones with astraOS. = Questa app è per i telefoni con astraOS.

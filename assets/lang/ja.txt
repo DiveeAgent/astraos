@@ -2887,3 +2887,4 @@ Zooms the screen around the pointer = ポインタの周りの画面を拡大し
 “{}” is ready = “{}”の準備ができました
 “{}” is ready. = “{}”の準備ができました。
 “{}” will be erased = “{}”は消去されます
+This app is for phones with astraOS. = このアプリは astraOS のスマートフォン用です。
