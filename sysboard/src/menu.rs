@@ -82,7 +82,7 @@ mod tests {
     use super::*;
     fn menus() -> Menus {
         let line = |n: &str, act: u32| Item { title: n.into(), act, ..Default::default() }; let kids = (0..8).map(|n| line(&format!("Playlist {n}"), 10 + n)).collect();
-        let mut m = Menus::default(); m.open(vec![line("Play", 1), Item { title: "Add to".into(), kids, ..Default::default() }, line("Copy", 2), line("Remove", 3), line("Share", 4)], rect(100.0, 100.0, 0.0, 0.0), true, MenuFor::Shell, Theme::default(), 1280.0, 800.0); m
+        let mut m = Menus::default(); m.open(vec![line("Play", 1), Item { title: "Add to".into(), kids, ..Default::default() }, line("Copy", 2), line("Remove", 3), line("Share", 4)], rect(100.0, 100.0, 0.0, 0.0), true, MenuFor::ANY, Theme::default(), 1280.0, 800.0); m
     }
     fn on(m: &Menus, n: usize, i: usize) -> f32 { m.lv[n].r.y + m.lv[n].tops[i].0 + ROW / 2.0 }
     #[test]

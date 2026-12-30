@@ -29,6 +29,7 @@ pub enum W { Close, Min, Zoom, Full, Left, Right, Front, Above }
 pub const CTRL: &str = "Ctrl";
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum MenuFor { Shell, Win(u32, u32), App(u32) }
+#[cfg(test)] impl MenuFor { pub const ANY: MenuFor = MenuFor::Shell; }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Grab { None, Move { id: u32, dx: f32, dy: f32, from: [f32; 2], on: bool }, Size { id: u32, edge: u8, r: Rect, from: [f32; 2] }, In(u32), Lights(u32, u8), Dock(usize, [f32; 2]), Item, Top(Z), Shot, Desk }
 /// The parts that lie over the windows, from the top down.

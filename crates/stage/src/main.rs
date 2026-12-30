@@ -16,6 +16,7 @@ mod board {
     #[derive(Clone, Copy, PartialEq, Debug)]
     pub enum MenuFor { /// a menu of the app itself
         App, Win(u32) }
+    #[cfg(test)] impl MenuFor { pub const ANY: MenuFor = MenuFor::App; }
     pub const CTRL: &str = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl" };
 }
 mod pane { #[derive(Default)] pub struct Acts; }
