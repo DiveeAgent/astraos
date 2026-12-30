@@ -23,8 +23,8 @@ fn one(p: &str, a: &[&str], say: Say) -> Result<(), String> {
 fn fresh() -> bool { std::fs::read_dir("/var/lib/apt/lists").into_iter().flatten().flatten().any(|e| e.file_name().to_string_lossy().contains("Packages")) }
 fn age() -> u64 { std::fs::metadata("/var/lib/apt/lists/partial").ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).map_or(u64::MAX, |d| d.as_secs()) }
 pub fn update() -> Result<(), String> { get(&["update"], &mut |_| {}) }
-/// These, with what they need; the lists of what there is are no older than an hour.
-pub fn install(l: &[&str], say: Say) -> Result<(), String> { if age() > 3600 || !fresh() { let r = update(); if r.is_err() && !fresh() { return r; } } let mut a = vec!["install"]; a.extend(l); match get(&a, say) { Err(_) if age() > 60 => { update()?; get(&a, say) } r => r } }
+/// These, with what they need; the lists of what there is are no older than a day (and fetched again if it does not work).
+pub fn install(l: &[&str], say: Say) -> Result<(), String> { if age() > 86400 || !fresh() { let r = update(); if r.is_err() && !fresh() { return r; } } let mut a = vec!["install"]; a.extend(l); match get(&a, say) { Err(_) if age() > 60 => { update()?; get(&a, say) } r => r } }
 /// Programs of 32 bits, which Steam and many Windows programs are.
 pub fn both() -> Result<(), String> { let o = Command::new("dpkg").arg("--print-foreign-architectures").output().map_err(|e| e.to_string())?; if String::from_utf8_lossy(&o.stdout).lines().any(|l| l == "i386") { return Ok(()); } one("dpkg", &["--add-architecture", "i386"], &mut |_| {})?; update() }
 pub fn remove(l: &[&str], say: Say) -> Result<(), String> { let mut a = vec!["remove", "--autoremove"]; a.extend(l); get(&a, say) }
