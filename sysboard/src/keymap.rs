@@ -7,7 +7,8 @@ struct Type { mask: u8, map: Vec<(u8, usize)> }
 struct Sym { kind: String, levels: Vec<String>, /// what it is on the American keyboard that comes with one of other letters: shortcuts go by that
     latin: String }
 pub struct Keymap { pub text: String, keys: HashMap<u32, Sym>, types: HashMap<String, Type>, chars: HashMap<String, char>, dead: HashMap<String, (char, Vec<(char, char)>)>, held: HashMap<u32, u8>, lock: u8, waits: Option<String>, pub repeats: bool, /// Shift and its like may be pressed one after the other: for the next key, or (pressed twice) until they are pressed again
-    pub sticky: bool, next: u8, stay: u8, alone: Option<u32> }
+    pub sticky: bool, next: u8, stay: u8, alone: Option<u32>, /// Num Lock changes the letters here (Neo): it does not start pressed
+    neo: bool }
 
 fn mask(s: &str) -> u8 { s.split('+').map(|m| match m.trim() { "Shift" => SHIFT, "Lock" => LOCK, "Control" => CTRL, "Mod1" | "Alt" | "Meta" => ALT, "NumLock" | "Mod2" => NUM, "LevelThree" | "Mod5" => L3, "Super" | "Mod4" => SUPER, "LevelFive" | "Mod3" => L5, _ => 0 }).fold(0, |a, b| a | b) }
 fn between<'a>(s: &'a str, a: &str, b: &str) -> &'a str { let Some(i) = s.find(a) else { return "" }; let r = &s[i + a.len()..]; &r[..r.find(b).unwrap_or(r.len())] }
@@ -26,7 +27,8 @@ impl Keymap {
         }
         let chars = names.lines().filter_map(|l| { let (n, c) = l.split_once(' ')?; Some((n.to_string(), char::from_u32(u32::from_str_radix(c, 16).ok()?)?)) }).collect();
         let dead = compose.lines().filter_map(|l| { let mut w = l.split(' '); let n = format!("dead_{}", w.next()?); let own = w.next()?.chars().next()?; Some((n, (own, w.filter_map(|p| { let mut c = p.chars(); Some((c.next()?, c.next()?)) }).collect()))) }).collect();
-        Keymap { text, keys, types, chars, dead, held: HashMap::new(), lock: NUM, waits: None, repeats: true, sticky: false, next: 0, stay: 0, alone: None }
+        let neo = keys.get(&38).and_then(|k: &Sym| types.get(&k.kind)).is_some_and(|t: &Type| t.mask & NUM != 0);
+        Keymap { text, keys, types, chars, dead, neo, held: HashMap::new(), lock: if neo { 0 } else { NUM }, waits: None, repeats: true, sticky: false, next: 0, stay: 0, alone: None }
     }
     /// The sign of a name: written out, or by its number ("U0906", "0x1000906").
     fn sign(&self, s: &str) -> Option<char> { if let Some(c) = self.chars.get(s) { return Some(*c); } let h = match s.strip_prefix('U') { Some(h) if h.len() >= 4 => u32::from_str_radix(h, 16).ok()?, _ => u32::from_str_radix(s.strip_prefix("0x")?, 16).ok()?.checked_sub(0x100_0000)? }; char::from_u32(h) }
@@ -43,10 +45,10 @@ impl Keymap {
     pub fn num(&self) -> bool { self.lock & NUM != 0 }
     /// Nothing is held any more (the machine slept, the screen was away).
     pub fn clear(&mut self) { self.held.clear(); self.waits = None; self.used(); self.stay = 0; }
-    pub fn carry(&mut self, o: &Keymap) { self.lock = o.lock; self.held = o.held.clone(); self.sticky = o.sticky; }
+    pub fn carry(&mut self, o: &Keymap) { self.lock = if self.neo { o.lock & !NUM } else if o.neo { o.lock | NUM } else { o.lock }; self.held = o.held.clone(); self.sticky = o.sticky; }
     /// A key goes down or up; `code` as in evdev.
     pub fn press(&mut self, code: u32, down: bool, repeat: bool) -> Key {
-        let c = code + 8; let c_ = c; let base = self.sym(c, NUM).to_string(); let m = match base.as_str() { "Shift_L" | "Shift_R" => SHIFT, "Control_L" | "Control_R" => CTRL, "Alt_L" | "Alt_R" | "Meta_L" => ALT, "Super_L" | "Super_R" => SUPER, "ISO_Level3_Shift" => L3, "ISO_Level5_Shift" => L5, _ => 0 };
+        let c = code + 8; let c_ = c; let base = self.sym(c, if self.neo { 0 } else { NUM }).to_string(); let m = match base.as_str() { "Shift_L" | "Shift_R" => SHIFT, "Control_L" | "Control_R" => CTRL, "Alt_L" | "Alt_R" | "Meta_L" => ALT, "Super_L" | "Super_R" => SUPER, "ISO_Level3_Shift" => L3, "ISO_Level5_Shift" => L5, _ => 0 };
         if m != 0 { if down { if self.sticky && !repeat { self.alone = Some(c); } self.held.insert(c, m); } else { self.held.remove(&c); if self.sticky && self.alone.take() == Some(c) { if self.stay & m != 0 { self.stay &= !m; } else if self.next & m != 0 { self.next &= !m; self.stay |= m; } else { self.next |= m; } } } } else if down { self.alone = None; } if down && !repeat { if base == "Caps_Lock" { self.lock ^= LOCK; } if base == "Num_Lock" { self.lock ^= NUM; } }
         let now = self.mods(); let s = self.sym(c, now).to_string(); let plain = now & (CTRL | ALT | SUPER) == 0; let mut k = Key { ctrl: now & CTRL != 0, alt: now & ALT != 0, shift: now & SHIFT != 0, cmd: now & (CTRL | SUPER) != 0, repeat, ..Default::default() }; if m == 0 && down { self.next = 0; }
         k.name = match base.as_str() { "Return" | "KP_Enter" | "ISO_Enter" => "enter", "Escape" => "escape", "BackSpace" => "backspace", "Tab" | "ISO_Left_Tab" => "tab", "space" => "space", "Left" => "left", "Right" => "right", "Up" => "up", "Down" => "down", "Home" => "home", "End" => "end", "Prior" => "pageup", "Next" => "pagedown", "Delete" => "delete", "Insert" => "insert", "Shift_L" | "Shift_R" => "shift", "Control_L" | "Control_R" => "ctrl", "Alt_L" | "Alt_R" | "Meta_L" => "alt", "Super_L" | "Super_R" => "super", "ISO_Level3_Shift" => "altgr", "Caps_Lock" => "capslock", "Num_Lock" => "numlock", "Print" => "print", "Menu" => "menu",
@@ -80,7 +82,7 @@ mod tests {
         let mut u = Keymap::load("ua"); assert_eq!(ty(&mut u, &[31, 27, 40]), "ії\u{454}"); let mut g = Keymap::load("gr"); assert_eq!(ty(&mut g, &[30, 39, 30, 39, 18]), "αάέ"); let mut h = Keymap::load("hin"); assert!(ty(&mut h, &[30]).chars().all(|c| ('\u{900}'..'\u{97f}').contains(&c)));
         for (k, w, t) in [("ja", "ja", "a"), ("ko", "ko", "a"), ("zh", "zh", "a"), ("zhuyin", "tw", "a")] { assert_eq!(crate::places::writer(k), w); assert_eq!(ty(&mut Keymap::load(k), &[30]), t); }
         // none without Latin letters is taken for one that has them
-        for (k, ..) in crate::places::KEYS { let t = ty(&mut Keymap::load(k), &[30, 31, 32]); assert_eq!(t.chars().any(|c| c.is_ascii_alphabetic()), crate::places::alone(k), "{k} {t}"); }
+        let mut bad = vec![]; for (k, ..) in crate::places::KEYS { let t = ty(&mut Keymap::load(k), &[30, 31, 32]); if t.chars().any(|c| c.is_ascii_alphabetic()) != crate::places::alone(k) { bad.push((*k, t)); } } assert!(bad.is_empty(), "{bad:?}");
     }
     #[test]
     fn layouts() {
@@ -89,6 +91,6 @@ mod tests {
         // one after the other: for one key, and pressed twice until it is pressed again
         let mut s = Keymap::load("us"); s.stick(true); let tap = |s: &mut Keymap, c: u32| { let k = s.press(c, true, false); s.press(c, false, false); k }; tap(&mut s, 29); assert_eq!(s.stuck(), [0, 1, 0, 0]); assert_eq!(tap(&mut s, 46).combo(), "cmd+c"); assert_eq!(tap(&mut s, 46).text, "c"); tap(&mut s, 42); tap(&mut s, 42); assert_eq!(tap(&mut s, 46).text, "C"); assert_eq!(tap(&mut s, 46).text, "C"); tap(&mut s, 42); assert_eq!(tap(&mut s, 46).text, "c");
         s.press(42, true, false); assert_eq!(tap(&mut s, 46).text, "C"); s.press(42, false, false); assert_eq!((tap(&mut s, 46).text.as_str(), s.stuck()), ("c", [0; 4]));
-        for l in crate::places::KEYS { let mut m = Keymap::load(l.0); assert!(m.keys.len() > 100, "{}", l.0); let t = ty(&mut m, &[30, 2, 57]); assert_eq!(t.chars().count(), 3, "{} {t}", l.0); }
+        let mut bad = vec![]; for l in crate::places::KEYS { let mut m = Keymap::load(l.0); assert!(m.keys.len() > 100, "{}", l.0); let t = ty(&mut m, &[30, 2, 57]); if t.chars().count() != 3 { bad.push((l.0, t)); } } assert!(bad.is_empty(), "{bad:?}");
     }
 }
