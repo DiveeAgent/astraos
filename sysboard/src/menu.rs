@@ -7,7 +7,7 @@ use ui::{column, gap, row, rule, symbol, text, Glass, Item, Key, Side, Theme, To
 
 struct Level { ui: Ui, items: Vec<Item>, r: Rect, from: [f32; 2], open: Anim, at: Option<usize>, tops: Vec<(f32, f32)>, off: f32, h: f32 }
 #[derive(Default)]
-pub struct Menus { lv: Vec<Level>, old: Vec<Level>, pub acts: crate::pane::Acts, pub done: Vec<(u32, MenuFor, Val)>, pub who: Option<MenuFor>, flash: Option<(f32, u32)>, size: [f32; 2], theme: Theme, fresh: f32, pub from: Rect }
+pub struct Menus { lv: Vec<Level>, old: Vec<Level>, pub acts: crate::pane::Acts, pub done: Vec<(u32, MenuFor, Val)>, pub who: Option<MenuFor>, flash: Option<(f32, u32)>, size: [f32; 2], theme: Theme, fresh: f32, pub from: Rect, aim: [f32; 2], hold: Option<(f32, f32, f32)> }
 const ROW: f32 = 29.0;
 
 /// Names of keys as they are on the keyboard.
@@ -26,7 +26,7 @@ fn view(items: &[Item], at: Option<usize>, fresh: u8) -> View {
 impl Menus {
     pub fn any(&self) -> bool { !self.lv.is_empty() && self.flash.is_none() }
     pub fn retheme(&mut self, t: Theme) { self.theme = t; for l in &mut self.lv { l.ui.retheme(t); } }
-    pub fn close(&mut self) { self.flash = None; for mut l in std::mem::take(&mut self.lv) { l.open.set_with(0.0, Spring::new(0.18, 1.0)); self.old.push(l); } }
+    pub fn close(&mut self) { self.flash = None; self.hold = None; for mut l in std::mem::take(&mut self.lv) { l.open.set_with(0.0, Spring::new(0.18, 1.0)); self.old.push(l); } }
     #[allow(clippy::too_many_arguments)]
     pub fn open(&mut self, items: Vec<Item>, r: Rect, at: bool, who: MenuFor, th: Theme, w: f32, h: f32) { if items.is_empty() { return; } let again = !self.lv.is_empty(); self.close(); if again { self.old.clear(); } self.theme = th; self.size = [w, h]; self.who = Some(who); self.fresh = 0.0; self.from = r; let _ = at; self.level(items, r, 0, again); }
     fn level(&mut self, items: Vec<Item>, r: Rect, how: u8, quick: bool) {
@@ -39,20 +39,61 @@ impl Menus {
         if self.lv[n].at == at && !enter { return; } self.lv[n].at = at; let v = view(&self.lv[n].items, at, 0); self.lv[n].ui.set(v); while self.lv.len() > n + 1 { let mut l = self.lv.pop().unwrap(); l.open.set_with(0.0, Spring::new(0.16, 1.0)); self.old.push(l); }
         if let Some(i) = at { let l = &self.lv[n]; if !l.items[i].kids.is_empty() && !l.items[i].off { let (t, h) = l.tops[i]; let r = rect(l.r.x, l.r.y + t - l.off, l.r.w, h); let k = l.items[i].kids.clone(); self.level(k, r, 1, false); } }
     }
-    pub fn moved(&mut self, x: f32, y: f32) { for n in (0..self.lv.len()).rev() { if self.lv[n].r.has(x, y) { let l = &mut self.lv[n]; if l.h > l.r.h { if y > l.r.bottom() - 20.0 { l.off = (l.off + 12.0).min(l.h - l.r.h); } else if y < l.r.y + 20.0 { l.off = (l.off - 12.0).max(0.0); } } let at = Menus::hit(&self.lv[n], y); if self.lv[n].at != at { self.point(n, at, false); } return; } } if let Some(n) = self.lv.len().checked_sub(1) { if self.lv[n].at.is_some() && self.lv[n].items[self.lv[n].at.unwrap()].kids.is_empty() { self.point(n, None, false); } } }
-    pub fn down(&mut self, x: f32, y: f32) -> bool { self.moved(x, y); let Some(n) = (0..self.lv.len()).rev().find(|n| self.lv[*n].r.has(x, y)) else { return false }; self.choose(n); true }
+    /// On the way to the menu that a line has opened, the pointer crosses other lines. As long as it stays within the
+    /// triangle between where it left the line and the near side of that menu, and goes on, those lines wait.
+    fn aims(&self, n: usize, x: f32, y: f32) -> bool {
+        let Some(to) = self.lv.get(n + 1).map(|l| l.r) else { return false }; let [ax, ay] = self.aim; let right = to.cx() > self.lv[n].r.cx(); let edge = if right { to.x } else { to.right() };
+        let (gone, whole) = if right { (x - ax, edge - ax) } else { (ax - x, ax - edge) }; if gone <= 0.0 || whole <= 0.0 { return false } let k = (gone / whole).min(1.0);
+        y >= ay + (to.y - 6.0 - ay).min(0.0) * k - 3.0 && y <= ay + (to.bottom() + 6.0 - ay).max(0.0) * k + 3.0
+    }
+    pub fn moved(&mut self, x: f32, y: f32) {
+        for n in (0..self.lv.len()).rev() { if self.lv[n].r.has(x, y) {
+            let l = &mut self.lv[n]; if l.h > l.r.h { if y > l.r.bottom() - 20.0 { l.off = (l.off + 12.0).min(l.h - l.r.h); } else if y < l.r.y + 20.0 { l.off = (l.off - 12.0).max(0.0); } }
+            let at = Menus::hit(&self.lv[n], y); if self.lv[n].at == at { self.aim = [x, y]; self.hold = None; return; }
+            if self.aims(n, x, y) { let near = self.hold.is_none_or(|h| (self.lv[n + 1].r.cx() - x).abs() < (self.lv[n + 1].r.cx() - h.1).abs()); if near { self.hold = Some((0.3, x, y)); } else if let Some(h) = &mut self.hold { h.2 = y; } return; }
+            self.hold = None; self.aim = [x, y]; self.point(n, at, false); return;
+        } }
+        self.hold = None; if let Some(n) = self.lv.len().checked_sub(1) { if self.lv[n].at.is_some() && self.lv[n].items[self.lv[n].at.unwrap()].kids.is_empty() { self.point(n, None, false); } }
+    }
+    /// The pointer has stopped on the way: the line under it counts after all.
+    fn settle(&mut self, dt: f32) -> bool {
+        let Some((t, x, y)) = self.hold else { return false }; if t > dt { self.hold = Some((t - dt, x, y)); return true; } self.hold = None;
+        if let Some(n) = (0..self.lv.len()).rev().find(|n| self.lv[*n].r.has(x, y)) { let at = Menus::hit(&self.lv[n], y); self.aim = [x, y]; self.point(n, at, false); } true
+    }
+    pub fn down(&mut self, x: f32, y: f32) -> bool { self.moved(x, y); self.settle(9.0); let Some(n) = (0..self.lv.len()).rev().find(|n| self.lv[*n].r.has(x, y)) else { return false }; self.choose(n); true }
     fn choose(&mut self, n: usize) { let l = &self.lv[n]; if let Some(i) = l.at { let i = &l.items[i]; if !i.off && i.kids.is_empty() && i.act != 0 { self.flash = Some((0.0, i.act)); } } }
     pub fn key(&mut self, k: &Key) -> bool {
         let Some(n) = self.lv.len().checked_sub(1) else { return true }; let n = if self.lv[n].at.is_none() && n > 0 && k.name != "right" { n - 1 } else { n }; let l = &self.lv[n]; let c = l.items.len() as i32;
         match k.name.as_str() { "escape" => return true, "down" | "up" => { let d = if k.name == "down" { 1 } else { -1 }; let mut i = l.at.map_or(if d > 0 { -1 } else { c }, |i| i as i32); for _ in 0..c { i = (i + d).rem_euclid(c); if !l.items[i as usize].line && !l.items[i as usize].off { break; } } self.point(n, Some(i as usize), false); } "right" => { if self.lv.len() > n && self.lv[n].at.is_none() { let i = self.lv[n].items.iter().position(|i| !i.line && !i.off); self.point(n, i, false); } } "left" => if n > 0 { let i = self.lv[n - 1].at; self.point(n - 1, i, true); }, "enter" | "return" | "space" | " " => self.choose(n), _ => {} } false
     }
     pub fn tick(&mut self, dt: f32) -> bool {
-        self.fresh += dt; let mut go = false; if let Some((t, act)) = self.flash { let t = t + dt; self.flash = Some((t, act)); go = true; if t > 0.11 { self.flash = None; if let Some(w) = self.who { self.done.push((act, w, Val::None)); } } }
+        self.fresh += dt; let mut go = self.settle(dt); if let Some((t, act)) = self.flash { let t = t + dt; self.flash = Some((t, act)); go = true; if t > 0.11 { self.flash = None; if let Some(w) = self.who { self.done.push((act, w, Val::None)); } } }
         for l in &mut self.lv { go |= l.open.tick(dt) | l.ui.tick(dt); } for l in &mut self.old { go |= l.open.tick(dt); } let n = self.old.len(); self.old.retain(|l| l.open.moving); go || n != self.old.len()
     }
     pub fn draw(&mut self, c: &mut Rec) {
         let th = self.theme; let blink = self.flash.is_some_and(|f| f.0 > 0.03 && f.0 < 0.075); let k = self.old.len(); let last = k + self.lv.len(); for (n, l) in self.old.iter_mut().chain(self.lv.iter_mut()).enumerate() {
             let t = l.open.val(); let r = l.r; let f = c.fluid; c.fluid = l.open.moving; c.with(|c| { c.fade((t * 1.4).clamp(0.0, 1.0)); if n >= k { c.zoom(0.9 + 0.1 * t, r.x + r.w * l.from[0], r.y + r.h * l.from[1]); } c.glass(r, [14.0; 4], th.look(Glass::Menu)); c.shadow(r, 14.0, 26.0, 10.0, black(if th.dark { 0.42 } else { 0.24 }), true); c.ring(r.inset(-1.0), 15.0, 1.0, th.hair().fade(0.6)); c.ring(r, 14.0, 1.0, th.rim()); if l.h > r.h { c.clip_round(r, [14.0; 4]); } if !(blink && n + 1 == last) { c.shift(r.x, r.y - l.off); l.ui.draw(c, None); } else { c.shift(r.x, r.y - l.off); let mut u = Ui::new(r.w, l.h, th); u.set(view(&l.items, None, 0)); u.draw(c, None); } }); c.fluid = f;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn menus() -> Menus {
+        let line = |n: &str, act: u32| Item { title: n.into(), act, ..Default::default() }; let kids = (0..8).map(|n| line(&format!("Playlist {n}"), 10 + n)).collect();
+        let mut m = Menus::default(); m.open(vec![line("Play", 1), Item { title: "Add to".into(), kids, ..Default::default() }, line("Copy", 2), line("Remove", 3), line("Share", 4)], rect(100.0, 100.0, 0.0, 0.0), true, MenuFor::Shell, Theme::default(), 1280.0, 800.0); m
+    }
+    fn on(m: &Menus, n: usize, i: usize) -> f32 { m.lv[n].r.y + m.lv[n].tops[i].0 + ROW / 2.0 }
+    #[test]
+    fn a_menu_beside_waits_for_the_pointer() {
+        let mut m = menus(); let x = m.lv[0].r.x + 30.0; let y = on(&m, 0, 1); m.moved(x, y); assert_eq!(m.lv.len(), 2); let (tx, ty) = (m.lv[1].r.x + 30.0, on(&m, 1, 4));
+        for k in 1..=40 { let k = k as f32 / 40.0; m.moved(x + (tx - x) * k, y + (ty - y) * k); m.tick(0.008); assert_eq!(m.lv.len(), 2); } assert_eq!(m.lv[1].at, Some(4));
+        // straight down: the other line, at once
+        let mut m = menus(); m.moved(x, y); let y2 = on(&m, 0, 2); m.moved(x, y2); assert_eq!((m.lv.len(), m.lv[0].at), (1, Some(2)));
+        // it stops on the way: the line under it, after a moment
+        let mut m = menus(); m.moved(x, y); m.moved(x + 60.0, y2); assert_eq!(m.lv.len(), 2); for _ in 0..50 { m.tick(0.01); } assert_eq!((m.lv.len(), m.lv[0].at), (1, Some(2)));
+        // a press on the way counts for what is under it
+        let mut m = menus(); m.moved(x, y); m.moved(x + 60.0, y2); m.down(x + 60.0, y2); assert_eq!(m.lv[0].at, Some(2)); assert!(m.flash.is_some());
     }
 }
