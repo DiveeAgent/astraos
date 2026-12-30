@@ -75,15 +75,18 @@ func start(a) { let h = of(a); if a.kind == "pack" and a.desktop == "" { board.l
 
 // ---- what is new
 func newer() {
+    if looking { return }; looking = true
     let l = []; let mine = have.values().filter({ it != none and it.kind == "ours" and not it.system and it.version != none })
     try { if not mine.empty { for x in link("get", [path: "/api/market/updates?have=" + mine.map({ it.id + ":" + it.version }).join(",").url()]).filter({ app.fits(it.needs ?? "") }) { l.add(x.merge([kind: "ours"])) } } } catch e { wrong = why(e) }
     if process.has("flatpak") and have.values().some({ it?.kind == "flat" }) { let r = process.run(["flatpak", "remote-ls", "--user", "--updates", "--app", "--columns=application,version"]); for x in r.text.lines() { let w = x.trim().split("\t"); if w[0].has(".") and have[w[0]] != none { l.add([kind: "flat", id: w[0], name: have[w[0]].name, icon: have[w[0]].icon, version: w[1] ?? "", notes: ""]) } } }
-    news = l; board.badge(l.count)
+    news = l; looking = false; board.badge(l.count)
 }
 func renew(a) {
     if a.kind == "flat" { job(a.id, 0, "Updating…"); app.stay(true); let r = flat_(["update", "--user", "-y", a.id], a.id); done_(a, r.ok ? none : r.text); app.stay(false); live_() } else { get(a) }
     if jobs[a.id]?.wrong == none { news = (news ?? []).filter({ it.id != a.id }); board.badge(news.count) }
 }
+/// The update that waits for this app, if there is one.
+func waiting(id) { return (news ?? []).find({ it.id == id }) }
 func renewAll() { for a in news.map({ it }) { renew(a) } }
 
 // ---- for those who make apps

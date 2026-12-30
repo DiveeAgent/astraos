@@ -25,7 +25,7 @@ component getButton(a, wide = false) {
     let j = jobs[a.id]; let h = of(a)
     if j?.part != none { row(gap: 9) { ring(j.part > 0.005 ? j.part : none, 26); if wide { small(j.text) } } }
     else if h != none and a.restart == true { if anew { button("Restart", style: .main) { if confirm("Restart the computer?", "Save your work first.", yes: "Restart") { board.ask("power", "restart") } } } else { small("Installed") } }
-    else if older(a, h) { button("Update", style: wide ? .main : .tint) { spawn { get(a) } } }
+    else if older(a, h) or h != none and waiting(a.id) != none { button("Update", style: wide ? .main : .tint) { spawn { renew(waiting(a.id) ?? a) } } }
     else if h != none { button("Open", style: .soft) { start(a) } }
     else if a.kind == "ours" and not app.fits(a.needs ?? "") { small(t("Needs astraOS {}", a.needs)) }
     else if a.foreign == true { small("Not for this processor") }
@@ -42,7 +42,7 @@ component tileOf(a) {
 /// Whether the one that is here (h) is another version than the one of the Market.
 func older(a, h) { return h != none and a.kind == "ours" and not (h.system ?? false) and h.version != none and a.version != none and h.version != a.version and app.fits(a.system ?? "") }
 func menuOf(a) { let h = of(a); let busy = jobs[a.id]?.part != none
-    if older(a, h) { command("Update", symbol: "arrow-circle-down", disabled: busy) { spawn { get(a) } } }
+    if older(a, h) or h != none and waiting(a.id) != none { command("Update", symbol: "arrow-circle-down", disabled: busy) { spawn { renew(waiting(a.id) ?? a) } } }
     if h != none { command("Open", symbol: "arrow-square-out") { start(a) } } else { command("Get", symbol: "download-simple", disabled: busy or a.foreign == true or a.kind == "ours" and not app.fits(a.system ?? "")) { spawn { want(a) } } }
     command("Get Info", symbol: "info") { show(a) }; if h != none { line(); command("Remove…", symbol: "trash", red: true, disabled: busy) { spawn { remove(a) } } }
 }
@@ -126,14 +126,16 @@ func rate(a) { try { link("call", [how: "POST", path: "/api/market/rate", body: 
 component mine() { leaf("On this computer") {
     let l = have.values().filter({ it != none and not it.hidden and not it.system }).sortBy({ it.name.lower() })
     if l.empty { nothing("storefront", "No apps from the Market yet", "Installed apps appear here.") }
-    else { group { for a in l { row(gap: 13) { appIcon(a.icon ?? "app", 44); column(gap: 1) { text(a.name, 14).weight(600); small(a.kind == "ours" ? (a.version ?? "") : a.id.starts("win-") ? t("Program for Windows") : t("Program for Linux")) }.fillWidth(); if jobs[a.id]?.part != none { ring(none, 22) } else { button("Remove", style: .soft) { spawn { remove(asPack(a)) } }; button("Open", style: .soft) { board.launch(a.id, []) } } }.padding(14, 9).id(a.id) } } }
+    else { if not (news ?? []).empty { newsRow() }; group { for a in l { row(gap: 13) { appIcon(a.icon ?? "app", 44); column(gap: 1) { text(a.name, 14).weight(600); small(a.kind == "ours" ? (a.version ?? "") : a.id.starts("win-") ? t("Program for Windows") : t("Program for Linux")) }.fillWidth(); if jobs[a.id]?.part != none { ring(none, 22) } else { button("Remove", style: .soft) { spawn { remove(asPack(a)) } }; if waiting(a.id) != none { button("Update", style: .main) { spawn { renew(waiting(a.id)) } } } else { button("Open", style: .soft) { board.launch(a.id, []) } } } }.padding(14, 9).id(a.id) } } }
 } }
 func asPack(a) { let p = packs.find({ it.desktop == a.id }); return p != none ? p.merge([kind: "pack"]) : a }
+component lookButton() { button(looking ? "Checking…" : "Check for updates", style: .soft, disabled: looking) { spawn { have_(); newer() } } }
+component newsRow() { row(gap: 8) { small(news.count == 1 ? t("1 update available") : t("{} updates available", news.count)); gap(); lookButton(); button("Update All", style: .main, disabled: jobs.values().some({ it?.part != none })) { spawn { renewAll() } } } }
 component updates() { leaf("Updates") {
     if news == none { row { gap(); ring(none, 30); gap() }.padding(80) }
-    else if news.empty { nothing("check-circle", "Everything is up to date", "System updates are available in Settings > General.") }
+    else if news.empty { nothing("check-circle", "Everything is up to date", "System updates are available in Settings > General.") { row { gap(); lookButton(); gap() } } }
     else {
-        row { small(news.count == 1 ? t("1 update available") : t("{} updates available", news.count)); gap(); button("Update All", style: .main) { spawn { renewAll() } } }
+        newsRow()
         group { for a in news { row(gap: 13, align: .start) { picture(a, 44); column(gap: 2) { text(a.name, 14).weight(600); small(a.version); if (a.notes ?? "") != "" { text(a.notes, 12.5).color(.text2).lines(4) }; if jobs[a.id]?.wrong != none { text(jobs[a.id].wrong, 12).color(.red) } }.fillWidth(); if jobs[a.id]?.part != none { ring(jobs[a.id].part, 26) } else { button("Update", style: .tint) { spawn { renew(a) } } } }.padding(14, 11).id(a.id) } }
     }
 } }

@@ -15,6 +15,7 @@ state site = ""
 state have = [:]              // id → what is installed
 state jobs = [:]              // id → [part, text, wrong]
 state news = none             // updates; none: not looked yet
+state looking = false
 state sending = none
 state anew = false            // something waits for a restart
 state base_ = ""
