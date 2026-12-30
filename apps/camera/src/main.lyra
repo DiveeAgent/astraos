@@ -9,10 +9,13 @@ on reopen { look() }
 on quit { if film != none { endFilm() }; player.close() }
 /// The cameras there are, by name.
 func look() {
-    let o = []; for f in try files.list("/dev") ?? [] { if f.name.starts("video") { let n = (try files.read("/sys/class/video4linux/" + f.name + "/name") ?? f.name).trim(); let i = (try files.read("/sys/class/video4linux/" + f.name + "/index") ?? "0").trim(); if i == "0" { o.add([path: f.path, name: n]) } } }; cams = o
+    let o = try board.ask("cameras") ?? []; cams = o
     if o.empty { wrong = "none"; return }; if not o.any({ it.path == cam }) { cam = o[0].path }; wrong = ""; begin(); gather()
 }
-func begin() { player.load("av://v4l2:" + cam); player.set("vf", mirror ? "hflip" : ""); player.set("mute", true) }
+func begin() { player.ready(); player.set("demuxer-lavf-o", cams.find({ it.path == cam })?.with ?? ""); player.load("av://v4l2:" + cam); player.set("vf", mirror ? "hflip" : ""); player.set("mute", true) }
+/// (some cameras say they can do more than they do: once more, as it likes by itself)
+var plain = ""
+every 3 { if wrong == "" and player.wrong != "" and plain != cam and film == none { plain = cam; player.set("demuxer-lavf-o", ""); player.load("av://v4l2:" + cam) } }
 func gather() { shots = (try files.list(folder()) ?? []).filter({ f in f.ext in ["jpg", "mp4"] }).sorted(by: "time", down: true).slice(0, 24) }
 func folder() { return files.folder("Pictures") + "/Camera" }
 func name_(e) { files.make(folder()); return files.free(folder() + "/" + when(now(), as: "yyyy-MM-dd HH.mm.ss") + "." + e) }

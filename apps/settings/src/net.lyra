@@ -46,3 +46,36 @@ component notes() { if all.empty { spawn { all = board.ask("apps") } }; leaf("No
          setting("Sound", symbol: "speaker-high.fill", color: hue.rose) { toggle(conf.sound_ui) { v in put("sound_ui", v) } } }
     group("Manage notifications for each app") { for a in all.filter({ not it.hidden }) { setting(a.name, icon: a.icon) { picker([[id: "yes", name: "Yes"], [id: "loud", name: "Always"], [id: "no", name: "No"]], a.id in conf.quiet_apps ? "no" : a.id in conf.loud_apps ? "loud" : "yes") { v in let q = conf.quiet_apps.filter { it != a.id }; let l = conf.loud_apps.filter { it != a.id }; if v == "no" { q.add(a.id) }; if v == "loud" { l.add(a.id) }; put("quiet_apps", q); put("loud_apps", l) } }.id(a.id) } }
 } }
+// ---- how a connection gets its address, and whom it asks for names
+state nets = none; state netOf = none
+let NAMES = [[id: "", name: "Automatic", dns: []], [id: "cloudflare", name: "Cloudflare", dns: ["1.1.1.1", "1.0.0.1", "2606:4700:4700::1111"]], [id: "google", name: "Google", dns: ["8.8.8.8", "8.8.4.4", "2001:4860:4860::8888"]], [id: "quad9", name: "Quad9", dns: ["9.9.9.9", "149.112.112.112", "2620:fe::fe"]], [id: "adguard", name: "AdGuard", dns: ["94.140.14.14", "94.140.15.15", "2a10:50c0::ad1:ff"]], [id: "own", name: "Custom…", dns: none]]
+func netLook() { nets = try board.ask("net", [do: "look"]) ?? [] }
+func netEdit(n) { let s = n.set; let k = s.dns.empty ? "" : (NAMES.find({ it.dns == s.dns })?.id ?? "own"); netOf = [id: n.id, name: n.name, kind: n.kind, way: s.way, ip: s.ip.empty ? (n.ip.first ?? "").before("/") : s.ip, mask: s.mask, router: s.router.empty ? n.router : s.router, names: k, own: s.dns.join(", "), six: s.six, real: s.real, wrong: "", busy: false] }
+component network() { spawn { netLook() }; leaf("Network", none) {
+    if nets == none { row { gap(); ring(none, 24); gap() }.padding(40) } else if nets.empty { group { nothing("wifi-slash", "Not connected", "Connect to a Wi-Fi network or plug in a cable.").height(200) } }
+    for n in nets ?? [] { group(n.name) {
+        setting(n.kind == "wifi" ? "Wi-Fi" : n.kind == "cable" ? "Cable" : n.device, symbol: n.kind == "wifi" ? "wifi-high.bold" : "plugs-connected.fill", color: n.kind == "wifi" ? hue.blue : hue.green, sub: "Connected") { button("Edit…") { netEdit(n) } }
+        if not n.ip.empty { setting("IP address") { text(n.ip[0].before("/"), 13).color(.text2).digits() } }; if n.router != "" { setting("Router") { text(n.router, 13).color(.text2).digits() } }
+        if not n.dns.empty { setting("DNS servers") { text(n.dns.slice(0, 3).join(", "), 13).color(.text2).lines(1) } }; if not n.ip6.empty { setting("IPv6 address") { text(n.ip6[0].before("/"), 13).color(.text2).lines(1) } }
+        if n.mac != "" { setting("Hardware address (MAC)") { text(n.mac, 13).color(.text2) } }; if n.speed != "" { setting("Speed") { text(n.speed, 13).color(.text2) } }
+    }.context { command("Edit…", symbol: "pencil-simple") { netEdit(n) }; command("Copy the IP address", symbol: "copy") { board.copy((n.ip.first ?? "").before("/")) } } }
+    if sys.wifi { group { setting("Hidden network", symbol: "eye-slash.fill", color: hue.grey, sub: "Connect to a Wi-Fi network that does not show its name") { button("Connect…") { netOf = [hidden: true, name: "", pass: "", wrong: "", busy: false] } } } }
+} }
+every 6 { if page == "net" and win.id >= 0 and netOf == none { netLook() } }
+component netSheet() {
+    let e = netOf; let close = { netOf = none }
+    if e.hidden == true { let ok = { if e.name.trim() != "" { e.busy = true; e.wrong = ""; try { board.ask("net", [do: "hidden", name: e.name.trim(), pass: e.pass]); netOf = none; netLook() } catch x { e.busy = false; e.wrong = "Could not connect. Check the name and the password." } } }
+        sheet(close: close, width: 370) { text("Hidden network", 15.5).weight(600).center(); field($e.name, hint: "Network name").focus(); field($e.pass, hint: "Password", secret: true, onEnter: ok); if e.wrong != "" { text(e.wrong, 12.5).color(.red).center() }; row(gap: 8) { button("Cancel", close).fillWidth(); button("Connect", style: .main, action: ok, disabled: e.busy or e.name.trim() == "").fillWidth() } }
+    } else { let save = { e.busy = true; e.wrong = ""; try { board.ask("net", [do: "set", id: e.id, kind: e.kind, way: e.way, ip: e.ip, mask: e.mask, router: e.router, dns: e.names == "own" ? [e.own] : NAMES.find({ it.id == e.names }).dns, six: e.six, real: e.real]); netOf = none; netLook() } catch x { e.busy = false; e.wrong = str(x) } }
+        sheet(close: close, width: 460) { text(e.name, 15.5).weight(600).center()
+            column(gap: 0, align: .fill) {
+                setting("IP address") { segment([[id: "auto", name: "Automatic"], [id: "manual", name: "Manual"]], e.way) { v in e.way = v }.width(210) }
+                if e.way == "manual" { setting("Address") { field($e.ip, hint: "192.168.1.50").width(210) }; setting("Subnet mask") { field($e.mask, hint: "255.255.255.0").width(210) }; setting("Router") { field($e.router, hint: "192.168.1.1").width(210) } }
+                setting("DNS") { picker(NAMES, e.names) { v in e.names = v } }; if e.names == "own" { setting("DNS servers", sub: "Several are separated by commas") { field($e.own, hint: "1.1.1.1, 8.8.8.8").width(210) } }
+                setting("IPv6") { toggle(e.six) { v in e.six = v } }
+                if e.kind == "wifi" { setting("Private Wi-Fi address", sub: "Networks do not recognise this computer by its hardware address") { toggle(not e.real) { v in e.real = not v } } }
+            }
+            if e.wrong != "" { text(e.wrong, 12.5).color(.red).center() }
+            row(gap: 8) { button("Renew the address", disabled: e.busy) { e.busy = true; try board.ask("net", [do: "again", id: e.id]); netOf = none; netLook() }; gap(); button("Cancel", close); button("Save", style: .main, action: save, disabled: e.busy) } }
+    }
+}

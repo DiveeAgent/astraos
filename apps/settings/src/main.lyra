@@ -11,6 +11,7 @@ let PAGES = [
     [id: "account", name: "Account", symbol: "user-circle.fill", color: "grey", words: "password user picture face name login users fingerprint finger unlock"],
     [id: "id", name: "astraID", symbol: "cloud-check.fill", color: "pink", words: "account sync backup devices sign in register phone cloud"],
     [id: "wifi", name: "Wi-Fi", symbol: "wifi-high.bold", color: "blue", words: "network internet password cable ethernet"],
+    [id: "net", name: "Network", symbol: "globe-hemisphere-west.fill", color: "teal", words: "dns ip address router gateway ethernet proxy static hidden mac ipv6"],
     [id: "bluetooth", name: "Bluetooth", symbol: "bluetooth.bold", color: "blue", words: "headphones mouse keyboard pair"],
     [id: "notifications", name: "Notifications", symbol: "bell.fill", color: "rose", words: "focus disturb quiet"],
     [id: "usage", name: "Screen Time", symbol: "hourglass-medium.fill", color: "indigo", words: "usage limits apps hours time children how long"],
@@ -61,12 +62,13 @@ window "Settings", width: 860, height: 620, minWidth: 720, minHeight: 440 {
     if card != none { cardSheet() }
     if form != none { formSheet() }
     if joining != none { joinSheet() }
+    if netOf != none { netSheet() }
     if adding != none and asks == none { fingerSheet() }
     if asks != none { wordSheet() }
 }
 component shown() {
     match page {
-        "account" { account() } "id" { astraid() } "users" { users() } "finger" { fingers() } "wifi" { wifi() } "bluetooth" { bluetooth() } "notifications" { notes() } "sound" { sounds() } "look" { looks() } "wallpaper" { wallpaper() } "lock" { lockPage() }
+        "account" { account() } "id" { astraid() } "users" { users() } "finger" { fingers() } "wifi" { wifi() } "net" { network() } "bluetooth" { bluetooth() } "notifications" { notes() } "sound" { sounds() } "look" { looks() } "wallpaper" { wallpaper() } "lock" { lockPage() }
         "dock" { dock() } "widgets" { widgets() } "display" { display() } "battery" { battery() } "keyboard" { keyboard() } "access" { access() } "usage" { usage() } "pointer" { pointer() } "miria" { miria() } "apps" { appsPage() } "openers" { openers() } "developer" { developer() }
         "active" { active() } "about" { about() } "update" { update() } "storage" { storage() } "drivers" { drivers() } "language" { language() } "time" { clock() } else { general() }
     }

@@ -7,6 +7,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
@@ -36,7 +37,7 @@
         </activity>
         <activity android:name=".Ask" android:exported="false" android:theme="@style/Clear" android:excludeFromRecents="true" android:taskAffinity="" />
         <service android:name=".Beside" android:exported="false" android:foregroundServiceType="connectedDevice" />
-        <service android:name=".Film" android:exported="false" android:foregroundServiceType="mediaProjection" />
+        <service android:name=".Film" android:exported="false" android:foregroundServiceType="mediaProjection|microphone" />
         <service android:name=".Owner" android:exported="false"><intent-filter><action android:name="android.accounts.AccountAuthenticator" /></intent-filter><meta-data android:name="android.accounts.AccountAuthenticator" android:resource="@xml/owner" /></service>
         <service android:name=".InStep" android:exported="false"><intent-filter><action android:name="android.content.SyncAdapter" /></intent-filter><meta-data android:name="android.content.SyncAdapter" android:resource="@xml/instep" /></service>
         <receiver android:name=".Pressed" android:exported="false" />

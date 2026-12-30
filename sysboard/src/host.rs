@@ -87,6 +87,7 @@ impl Host {
     /// Change what is shown at once, then do it.
     pub fn change(&mut self, now: impl Fn(&mut Sys), then: impl FnOnce() + Send + 'static) { now(&mut self.sys); now(&mut self.shared.lock().unwrap()); if !self.demo { let p = self.poke.clone(); self.job(move || { then(); let _ = p.send(()); }); } }
     pub fn volume(&mut self, v: f32) { self.change(|s| { s.volume = v; s.mute = false; }, move || { ok("wpctl", &["set-mute", "@DEFAULT_AUDIO_SINK@", "0"]); ok("wpctl", &["set-volume", "@DEFAULT_AUDIO_SINK@", &format!("{v:.2}")]); }); }
+    pub fn clone_poke(&self) -> Sender<()> { self.poke.clone() }
     pub fn mic(&mut self, v: f32) { self.change(|s| s.mic = v, move || { ok("wpctl", &["set-volume", "@DEFAULT_AUDIO_SOURCE@", &format!("{v:.2}")]); }); }
     pub fn mute(&mut self) { let m = !self.sys.mute; self.change(|s| s.mute = m, move || { ok("wpctl", &["set-mute", "@DEFAULT_AUDIO_SINK@", if m { "1" } else { "0" }]); }); }
     pub fn light(&mut self, v: f32) { self.change(|s| s.light = v, move || { let _ = root("light", json!(v)); }); }
@@ -161,12 +162,18 @@ fn look(s: &mut Sys, slow: bool) {
     s.light_there = false; for e in std::fs::read_dir("/sys/class/backlight").into_iter().flatten().flatten() { let p = e.path().display().to_string(); if let (Some(a), Some(m)) = (num(format!("{p}/brightness")), num(format!("{p}/max_brightness"))) { s.light = (a / m.max(1.0)) as f32; s.light_there = true; } }
     s.wifi_there |= names(NET).iter().any(|n| air(n)); (s.port, s.cable, s.plug) = wires(NET.as_ref(), addressed);
     if slow || crate::bt::news() { (s.bt_there, s.bt, s.devs) = crate::bt::look(); }
-    s.online = s.cable || !s.net.is_empty(); if !slow { return; } { let (o, i, m) = crate::speak::look(); (s.outs, s.ins) = (o, i); if let Some(m) = m { s.mic = m; } }
+    s.online = s.cable || !s.net.is_empty(); if !slow { return; } { let (mut o, i, m) = crate::speak::look(); if let Some(id) = crate::speak::put_in(&s.outs, &o) { crate::speak::take(&id); for w in &mut o { w.2 = w.0 == id; } } (s.outs, s.ins) = (o, i); if let Some(m) = m { s.mic = m; } }
     if s.wifi_there { s.wifi = run("nmcli", &["-t", "radio", "wifi"]).trim() == "enabled"; let k = SEEK.load(std::sync::atomic::Ordering::Relaxed); if k == 2 && !s.wifi { ok("nmcli", &["radio", "wifi", "on"]); }
-        { static LAST: Mutex<Option<std::time::Instant>> = Mutex::new(None); let mut l = LAST.lock().unwrap(); if s.wifi && s.joining.is_empty() && l.is_none_or(|l| l.elapsed().as_secs() >= if s.nets.is_empty() || k > 0 { 9 } else { 120 }) { ok("nmcli", &["dev", "wifi", "rescan"]); *l = Some(std::time::Instant::now()); } } let saved = run("nmcli", &["-t", "-f", "NAME", "con", "show"]); let l = run("nmcli", &["-t", "-f", "IN-USE,SIGNAL,SECURITY,SSID", "dev", "wifi", "list", "--rescan", "no"]);
-        let mut v: Vec<Net> = vec![]; for l in l.lines() { let p: Vec<&str> = l.splitn(4, ':').collect(); if p.len() < 4 || p[3].is_empty() { continue; } let n = Net { name: p[3].replace("\\:", ":"), signal: p[1].parse().unwrap_or(0), locked: !p[2].is_empty() && p[2] != "--", saved: saved.lines().any(|s| s == p[3]), on: p[0] == "*" }; match v.iter_mut().find(|o| o.name == n.name) { Some(o) => { o.on |= n.on; o.signal = o.signal.max(n.signal); } None => v.push(n) } } v.sort_by_key(|n| (!n.on, !n.saved, 100 - n.signal.min(100))); s.net = v.iter().find(|n| n.on).map_or(String::new(), |n| n.name.clone()); s.signal = v.iter().find(|n| n.on).map_or(0, |n| n.signal); s.nets = v; }
+        // (a card that is on a network, or on its way to one, is left alone: some lose it while they look for others)
+        let (at, busy) = air_now(&run("nmcli", &["-t", "-f", "TYPE,STATE,CONNECTION", "dev"]));
+        { static LAST: Mutex<Option<std::time::Instant>> = Mutex::new(None); let mut l = LAST.lock().unwrap(); if s.wifi && !busy && s.joining.is_empty() && l.is_none_or(|l| l.elapsed().as_secs() >= if at.is_some() { if k == 1 { 40 } else { 300 } } else if s.nets.is_empty() || k > 0 { 9 } else { 120 }) { ok("nmcli", &["dev", "wifi", "rescan"]); *l = Some(std::time::Instant::now()); } } let saved = run("nmcli", &["-t", "-f", "NAME", "con", "show"]); let l = run("nmcli", &["-t", "-f", "IN-USE,SIGNAL,SECURITY,SSID", "dev", "wifi", "list", "--rescan", "no"]);
+        let mut v: Vec<Net> = vec![]; for l in l.lines() { let p: Vec<&str> = l.splitn(4, ':').collect(); if p.len() < 4 || p[3].is_empty() { continue; } let n = Net { name: p[3].replace("\\:", ":"), signal: p[1].parse().unwrap_or(0), locked: !p[2].is_empty() && p[2] != "--", saved: saved.lines().any(|s| s == p[3]), on: p[0] == "*" }; match v.iter_mut().find(|o| o.name == n.name) { Some(o) => { o.on |= n.on; o.signal = o.signal.max(n.signal); } None => v.push(n) } } v.sort_by_key(|n| (!n.on, !n.saved, 100 - n.signal.min(100))); match v.iter().find(|n| n.on) { Some(n) => (s.net, s.signal) = (n.name.clone(), n.signal),
+            // (a search that did not hear it just now does not mean that it is gone)
+            None => match at { Some(n) => { if s.net.is_empty() { s.net = n; s.signal = 50; } } None => { s.net.clear(); s.signal = 0; } } } s.nets = v; }
     unsafe { let mut f: libc::statvfs = std::mem::zeroed(); if libc::statvfs(c"/".as_ptr(), &mut f) == 0 { let k = f.f_frsize as f64; s.disk = [(f.f_blocks as f64 - f.f_bavail as f64) * k, f.f_blocks as f64 * k]; } }
 }
+/// The network the Wi-Fi card is on, and whether it is on its way to one.
+fn air_now(t: &str) -> (Option<String>, bool) { let l: Vec<Vec<&str>> = t.lines().map(|l| l.splitn(3, ':').collect()).filter(|p: &Vec<&str>| p.len() == 3 && p[0] == "wifi").collect(); (l.iter().find(|p| p[1].starts_with("connected")).map(|p| p[2].replace("\\:", ":")), l.iter().any(|p| p[1].starts_with("connecting"))) }
 fn demo_sys() -> Sys {
     let n = |name: &str, signal, locked, on| Net { name: name.into(), signal, locked, saved: on, on };
     // (ASTRA_DEMO_NET: a computer without Wi-Fi, "cable" when at least a port is there, "plug" with something in it)
@@ -192,6 +199,7 @@ pub fn trash(f: &str) -> bool {
 }
 #[cfg(test)]
 mod tests {
+    #[test] fn the_card_is_on() { use super::air_now; assert_eq!(air_now("ethernet:unavailable:\nwifi:connected:My\\:Net\nwifi-p2p:disconnected:"), (Some("My:Net".into()), false)); assert_eq!(air_now("wifi:connecting (getting IP configuration):Casa"), (None, true)); assert_eq!(air_now("wifi:disconnected:"), (None, false)); }
     use super::*;
     #[test] fn every_cable_counts() {
         let d = std::env::temp_dir().join(format!("wires{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); let c = d.join("class"); std::fs::create_dir_all(&c).unwrap();

@@ -823,3 +823,9 @@ White
 Round
 Accent colour
 Your colour
+Manual
+Custom…
+Speakers
+Line out
+Headphones
+Headset
