@@ -50,7 +50,7 @@ fn settle() {
 fn gone() { let _ = Command::new("nvidia-uninstall").args(["--silent", "--ui=none"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status(); }
 pub fn drop() -> Result<Value, String> { gone(); for f in ["/etc/modprobe.d/astra-nvidia.conf", "/etc/modules-load.d/astra-nvidia.conf", "/etc/udev/rules.d/80-astra-nvidia.rules", "/etc/elogind/system-sleep/astra-nvidia", MARK] { let _ = fs::remove_file(f); } if Path::new("/usr/bin/nvidia-smi").exists() { return Err("The driver could not be removed".into()); } Ok(json!({ "restart": true })) }
 /// A large file, from where it was; it may take as long as it takes, as long as something comes.
-fn bring(url: &str, to: &str, all: u64, say: &mut dyn FnMut(f64)) -> Result<(), String> {
+pub fn bring(url: &str, to: &str, all: u64, say: &mut dyn FnMut(f64)) -> Result<(), String> {
     let size = || fs::metadata(to).map_or(0, |m| m.len()); if size() > all { let _ = fs::remove_file(to); } for i in 0..8 {
         let mut c = Command::new("curl").args(["-fsSL", "--proto", "=https", "--connect-timeout", "20", "--speed-time", "45", "--speed-limit", "1000", "-C", "-", "-o", to, url]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| format!("curl: {e}"))?;
         let s = loop { if let Ok(Some(s)) = c.try_wait() { break s; } say(size() as f64 / all as f64); std::thread::sleep(std::time::Duration::from_millis(400)); }; if size() == all { return Ok(()); } if size() > all || matches!(s.code(), Some(33 | 36)) { let _ = fs::remove_file(to); } std::thread::sleep(std::time::Duration::from_secs(2 + 3 * i)); }

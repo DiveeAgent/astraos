@@ -26,6 +26,7 @@ pub fn work(what: &str, w: &Value, p: &Peer, say: &mut dyn FnMut(Value)) -> Out 
         // the desktop says whether pictures appear on the screen; what can be known and chosen of a driver that starts on request
         "screen" => { if p.pid != now().board.load(SeqCst) && p.uid != 0 { return Err("not you".into()); } crate::card::said(crate::card::STATE.as_ref(), w == "good") } "card" => Ok(crate::card::look()), "card.want" => crate::card::want(w["on"] == true),
         "check" => { let u = s("user"); if p.uid != 0 && person(p)? != u { return Err("not yours".into()); } if people::check(&u, &s("word")) { crate::card::seen(); crate::sleep::seen(); Ok(true.into()) } else { Err("wrong".into()) } }
+        "unblock" => Ok(crate::unblock::state()), "unblock.set" => crate::unblock::set(w),
         "woken" => { crate::sleep::seen(); Ok(Value::Null) } "sleep.word" => Ok(crate::sleep::word()), "sleep.look" => Ok(crate::sleep::look()), "sleep.want" => crate::sleep::want(w["on"] == true),
         "power" => { let k = w.as_str().unwrap_or(""); log(&format!("power: {k}")); if k != "sleep" { crate::sleep::seen(); } match k {
             "sleep" => crate::sleep::go(),
