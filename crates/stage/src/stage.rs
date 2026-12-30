@@ -78,7 +78,7 @@ impl Stage {
         let mut go = false; let (mods, bar) = (self.mods, self.bar); let mut say = vec![]; let mut want = vec![];
         for f in &mut self.frames {
             go |= f.tick(dt); let (n, g) = (f.n, f.gen_); say.extend(std::mem::take(&mut f.early).into_iter().map(|(ev, gen)| ToApp::Event { win: n, ev, gen, mods }));
-            for o in std::mem::take(&mut f.ui.out) { match o { Out::Event(ev) => say.push(ToApp::Event { win: n, ev, gen: g, mods }), Out::Menu(mut i, r, at) => { for i in &mut i { if ui::is_text(i.act) { i.title = tongue::t(&i.title); } } let (t, w, h) = (f.theme, f.w, f.h); f.menu.open(i, r, at, MenuFor::Win(g), t, w, h); go = true; } Out::Copy(s) => want.push(Want::Copy(s)), Out::Paste => want.push(Want::Paste(n)), Out::Say(s) => crate::near::aloud(&s), Out::Drag(..) | Out::Drop(_) => {} } }
+            for o in std::mem::take(&mut f.ui.out) { match o { Out::Event(ev) => say.push(ToApp::Event { win: n, ev, gen: g, mods }), Out::Menu(mut i, r, at) => { for i in &mut i { if ui::is_text(i.act) { i.title = tongue::t(&i.title); } } let (t, w, h) = (f.theme, f.w, f.h); f.menu.open(i, r, at, MenuFor::Win(g), t, gfx::rect(0.0, 0.0, w, h)); go = true; } Out::Copy(s) => want.push(Want::Copy(s)), Out::Paste => want.push(Want::Paste(n)), Out::Say(s) => crate::near::aloud(&s), Out::Drag(..) | Out::Drop(_) => {} } }
             for (act, who, val) in std::mem::take(&mut f.menu.done) { f.menu.close(); go = true; if ui::is_text(act) { f.ui.text_do(act); continue; } match who { MenuFor::App => say.push(ToApp::Command { act }), MenuFor::Win(g) => say.push(ToApp::Event { win: n, ev: ui::Event { act, val }, gen: g, mods }) } }
             for (id, v) in std::mem::take(&mut f.answers) { say.push(ToApp::Answer { id, ok: true, with: v }); } for act in std::mem::take(&mut f.commands) { say.push(ToApp::Command { act }); } want.append(&mut f.want);
         }
@@ -86,7 +86,7 @@ impl Stage {
     }
     /// The menu behind the button in the window, where there is no bar for it.
     pub fn list(&mut self, n: u32) {
-        let items: Vec<ui::Item> = self.menus.iter().filter(|m| !m.items.is_empty()).map(|m| ui::Item { title: tongue::t(&m.title), kids: m.items.clone(), ..Default::default() }).collect(); if let Some(f) = self.at(n) { let (t, w, h, r) = (f.theme, f.w, f.h, f.burger()); f.menu.open(items, r, false, MenuFor::App, t, w, h); f.dirty = true; }
+        let items: Vec<ui::Item> = self.menus.iter().filter(|m| !m.items.is_empty()).map(|m| ui::Item { title: tongue::t(&m.title), kids: m.items.clone(), ..Default::default() }).collect(); if let Some(f) = self.at(n) { let (t, w, h, r) = (f.theme, f.w, f.h, f.burger()); f.menu.open(items, r, false, MenuFor::App, t, gfx::rect(0.0, 0.0, w, h)); f.dirty = true; }
     }
     pub fn key(&mut self, n: u32, k: &ui::Key) {
         let name = k.name.clone(); let Some(f) = self.at(n) else { return }; if f.key(k) { return; }
