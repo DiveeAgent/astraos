@@ -33,8 +33,9 @@ pub struct Win {
 pub struct Layer { pub img: Arc<Image>, pub src: Rect, pub dst: Rect }
 /// `frame`: who draws the bar with the three buttons.
 /// `pops`: menus and the like, which may reach beyond the window.
+/// `mist`, `fog`: where what is behind the window and behind its menus is blurred, and how round that is.
 #[derive(Clone, Default)]
-pub struct Way { pub frame: Frame, pub layers: Vec<Layer>, pub pops: Vec<Layer>, pub damage: Vec<(u64, Region)>, pub size: (f32, f32) }
+pub struct Way { pub frame: Frame, pub layers: Vec<Layer>, pub pops: Vec<Layer>, pub damage: Vec<(u64, Region)>, pub size: (f32, f32), pub mist: Vec<(Rect, f32)>, pub fog: Vec<(Rect, f32)> }
 pub const RADIUS: f32 = 14.0;
 
 impl Win {

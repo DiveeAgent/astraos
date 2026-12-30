@@ -447,7 +447,7 @@ impl Board {
     pub fn sees(&self, id: u32) -> bool {
         if self.covered() { return false; } if self.mission_on || self.mission.moving || self.space_x.moving { return true; }
         let Some(n) = self.wins.iter().position(|w| w.id == id) else { return false }; let w = &self.wins[n]; if w.down.moving || w.open.moving { return true; } if !w.seen() || w.space != self.space { return false; }
-        let r = w.now(); !self.wins[n + 1..].iter().any(|o| o.seen() && o.space == self.space && !(o.at.moving || o.open.moving || o.down.moving || o.lift.moving) && o.behind.is_empty() && (o.way.is_none() || o.fit != Fit::Free) && { let q = o.now(); q.x <= r.x && q.y <= r.y && q.right() >= r.right() && q.bottom() >= r.bottom() })
+        let r = w.now(); !self.wins[n + 1..].iter().any(|o| o.seen() && o.space == self.space && !(o.at.moving || o.open.moving || o.down.moving || o.lift.moving) && o.behind.is_empty() && o.way.as_ref().is_none_or(|v| v.mist.is_empty()) && (o.way.is_none() || o.fit != Fit::Free) && { let q = o.now(); q.x <= r.x && q.y <= r.y && q.right() >= r.right() && q.bottom() >= r.bottom() })
     }
     /// Programs have drawn something, and nothing else is another than before: the same list once more.
     /// What a program drew may go to the screen as it is: whose it is (Image::tag). Only while nothing of ours changes.
@@ -471,7 +471,7 @@ impl Board {
         if n > 0 { eprintln!("{:.2} s: {n} pixels are old, up to {worst}, within {at:?}", self.now); }
     }
     /// Menus of programs that draw themselves: those of the window in front are above everything else on the desktop, those of the others stay with their window.
-    fn pops_draw(&self, c: &mut Rec, i: usize) { let w = &self.wins[i]; let Some(v) = w.way.as_ref().filter(|v| !v.pops.is_empty() && w.space == self.space && w.seen() && w.open.val() > 0.6) else { return }; let r = w.now(); let keep = c.fluid; c.fluid = w.at.moving; for l in &v.pops { c.image(&l.img, Some(l.src), l.dst.shift(r.x, r.y + w.top()), 0.0, None); } c.fluid = keep; }
+    fn pops_draw(&self, c: &mut Rec, i: usize) { let w = &self.wins[i]; let Some(v) = w.way.as_ref().filter(|v| !v.pops.is_empty() && w.space == self.space && w.seen() && w.open.val() > 0.6) else { return }; let r = w.now(); let keep = c.fluid; c.fluid = w.at.moving; for (q, z) in &v.fog { c.glass(q.shift(r.x, r.y + w.top()), [*z; 4], mist(&self.theme, 1.0)); } for l in &v.pops { c.image(&l.img, Some(l.src), l.dst.shift(r.x, r.y + w.top()), 0.0, None); } c.fluid = keep; }
     /// A picture from another program that one of our windows shows.
     pub fn live(&mut self, name: &str) -> Option<[f32; 2]> { self.dirty = true; self.wins.iter_mut().filter(|w| w.way.is_none()).find_map(|w| w.ui.live(name)) }
     pub fn on_pops(&self, x: f32, y: f32) -> bool { self.active().is_some_and(|w| w.space == self.space && w.seen() && w.way.as_ref().is_some_and(|v| { let r = w.now(); v.pops.iter().any(|l| l.dst.shift(r.x, r.y + w.top()).has(x, y)) })) }
@@ -493,6 +493,8 @@ impl Board {
             let b = rect(r.x, r.y + top, r.w, r.h - top); let rr = if top > 0.0 { [0.0, 0.0, rad, rad] } else { [rad; 4] }; if let Some(img) = &img { c.image4(img, Some(src), b, rr, None); }
             if let Some(v) = &w.way { let whole = b; let mut b = b; let (mut kx, mut ky) = (b.w / v.size.0.max(1.0), b.h / v.size.1.max(1.0)); if let (false, Some((s, x, y))) = (w.at.moving, w.seat()) { c.fill(whole, 0.0, hex(0)); (kx, ky) = (k * s, k * s); b = rect(b.x + x * k, b.y + y * k, v.size.0 * kx, v.size.1 * ky); } else if !w.at.moving && ((kx - k).abs() * v.size.0 > 0.6 || (ky - k).abs() * v.size.1 > 0.6) { (kx, ky) = (k, k); if v.size.0 < w.r.w - 1.0 || v.size.1 < w.r.h - w.top() - 1.0 { c.image4(&blank(theme), None, b, rr, None); } }
                 let put = |c: &mut Rec, l: &crate::win::Layer| c.image(&l.img, Some(l.src), rect(b.x + l.dst.x * kx, b.y + l.dst.y * ky, l.dst.w * kx, l.dst.h * ky), 0.0, None);
+                // (glass has the corners of the window where it reaches them)
+                for (q, z) in &v.mist { let (l0, t0, r0, b0) = (q.x < 1.0, q.y < 1.0, q.right() > v.size.0 - 1.0, q.bottom() > v.size.1 - 1.0); let e = |x: bool, y: bool, n: usize| if x && y { rr[n] } else { z * kx }; c.glass(rect(b.x + q.x * kx, b.y + q.y * ky, q.w * kx, q.h * ky), [e(l0, t0, 0), e(r0, t0, 1), e(r0, b0, 2), e(l0, b0, 3)], mist(&theme, k)); }
                 c.with(|c| { c.clip_round(b, rr); for l in &v.layers { put(c, l); }
                     // (what the program has where our buttons are: its bar goes on over it, as it is just beside them)
                     let h = w.hides(); if h > 0.0 { let (y, tall) = (0.0, 2.0 * w.line()); if let Some(l) = v.layers.iter().rev().find(|l| l.dst.x <= 0.5 && l.dst.y <= 0.5 && l.dst.right() > h + 2.0 && l.dst.bottom() > tall) { let (fx, fy) = (l.src.w / l.dst.w, l.src.h / l.dst.h); c.image(&l.img, Some(rect(l.src.x + (h - l.dst.x) * fx, l.src.y + (y - l.dst.y) * fy, fx.min(1.0), tall * fy)), rect(b.x, b.y + y * ky, h * kx, tall * ky), 0.0, None); } } }); }
@@ -527,6 +529,8 @@ fn flow(c: &mut Rec, w: &Win, r: Rect, dock: Rect, d: f32, theme: Theme) {
 /// What is seen where a program has not drawn yet.
 fn blank(t: Theme) -> Arc<Image> { static B: std::sync::OnceLock<[Arc<Image>; 2]> = std::sync::OnceLock::new(); B.get_or_init(|| [Image::from(1, 1, vec![0xfff4f4f6]), Image::from(1, 1, vec![0xff1c1c1f])])[t.dark as usize].clone() }
 /// Small and out of focus.
+/// What a program that draws itself gets behind it when it asks for it: the blur of our own windows, and no colour, since it brings its own.
+fn mist(t: &Theme, k: f32) -> gfx::Look { gfx::Look { blur: 34.0 * k, sat: 1.7, gain: 1.0, tint: if t.solid { t.tone(ui::Tone::Window).with_a(0.96) } else { hex(0).with_a(0.0) } } }
 fn soft(i: &Arc<Image>) -> Arc<Image> { let (w, h) = ((i.w / 5).max(8), (i.h / 5).max(8)); let s = i.cover(w, h); let o = Image::new(w, h); let mut c = Rec::new(w, h, 1.0); let f = rect(0.0, 0.0, w as f32, h as f32); c.image(&s, None, f, 0.0, None); c.glass(f, [0.0; 4], gfx::Look { blur: w as f32 / 26.0, sat: 1.35, gain: 1.0, tint: gfx::Color([0.0; 4]) }); Renderer::default().draw(&c.list, &o, &[], false); Image::from(w, h, o.px().to_vec()) }
 /// The three buttons of a window (close, put away, fill the screen), and a darker tone of each for its sign.
 pub const LIGHTS: [(u32, u32); 3] = [(0xe0635c, 0x7d1f1a), (0xd8a53f, 0x74500a), (0x5aae68, 0x1c5a29)];

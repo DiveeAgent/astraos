@@ -49,7 +49,7 @@ impl Host {
     pub fn may(&self, k: &str) -> bool { self.allow.iter().any(|a| a == k || a == "system" && self.ours) }
     fn hello(&mut self) -> ToBoard { let i = self.icon.clone(); ToBoard::Hello { app: self.id.clone(), pid: std::process::id(), name: self.name.clone(), icon: self.pic(&i) } }
     /// Something that is called later, perhaps often.
-    pub fn keep(&mut self, f: V) -> u32 { self.held.push(f); HELD + self.held.len() as u32 - 1 }
+    pub fn keep(&mut self, f: V) -> u32 { if self.held.len() < 3 { self.held.resize(3, V::None); /* (these are for "Now playing": app.live) */ } self.held.push(f); HELD + self.held.len() as u32 - 1 }
     pub fn watch(&mut self, t: std::rc::Weak<dyn Thing>) -> u32 { self.fed.push(t); self.fed.len() as u32 - 1 }
     /// What was taken out of the app lies here; what an earlier one left goes.
     fn kept(&self) -> PathBuf {
