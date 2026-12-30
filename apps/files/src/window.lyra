@@ -190,6 +190,11 @@ window finder p.path == "apps:" ? t("Applications") : p.home() ? t("Home") : p.p
                 line()
                 command("Get Info", symbol: "info") { let f = files.info(p.path); if f != none { open("info", f) } }
              }
+            for w in ways { if w.total > 0 or now() - w.since > 0.8 { divider(); row(gap: 12) {
+                symbol(w.cut ? "arrow-right" : "copy", 16).color(.text2)
+                column(gap: 6, align: .fill) { row(gap: 10) { text(wayName(w), 12.5).weight(500).lines(1).fillWidth(); small(w.total > 0 ? wayLeft(w) : t("Getting ready…")) }; if w.total > 0 { progress(w.done / w.total) } else { progress() } }.fillWidth()
+                iconButton("x", tip: "Cancel") { files.stop(w.id) }.size(26)
+            }.padding(14, 9).id(w.id).enter(.up) } }
             divider()
             row(gap: 8) {
                 if p.path != "apps:" { trail(p) }
@@ -203,6 +208,12 @@ window finder p.path == "apps:" ? t("Applications") : p.home() ? t("Home") : p.p
          .key("right") { move(p, 1) }.key("left") { move(p, -1) }.key("down") { move(p, view == "icons" ? floor((win.width - 232) / (size + 48)) : 1) }.key("up") { move(p, view == "icons" ? -floor((win.width - 232) / (size + 48)) : -1) }.key("cmd+w") { win.close() }.key("cmd+f") { win.focus("find") }.key("cmd+shift+n") { newFolder(p) }.key("escape") { p.look = none; p.rename = none }
     }
     if p.look != none { quick(p, p.look) }
+    if asked != none and asked.p == p { sheet(close: { asked = none }, width: 340) {
+        heading(t("Open “{}”", asked.d.name)); small("This disk is inside the computer. Enter the password of an administrator.")
+        let go_ = { let a = asked; asked = none; openDisk(a.p, a.d, a.word) }
+        field($asked.word, hint: "Password", secret: true, onEnter: go_).focus(); if asked.wrong { text("Incorrect password", 12.5).color(.red) }
+        row { gap(); button("Cancel") { asked = none }; button("Open", style: .main, action: go_).disabled(asked.word.empty) }
+    } }
 }
 component trail(p) {
     let root = p.path.starts(trash) ? trash : p.path.starts(files.path("~")) ? files.path("~") : "/"; let way = [root]

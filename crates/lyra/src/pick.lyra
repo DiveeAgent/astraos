@@ -36,16 +36,18 @@ func fileIcon(f, seen = true) {
     return k ? "doc-" + k : "document"
 }
 
-struct _Pick { dir = "", list = [], sel = [], name = "", kinds = none, folder = false, saving = false, many = false, gate = none, back = [], title = "", folderName = none, find = "", yes = "", filters = [], filter = 0 }
+struct _Pick { dir = "", list = [], sel = [], name = "", kinds = none, folder = false, saving = false, many = false, gate = none, back = [], title = "", folderName = none, find = "", yes = "", hidden = false, wrong = "", over = false, drives = [], filters = [], filter = 0 }
 
-func _read(p) { p.list = (try _disk.list(p.dir)) ?? [] }
+func _read(p) { let d = p.dir; let l = none; let w = ""; try { l = _disk.list(d, hidden: p.hidden) } catch e { w = str(e) }; if p.dir == d { p.wrong = w; let n = l ?? []; if n.json() != p.list.json() { p.list = n } } }
+/// What comes while the window is open (a download, a drive) appears by itself.
+func _watch(p) { while not p.over { p.drives = ((try _disk.list("/media")) ?? []).filter({ it.dir }); _read(p); sleep(2) } }
 func _go(p, d) { p.back.add(p.dir); p.dir = d; p.sel = []; p.find = ""; _read(p) }
 func _fits(p, f) {
     if f.dir { return true }; if p.folder { return false }
     let k = p.filters.empty ? p.kinds : p.filters[p.filter].kinds
     return k == none or f.ext in k or k.some({ f.name.lower().ends("." + it) })
 }
-func _done(p, v) { for x in (kind(v) == "list" ? v : [v]) { _disk.give(x) }; p.gate.open(v); win.close() }
+func _done(p, v) { p.over = true; for x in (kind(v) == "list" ? v : [v]) { _disk.give(x) }; p.gate.open(v); win.close() }
 
 func _choose(p) {
     if p.saving {
@@ -62,7 +64,7 @@ func _choose(p) {
     _done(p, p.many ? p.sel : p.sel[0])
 }
 
-func _start(p) { p.gate = gate(); p.dir = files.path(p.dir); _read(p); open("_pick", p); return p.gate.wait() }
+func _start(p) { p.gate = gate(); p.dir = files.path(p.dir); _read(p); spawn { _watch(p) }; open("_pick", p); return p.gate.wait() }
 
 /// Asks for a file. None: they changed their mind.
 func files_pick(kinds = none, many = false, folder = false, title = none, from = "~") {
@@ -80,7 +82,7 @@ func files_ask(q) {
     return [files: got == none ? [] : kind(got) == "list" ? got : [got], filter: p.filter]
 }
 
-window _pick p.title, width: 780, height: 500, minWidth: 560, minHeight: 360, remember: false, onClose: { p.gate.open(none); win.close() } { p in
+window _pick p.title, width: 780, height: 500, minWidth: 560, minHeight: 360, remember: false, onClose: { p.over = true; p.gate.open(none); win.close() } { p in
     let shown = p.list.filter { f in p.find.empty or f.name.like(p.find) }
     split {
         sidebar(width: 190) {
@@ -91,6 +93,8 @@ window _pick p.title, width: 780, height: 500, minWidth: 560, minHeight: 360, re
                     sideItem(n.empty ? "Home" : t(n), symbol: ["": "house", Desktop: "desktop", Documents: "file-text", Downloads: "download-simple", Pictures: "image", Music: "music-notes", Movies: "film-strip", Videos: "film-strip"][n], selected: p.dir == d) { _go(p, d) }
                 }
             }
+            sideItem("astraOS", symbol: "hard-drive", selected: p.dir == "/") { _go(p, "/") }
+            for d in p.drives { sideItem(d.name, symbol: "hard-drives", selected: p.dir == d.path) { _go(p, d.path) } }
         }
         column(gap: 0, align: .fill) {
             row(gap: 8) {
@@ -102,7 +106,7 @@ window _pick p.title, width: 780, height: 500, minWidth: 560, minHeight: 360, re
                 if p.saving or p.folder { iconButton("folder-plus") { p.folderName = t("New Folder") } }
             }.height(52).padding(x: 14)
             divider()
-            if shown.empty { nothing("folder-open", "No Items", "") } else {
+            if shown.empty { nothing(p.wrong != "" ? "warning-circle" : p.find.empty ? "folder-open" : "magnifying-glass", p.wrong != "" ? "This folder cannot be opened" : p.find.empty ? "No Items" : "No Results", p.wrong != "" ? t(p.wrong) : "") } else {
                 scroll {
                     grid(min: 96, gap: 6) {
                         for f in shown {
@@ -126,7 +130,7 @@ window _pick p.title, width: 780, height: 500, minWidth: 560, minHeight: 360, re
                 button("Cancel") { _done(p, none) }.key("escape") { _done(p, none) }
                 button(p.yes != "" ? p.yes : p.saving ? "Save" : p.folder ? "Choose" : "Open", style: .main) { _choose(p) }.disabled(p.saving ? p.name.trim().empty : not p.folder and p.sel.empty)
             }.padding(14, 11)
-        }
+        }.key("cmd+shift+h") { p.hidden = not p.hidden; _read(p) }
     }
     if p.folderName != none {
         sheet(close: { p.folderName = none }, width: 320) {

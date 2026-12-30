@@ -54,6 +54,8 @@ pub fn look(c: &Conf, dark: bool) {
     if !cfg!(target_os = "linux") { return; } let accent = c.accent.clone(); let scale = 1.0; let ink = u32::from_str_radix(accent.trim_start_matches('#'), 16).is_ok_and(|a| gfx::hex(a).lum() > 0.72);
     std::thread::spawn(move || {
         #[cfg(target_os = "linux")] pointers();
+        // (where downloads, pictures and the others are; without it a browser in a sandbox keeps what it downloads to itself)
+        if !crate::conf::home().join(".config/user-dirs.dirs").exists() { put("user-dirs.dirs", &format!("# written by astraOS\n{}", [("DESKTOP", "Desktop"), ("DOWNLOAD", "Downloads"), ("DOCUMENTS", "Documents"), ("MUSIC", "Music"), ("PICTURES", "Pictures"), ("VIDEOS", "Videos")].iter().map(|(k, n)| format!("XDG_{k}_DIR=\"$HOME/{n}\"\n")).collect::<String>())); }
         let ink = if ink { "#17161a" } else { "#ffffff" }; put("gtk-3.0/gtk.css", &three(&accent, ink)); put("gtk-4.0/gtk.css", &four(&accent, ink, dark)); put("astra/qt.qss", &qt(&accent, ink, dark)); let theme = if dark { "Astra-dark" } else { "Astra" };
         put("gtk-4.0/settings.ini", &format!("# written by astraOS\n[Settings]\ngtk-icon-theme-name=Astra\ngtk-cursor-theme-name=astra\ngtk-application-prefer-dark-theme={}\ngtk-font-name=Inter 10\ngtk-xft-antialias=1\ngtk-xft-hinting=0\ngtk-decoration-layout=close,minimize,maximize:\n", dark as u8));
         put("gtk-3.0/settings.ini", &format!("# written by astraOS\n[Settings]\ngtk-theme-name={theme}\ngtk-icon-theme-name=Astra\ngtk-cursor-theme-name=astra\ngtk-application-prefer-dark-theme={}\ngtk-font-name=Inter 10\ngtk-xft-antialias=1\ngtk-xft-hinting=0\ngtk-xft-hintstyle=hintnone\ngtk-xft-rgba=none\ngtk-decoration-layout=close,minimize,maximize:\n", dark as u8));

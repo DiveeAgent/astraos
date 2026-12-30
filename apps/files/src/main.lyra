@@ -16,17 +16,21 @@ state held = [paths: [], cut: false]
 state disks = []
 state apps = []
 state space = [:]
+// a disk inside the computer, for somebody who is not its administrator: whose password is wanted
+state asked = none
 let trash = files.path("~/.local/share/Trash/files")
 
 func read(p, keep = false) {
     if p.path == "apps:" { apps = (try board.ask("apps")) ?? []; p.list = []; return }
     let l = try files.list(p.path, hidden: hidden)
     p.list = l ?? []
-    p.stamp = (files.info(p.path) ?? [time: 0]).time
+    p.stamp = (files.look(p.path) ?? [time: 0]).time
     if not keep { p.sel = [] } else { p.sel = p.sel.filter { s in p.list.some { it.path == s } } }
     space = files.space(p.path) ?? [:]
 }
 func go(p, path, remember = true) {
+    // (the folder holds only what came from the Market: who opens it wants to see all apps)
+    if path == files.path("~/Applications") { path = "apps:" }
     if path != "apps:" and not files.exists(path) { return alert("This folder is no longer there", path.name(), symbol: "folder-dashed") }
     if remember and p.path != "" and p.path != path { p.back.add(p.path); p.ahead.clear() }
     p.path = path; p.find = ""; p.found = none; p.rename = none; p.look = none
@@ -89,9 +93,26 @@ func paste(p, list = none, cut = none) {
     if list == none { let s = try clip.get(); if s != none and s != held.paths.join("\n") { let f = s.lines(); held = [paths: f.some({ not it.starts("/") or not files.exists(it) }) ? [] : f, cut: false] } }
     // (a first line "copy:" says that it stays where it is, too)
     let l = list ?? held.paths; let c = (cut ?? held.cut) and l.first != "copy:"; l = l.filter({ it.starts("/") }); if l.empty { return }
-    act { let new = []; for f in l { let to = p.path + "/" + f.name(); if c { if f.folder() != p.path { new.add(files.move(f, files.free(to))) } } else { new.add(files.copy(f, to)) } }; read(p); p.sel = new }
-    if c and list == none { held.paths = [] }
+    if c { l = l.filter({ it.folder() != p.path }); if list == none { held.paths = [] } }
+    carry(p, l, p.path, c)
 }
+/// Copies and moves on their way: each says how far it is and can be stopped.
+state ways = []
+func carry(p, l, to, cut) {
+    if l.empty { return }
+    let w = [id: uuid(), n: l.count, name: l[0].name(), to: to.name(), cut: cut, done: 0, total: 0, since: now(), speed: 0]; ways.add(w)
+    try { let new = files.carry(l, to, cut: cut, id: w.id); ways.remove(w); refresh(); if p.path == to { p.sel = new } }
+    catch e { ways.remove(w); refresh(); alert("Something went wrong", t(str(e)), symbol: "warning-circle") }
+}
+func waysLook() {
+    for w in ways { let k = files.carried(w.id); if k != none { let d = max(0.1, now() - w.since); w.done = k.done; w.total = k.total; w.speed = k.done / d } }
+    let l = ways.filter { it.total > 0 and now() - it.since > 1 }
+    if l.empty { if live_ { live_ = false; app.live(none) } } else { live_ = true; let w = l[0]; app.live(kind: "download", title: wayName(w), sub: w.done.bytes() + " / " + w.total.bytes(), at: w.done / w.total, of: 1) }
+}
+var live_ = false
+func wayName(w) { return w.n == 1 ? t(w.cut ? "Moving “{}”" : "Copying “{}”", w.name) : t(w.cut ? "Moving {} items" : "Copying {} items", w.n) }
+func wayLeft(w) { let s = w.speed > 0 ? (w.total - w.done) / w.speed : 0; return w.done.bytes() + " / " + w.total.bytes() + (now() - w.since > 3 and s > 0 ? " · " + (s < 60 ? t("less than a minute left") : t("{} min left", ceil(s / 60))) : "") }
+every 0.4 { if not ways.empty or live_ { waysLook() } }
 /// Something is let go on top of `f`: into it, if it is a folder; else into the folder that is shown.
 func letGo(p, f, d) { if f.dir { paste(at(f.path), d.lines(), true); read(p) } else if p.path != "apps:" { paste(p, d.lines(), true) } }
 func duplicate(p) { act { let new = []; for f in p.sel { new.add(files.copy(f, f)) }; read(p); p.sel = new } }
@@ -125,16 +146,19 @@ func findDisks() {
     } }
     if o.json() != disks.json() { disks = o }
 }
-func openDisk(p, d) {
-    if d.at == none { try { board.root("disk.open", [part: d.dev]) } catch e { return alert("This disk cannot be opened", t(e), symbol: "hard-drives") }; findDisks(); let n = disks.find { it.dev == d.dev }; if n == none or n.at == none { return }; return go(p, n.at) }
+func openDisk(p, d, word = "") {
+    if d.at == none { try { board.root("disk.open", [part: d.dev, word: word]) } catch e { if e == "Incorrect password" { asked = [p: p, d: d, word: "", wrong: word != ""]; return }; return alert("This disk cannot be opened", t(e), symbol: "hard-drives") }; findDisks(); let n = disks.find { it.dev == d.dev }; if n == none or n.at == none { return }; return go(p, n.at) }
     go(p, d.at)
 }
 func eject(d) { try { board.root("disk.shut", [part: d.dev]); notify("The disk can be safely removed", d.name, symbol: "eject.fill") } catch e { alert("The disk is still being used", t(e), symbol: "eject") }; for p in places { if p.path.starts(d.at) { go(p, files.path("~")) } }; findDisks() }
 
 on start { spawn { findDisks() }; spawn { apps = (try board.ask("apps")) ?? [] } }
-on open(l) { for f in l { if f.starts("info:") or f.starts("look:") { let i = files.info(f.slice(5)); if i != none { open(f.starts("info:") ? "info" : "look", i) }; continue }; let i = files.info(f); if i != none { let p = window_(i.dir ? f : f.folder()); if not i.dir { p.sel = [f] } } } }
+on open(l) { for f in l {
+    // (the desktop has something large to copy: no window for that, only how far it is)
+    if f.starts("carry:") { let q = f.slice(6).json(); app.stay(true); spawn { carry(Place(path: q.to), q.l, q.to, q.cut); app.stay(false); if places.empty and ways.empty { app.quit() } }; continue }
+     if f.starts("info:") or f.starts("look:") { let i = files.info(f.slice(5)); if i != none { open(f.starts("info:") ? "info" : "look", i) }; continue }; let i = files.info(f); if i != none { let p = window_(i.dir ? f : f.folder()); if not i.dir { p.sel = [f] } } } }
 on reopen { window_(files.path("~")) }
-every 2 { for p in places { let i = files.info(p.path); if p.found == none and i != none and i.time != p.stamp and p.rename == none { read(p, true) } } }
+every 2 { for p in places { if p.path == "apps:" { continue }; let i = files.look(p.path); if p.found == none and i != none and i.time != p.stamp and p.rename == none { read(p, true) } } }
 every 6 { findDisks() }
 
 menu "File" {

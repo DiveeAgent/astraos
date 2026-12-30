@@ -119,6 +119,11 @@ impl Board {
     /// The files that were copied, if it was files.
     fn clip_files(&self) -> Vec<String> { crate::goods::files(&self.clip) }
     pub fn desk_up(&mut self) { if let Some((p, _, more)) = self.desk.press.take() { if !more { self.desk.sel = [p].into(); } } self.desk.band = None; self.dirty = true; }
+    /// What takes its time is copied by Files, which tells how far it is.
+    fn large(&mut self, l: Vec<PathBuf>, to: &Path, cut: bool) -> bool {
+        use std::os::unix::fs::MetadataExt; let on = std::fs::metadata(to).map(|m| m.dev()).ok(); let mut n = 0u64; for p in &l { if let Ok(m) = std::fs::metadata(p) { if cut && Some(m.dev()) == on { continue; } n += if m.is_dir() { 1 << 26 } else { m.len() }; } } if n < 1 << 26 { return false; }
+        self.start_with("files", &format!("carry:{}", serde_json::json!({ "l": l, "to": to, "cut": cut }))); true
+    }
     /// Something was let go over the desktop: a thing of ours finds another place, one from elsewhere comes to lie here.
     pub fn desk_drop(&mut self, x: f32, y: f32, what: &str) {
         let from = self.desk.drag.take(); let into = self.desk.over.take().and_then(|i| self.desk.list.get(i)).map(|t| PathBuf::from(&t.path)); if !self.conf.desk_icons { return; } let (a, cols, rows) = self.desk_grid(); let cell = |x: f32, y: f32| [((a.right() - x) / CW).floor().clamp(0.0, (cols - 1) as f32) as i32, ((y - a.y) / CH).floor().clamp(0.0, (rows - 1) as f32) as i32]; let copy = self.mods[0] || self.foreign;
@@ -130,7 +135,7 @@ impl Board {
         }
         // (files come to where they were let go)
         let d = into.clone().unwrap_or_else(folder); let mut full: BTreeSet<[i32; 2]> = self.desk.list.iter().filter(|t| !t.gone).filter_map(|t| self.desk.spots.get(&t.name).copied()).collect(); let mut go = vec![]; for p in l { if p.parent() == Some(&d) || p == d || d.starts_with(&p) { continue; } let to = free(&d, &p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()); if into.is_none() { let s = near(cell(x, y), cols, rows, &full); full.insert(s); if let Some(n) = to.file_name() { self.desk.spots.insert(n.to_string_lossy().into_owned(), s); } } go.push((p, to)); }
-        if go.is_empty() { return; } self.desk.keep(); self.desk.sel = go.iter().map(|g| g.1.display().to_string()).collect(); self.desk.soon(self.now); self.host.job(move || for (p, to) in go { bring(&p, &to, copy); });
+        if go.is_empty() { return; } self.desk.keep(); self.desk.sel = go.iter().map(|g| g.1.display().to_string()).collect(); self.desk.soon(self.now); if self.large(go.iter().map(|g| g.0.clone()).collect(), &d, !copy) { return; } self.host.job(move || for (p, to) in go { bring(&p, &to, copy); });
     }
 
     fn desk_sorts(&self, a: &mut Acts) -> Item { let now = self.conf.desk_sort.clone(); let mut one = |k: &str, n: &str| item(&t(n), a.on(Msg::Conf("desk_sort".into(), k.into()))).on(now == k); let v = vec![one("none", "None"), line(), one("name", "Name"), one("kind", "Kind"), one("date", "Date"), one("size", "Size")]; item(&t("Sort By"), 0).sym("sort-ascending").sub(v) }
@@ -158,6 +163,7 @@ impl Board {
             D::Trash => { let mut k = 0; for p in &l { k += crate::host::trash(p) as usize; } if k > 0 { crate::sound::play("trash"); } self.desk.sel.clear(); self.desk.soon(now); self.desk.next = 0.0; self.desk_look(); }
             D::Bin(p) => { if crate::host::trash(&p) { crate::sound::play("trash"); } self.fold.pane.show(false); }
             D::Petal => self.petal_open(l), D::Copy => if !l.is_empty() { self.copy(l.join("\n")); },
+            D::Paste if { let l: Vec<PathBuf> = self.clip_files().iter().map(PathBuf::from).collect(); self.large(l, &folder(), false) } => {}
             D::Paste => { let g: Vec<(PathBuf, PathBuf)> = self.clip_files().iter().map(|p| (PathBuf::from(p), free(&folder(), p.rsplit('/').next().unwrap_or("")))).collect(); self.desk.sel = g.iter().map(|g| g.1.display().to_string()).collect(); self.desk.soon(now); self.host.job(move || for (p, to) in g { bring(&p, &to, true); }); }
             D::Tidy => { let mut l: Vec<&Thing> = self.desk.list.iter().filter(|t| !t.gone).collect(); l.sort_by(|a, b| (a.at.to[0] as i32, b.at.to[1] as i32).cmp(&(b.at.to[0] as i32, a.at.to[1] as i32)).reverse()); let rows = self.desk_grid().2; self.desk.spots = l.iter().enumerate().map(|(i, t)| (t.name.clone(), [i as i32 / rows, i as i32 % rows])).collect(); self.desk.keep(); self.desk_lay(); }
             D::Pile(k) => { if !self.desk.open.remove(k) { self.desk.open.insert(k); } self.desk_lay(); }

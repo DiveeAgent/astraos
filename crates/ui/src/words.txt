@@ -221,6 +221,10 @@ files.pick(kinds:, many:, folder:)	The person chooses
 files.save(name)	The person says where to save
 files.copy(from, to)	Copies
 files.move(from, to)	Moves, or gives another name
+files.carry(list, to:, cut:, id:)	Copies or moves many, and can be asked how far it is
+files.carried(id)	How far that is: done total, or none
+files.stop(id)	Stops it; what is whole stays
+files.look(path)	Like files.info, for a disk that may be slow
 files.delete(path)	Deletes for ever
 files.trash(path)	Into the trash
 files.make(folder)	A new folder
