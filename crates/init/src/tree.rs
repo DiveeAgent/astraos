@@ -298,11 +298,13 @@ impl<'a> Copy<'a> {
 }
 
 
+#[cfg(test)]
 struct FlakyReader {
     input: std::io::Cursor<Vec<u8>>,
     fail_once: bool,
 }
 
+#[cfg(test)]
 impl Read for FlakyReader {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
         if self.fail_once {
@@ -313,12 +315,14 @@ impl Read for FlakyReader {
     }
 }
 
+#[cfg(test)]
 struct FlakyWriter {
     output: Vec<u8>,
     fail_once: bool,
     max_write: usize,
 }
 
+#[cfg(test)]
 impl Write for FlakyWriter {
     fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
         if self.fail_once {
@@ -355,16 +359,20 @@ fn transient_io_errors_are_retried_without_losing_bytes() {
     assert_eq!(writer.output, expected);
 }
 
+#[cfg(test)]
 struct DeniedReader;
 
+#[cfg(test)]
 impl Read for DeniedReader {
     fn read(&mut self, _buffer: &mut [u8]) -> io::Result<usize> {
         Err(io::Error::new(io::ErrorKind::PermissionDenied, "read denied"))
     }
 }
 
+#[cfg(test)]
 struct DeniedWriter;
 
+#[cfg(test)]
 impl Write for DeniedWriter {
     fn write(&mut self, _buffer: &[u8]) -> io::Result<usize> {
         Err(io::Error::new(io::ErrorKind::PermissionDenied, "write denied"))
