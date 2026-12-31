@@ -40,6 +40,9 @@ fn ours(n: u16) -> bool { matches!(n >> 5, UI | LARGE..ROUND) }
 pub const CLOCKS: [(&str, &str, u16, u16); 12] = [("Poppins", "Poppins", 100, 900), ("Inter", "Inter", 100, 900), ("Outfit", "Outfit", 100, 900), ("Quicksand", "Quicksand", 300, 700), ("Nunito", "Nunito", 200, 900), ("Space Grotesk", "SpaceGrotesk", 300, 700), ("Oswald", "Oswald", 200, 700), ("Unbounded", "Unbounded", 200, 900), ("Orbitron", "Orbitron", 400, 900), ("JetBrains Mono", "JetBrainsMono", 100, 800), ("Playfair Display", "PlayfairDisplay", 400, 900), ("Bitter", "Bitter", 100, 900)];
 /// The number of such letters, for `Style::face` (0: there are none of that name).
 pub fn clock_face(name: &str) -> u8 { CLOCKS.iter().position(|c| c.0 == name).map_or(0, |i| i as u8 + 1) }
+/// The letters that the person has chosen for everything (0: each part has the ones it was made with).
+static ALL: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+pub fn letters_of(face: u8) { ALL.store(face, std::sync::atomic::Ordering::Relaxed); }
 const CLOCK: u16 = 512;
 /// The same sign is written a little differently in Japan, Korea and China:
 /// our font has all of them, one after the other. Which one is used.
@@ -165,7 +168,7 @@ fn shape_part(s: &str, off: usize, face_n: u16, ink: u8, lev: u8, st: &Style, ou
     if lev & 1 == 1 { let mut v: Vec<Shaped> = out.drain(first..).collect(); while let Some(l) = v.last() { let at = l.at; let k = v.iter().rposition(|x| x.at != at).map_or(0, |k| k + 1); out.extend(v.drain(k..)); } }
 }
 fn shape(s: &str, off: usize, st: &Style, parts: &[Part], levels: &[unicode_bidi::Level]) -> Vec<Shaped> {
-    let mut out = Vec::new(); let main = |w: u16, it: bool, one: bool| if st.face > 0 { (CLOCK + st.face as u16 - 1) << 5 | ((w.clamp(100, 900) - 100) as f32 * 31.0 / 800.0).round() as u16 } else { (if st.mono || one { MONO } else if st.round { ROUND } else { cut(st.size) }) << 5 | ((it as u16) << 4) | (w / 100).clamp(1, 9) - 1 };
+    let mut out = Vec::new(); let main = |w: u16, it: bool, one: bool| if st.face > 0 && !one { (CLOCK + st.face as u16 - 1) << 5 | ((w.clamp(100, 900) - 100) as f32 * 31.0 / 800.0).round() as u16 } else { (if st.mono || one { MONO } else if st.round { ROUND } else { cut(st.size) }) << 5 | ((it as u16) << 4) | (w / 100).clamp(1, 9) - 1 };
     let part = |at: usize| parts.iter().find(|p| at < p.end).map_or((0, main(st.weight, st.italic, false)), |p| (p.ink, main(p.weight.unwrap_or(st.weight), p.italic || st.italic, p.mono)));
     let mut cur: Option<(usize, u8, u16, u8)> = None; let mut it = s.char_indices().peekable();
     while let Some((i, c)) = it.next() {
@@ -181,10 +184,11 @@ fn shape(s: &str, off: usize, st: &Style, parts: &[Part], levels: &[unicode_bidi
 /// Text ready to be drawn; asked for again, it is there already.
 pub fn text(s: &str, st: &Style, lay: &Lay) -> Arc<Text> { rich(s, st, lay, &[]) }
 pub fn rich(s: &str, st: &Style, lay: &Lay, parts: &[Part]) -> Arc<Text> {
+    let own = ALL.load(std::sync::atomic::Ordering::Relaxed); let mut st = *st; if own > 0 && st.face == 0 && !st.mono { st.face = own; } let st = &st;
     type Cache = HashMap<u64, (Arc<Text>, u32)>;
     static C: OnceLock<Mutex<(Cache, u32)>> = OnceLock::new();
     let mut h = crate::list::H(s.len() as u64); for c in s.as_bytes().chunks(8) { let mut b = [0u8; 8]; b[..c.len()].copy_from_slice(c); h.u(u64::from_le_bytes(b)); }
-    h.f(st.size).u(st.weight as u64 | (st.mono as u64) << 16 | (st.italic as u64) << 17 | (st.digits as u64) << 18 | (lay.align as u64) << 20 | (lay.lines as u64) << 24).f(st.track).f(st.lead).f(lay.width);
+    h.f(st.size).u(st.weight as u64 | (st.mono as u64) << 16 | (st.italic as u64) << 17 | (st.digits as u64) << 18 | (lay.align as u64) << 20 | (lay.lines as u64) << 24 | (st.face as u64) << 40).f(st.track).f(st.lead).f(lay.width);
     for p in parts { h.u(p.end as u64 | (p.ink as u64) << 40 | (p.italic as u64) << 48 | (p.mono as u64) << 49).u(p.weight.unwrap_or(0) as u64); }
     let m = C.get_or_init(Default::default);
     { let mut g = m.lock().unwrap(); g.1 += 1; let now = g.1; if let Some(t) = g.0.get_mut(&h.0) { if t.0.src.0 == s && t.0.st == *st && t.0.src.1 == *lay && t.0.src.2 == parts { t.1 = now; return t.0.clone(); } } }

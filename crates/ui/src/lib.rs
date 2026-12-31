@@ -76,7 +76,7 @@ impl Ui {
     /// The natural size, no larger than this.
     pub fn wants(&mut self, w: f32, h: f32) -> [f32; 2] { let _l = gfx::Letters::round(self.round); let s = self.root.as_mut().map_or([0.0; 2], |r| r.measure([w, h])); self.waits |= gfx::assets::missed(); s }
     pub fn resize(&mut self, w: f32, h: f32, anim: bool) { let _l = gfx::Letters::round(self.round); if (w, h) != (self.w, self.h) || !self.seen { self.w = w; self.h = h; self.place(anim); } }
-    pub fn retheme(&mut self, t: Theme) { let t = Theme { quiet: !self.round, ..t }; if t != self.theme { self.theme = t; self.dirty = true; } }
+    pub fn retheme(&mut self, t: Theme) { let t = Theme { quiet: !self.round, ..t }; if t != self.theme { let new = t.letters != self.theme.letters; self.theme = t; self.dirty = true; if new { if let Some(r) = &mut self.root { forget(r); } self.place(false); } } }
     fn emit(&mut self, act: Act, val: Val) { if act != 0 { self.out.push(Out::Event(Event { act, val })); } }
     fn autofocus(&mut self) {
         fn find(n: &Node, fresh: bool) -> Option<u32> { if n.gone { return None; } if n.m.focus && (fresh || n.tr.goal() == 1.0) { return Some(writes(n).unwrap_or(n.id)); } n.kids.iter().rev().find_map(|k| find(k, fresh)) }

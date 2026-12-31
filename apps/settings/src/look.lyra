@@ -15,7 +15,11 @@ component looks() { leaf("Appearance", none) {
         setting("Speed", symbol: "wind", color: hue.teal) { segment([[id: 0.7, name: "Calm"], [id: 1, name: "Normal"], [id: 1.5, name: "Fast"]], conf.speed) { v in put("speed", v) }.width(230) }
         setting("Reduce motion", symbol: "person-simple-walk", color: hue.green, sub: "Replace movement with simple fades") { toggle(conf.calm) { v in put("calm", v) } }
     }
+    group("Letters") { grid(min: 122, gap: 8) { for f in [""].addAll(CLOCKS.map({ it.id }).filter({ not (it in ["Orbitron", "Unbounded", "Oswald"]) })) { let on = (conf.letters ?? "") == f
+        column(gap: 3, align: .center) { let x = text("Aa", 25).weight(500).leading(1.2).color(on ? .accent : .text); if f == "" { x } else { text("Aa", 25).font(f).weight(500).leading(1.2).color(on ? .accent : .text) }; text(f == "" ? t("Standard") : f, 11.5).color(on ? .text : .text2).lines(1) }.padding(x: 6, y: 10).fillWidth().round(9).background(on ? .press : .field).border(on ? .accent : .clear, on ? 1.5 : 0).press(0.95).onTap { put("letters", f) }.id("l" + f)
+    } }.padding(12) }
     group("Transparency") {
+        setting("Style", symbol: "drop-half.fill", color: hue.blue, sub: "The dock, the bar, menus and panels") { segment([[id: "glass", name: "Glass"], [id: "blur", name: "Classic blur"]], conf.glass ?? "glass") { v in put("glass", v) }.width(230).disabled(conf.solid) }
         setting("Reduce transparency", symbol: "square-half.fill", color: hue.grey, sub: "Use solid colours instead of blurred backgrounds") { toggle(conf.solid) { v in put("solid", v) } }
     }
 } }

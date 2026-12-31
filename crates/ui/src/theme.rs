@@ -5,8 +5,9 @@ use gfx::{black, hex, white, Color, Look, Paint};
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Theme { pub dark: bool, pub accent: Color, /// less glass, for eyes that want calm
     pub solid: bool, /// the colours of windows and apps, softer than those of the desktop itself (`Ui::round`)
-    pub quiet: bool }
-impl Default for Theme { fn default() -> Self { Theme { dark: true, accent: hex(0xff0084), solid: false, quiet: false } } }
+    pub quiet: bool, /// blurred as it used to be, without the light at the edges; the letters of everything (`gfx::letters_of`)
+    pub flat: bool, pub letters: u8 }
+impl Default for Theme { fn default() -> Self { Theme { dark: true, accent: hex(0xff0084), solid: false, quiet: false, flat: false, letters: 0 } } }
 
 impl Theme {
     pub fn tone(&self, t: Tone) -> Color {
@@ -34,6 +35,7 @@ impl Theme {
         }
     }
     pub fn look(&self, g: Glass) -> Look {
+        if self.flat && !self.solid { let l = Theme { flat: false, ..*self }.look(g); return Look { blur: l.blur * 1.25, sat: 1.25, gain: 1.0, tint: l.tint.with_a((l.tint.a() + 0.16).min(0.94)) }; }
         let t = |t: Tone| if self.solid { self.tone(t).with_a(0.96) } else { self.tone(t) };
         match g {
             Glass::Side => Look { blur: 34.0, sat: 1.7, gain: 1.0, tint: if self.solid { self.side().with_a(0.96) } else { self.side() } }, Glass::Panel => Look { blur: 34.0, sat: 1.8, gain: 1.0, tint: t(Tone::Panel) }, 
@@ -44,7 +46,7 @@ impl Theme {
         }
     }
     /// The light along the edge of glass: it falls from above.
-    pub fn rim(&self) -> Paint { if self.dark { Paint::Linear((0.0, 0.0), (0.0, 1.0), vec![(0.0, white(0.34)), (0.35, white(0.12)), (1.0, white(0.09))]) } else { Paint::Linear((0.0, 0.0), (0.0, 1.0), vec![(0.0, white(0.95)), (0.4, white(0.45)), (1.0, black(0.06))]) } }
+    pub fn rim(&self) -> Paint { if self.flat { return Paint::One(if self.dark { white(0.11) } else { black(0.08) }); } if self.dark { Paint::Linear((0.0, 0.0), (0.0, 1.0), vec![(0.0, white(0.34)), (0.35, white(0.12)), (1.0, white(0.09))]) } else { Paint::Linear((0.0, 0.0), (0.0, 1.0), vec![(0.0, white(0.95)), (0.4, white(0.45)), (1.0, black(0.06))]) } }
     pub fn hair(&self) -> Color { if self.dark { black(0.55) } else { black(0.13) } }
     /// Colours of a program's text: nothing, word of the language, name of a
     /// kind, text, number, remark, call, sign.

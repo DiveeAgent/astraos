@@ -9,7 +9,8 @@ pub enum Shade { Light, #[default] Dark, Auto }
 #[serde(default)]
 pub struct Conf {
     pub shade: Shade, pub accent: String, /// own, dark, clear or tint
-    pub icons: String, pub wallpaper: String, pub solid: bool, pub calm: bool, pub speed: f32, /// how soft everything is: ASTRA Bubble Motion
+    pub icons: String, /// pictures that somebody gave to apps; "glass" or "blur"; the letters of everything ("": as it was made)
+    pub app_icons: std::collections::BTreeMap<String, String>, pub glass: String, pub letters: String, pub wallpaper: String, pub solid: bool, pub calm: bool, pub speed: f32, /// how soft everything is: ASTRA Bubble Motion
     pub bubbles: f32, pub scale: f32,
     pub dock: Vec<String>, pub dock_size: f32, pub dock_zoom: f32, pub dock_hide: bool, /// it makes room only for a window that would lie on it; numbers of what is new on the icons
     /// where the dock is: "bottom", "left" or "right"
@@ -63,7 +64,7 @@ pub struct Conf {
 impl Default for Conf {
     fn default() -> Conf {
         let s = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        Conf { shade: Shade::Dark, accent: "#ff0084".into(), icons: "own".into(), wallpaper: "wallpaper".into(), solid: false, calm: false, speed: 1.0, bubbles: 1.0, scale: 0.0,
+        Conf { shade: Shade::Dark, accent: "#ff0084".into(), icons: "own".into(), app_icons: Default::default(), glass: "glass".into(), letters: String::new(), wallpaper: "wallpaper".into(), solid: false, calm: false, speed: 1.0, bubbles: 1.0, scale: 0.0,
             dock: s(&["files", "browser", "mail", "mechat", "photos", "music", "calendar", "notes", "weather", "market", "settings"]), dock_size: 56.0, dock_zoom: 0.55, dock_hide: false, dock_side: "bottom".into(), dock_smart: false, badges: true, bar_hide: false, bar_look: "glass".into(), dock_way: "flow".into(), login: vec![], widgets: s(&["weather-small", "calendar"]), bar_percent: false,
             lang: "en".into(), region: "US".into(), zone: "America/New_York".into(), keys: "us".into(), layouts: vec![], h24: false, city: "New York".into(), place: [40.71, -74.01],
             mode: String::new(), screens: String::new(), screen_main: String::new(), screen_lay: Default::default(), screen_modes: Default::default(), screen_tint: Default::default(), hdr: false, hdr_white: crate::hdr::WHITE, focus: false, night: false, night_warm: 0.5, sound_ui: true, natural: true, tap_click: true, right_corner: true, mouse_speed: 0.5, mouse_flat: false, close_ends: true, cursor: String::new(), cursor_color: String::new(), screen_battery: 300, screen_plugged: 600, sleep_battery: 900, sleep_plugged: 0, finger: true, lock_wait: 0, lid_battery: "sleep".into(), lid_plugged: "sleep".into(), power_key: "ask".into(), saver: "flow".into(), saver_after: 300,
