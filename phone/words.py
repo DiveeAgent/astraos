@@ -2,9 +2,9 @@
 """Is everything that MyAstra says there in every language?
 
     python3 phone/words.py          what is missing, and what nobody says any more
-    python3 phone/words.py FILE     puts lines in: "English = it | es | fr | de | pt | ru | uk | ja | ko | zh" """
+    python3 phone/words.py FILE     puts lines in: "English = it | es | fr | de | pt | ru | uk | ja | ko | zh | tr" """
 import glob, os, re, sys
-HERE = os.path.dirname(os.path.abspath(__file__)); L = ["it", "es", "fr", "de", "pt", "ru", "uk", "ja", "ko", "zh"]
+HERE = os.path.dirname(os.path.abspath(__file__)); L = ["it", "es", "fr", "de", "pt", "ru", "uk", "ja", "ko", "zh", "tr"]
 code = "".join(open(f).read() for f in glob.glob(HERE + "/app/src/main/kotlin/**/*.kt", recursive=True)); said = {s for s in re.findall(r'"((?:[^"\\]|\\.)*)"', code)}; used = {s for s in re.findall(r'\bt\("((?:[^"\\]|\\.)*)"', code)} | {s for m in re.findall(r"\bt\(if \([^\n]*?\) \"([^\"]*)\" else \"([^\"]*)\"", code) for s in m} | set(re.findall(r'Triple\("[a-z]+", "([^"]+)", Notif', code))
 used = {s.replace('\\"', '"') for s in used}; said = {s.replace('\\"', '"') for s in said}; used -= {"PetalDrop"}
 def read(l): return dict(x.split(" = ", 1) for x in open(f"{HERE}/lang/{l}.txt").read().split("\n") if " = " in x and not x.startswith("#"))

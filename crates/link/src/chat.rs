@@ -58,7 +58,8 @@ struct State { who: String, on: bool, card: Value, rooms: BTreeMap<String, Room>
 #[serde(default)]
 struct Job { chat: String, id: String, body: Value, files: Vec<Value>, at: u64, /// it did not go: why
     bad: String }
-pub struct Chat { me: Me, ids: Ids, dir: PathBuf, say: Say, st: Mutex<State>, bell: Condvar, pen: Mutex<Option<Pen>>, going: AtomicBool, /// what is on the screen: nothing is told of it
+pub struct Chat { me: Me, ids: Ids, dir: PathBuf, say: Say, st: Mutex<State>, bell: Condvar, pen: Mutex<Option<Pen>>, /// this device is in use; who of the others is there
+    here: AtomicBool, there: Mutex<HashMap<String, Value>>, going: AtomicBool, /// what is on the screen: nothing is told of it
     seen: Mutex<String>, busy: Mutex<HashSet<String>>, again: AtomicBool, turn: Mutex<()> }
 
 /// What was said becomes what is shown: reactions, changes and votes go to the
@@ -92,7 +93,7 @@ impl Chat {
         let _ = std::fs::create_dir_all(dir.join("log")); for d in ["files", "thumbs", "faces"] { let _ = std::fs::create_dir_all(dir.join(d)); } { use std::os::unix::fs::PermissionsExt; let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)); }
         for c in st.rooms.keys() { let mut l = vec![]; let mut at = 0; if let Ok(f) = std::fs::File::open(dir.join("log").join(format!("{c}.jsonl"))) { for x in std::io::BufReader::new(f).lines().map_while(Result::ok) { let Ok(e) = serde_json::from_str::<Value>(&x) else { continue }; let n = e["seq"].as_u64().unwrap_or(0); if n <= at { continue; } at = n; fold(&mut l, e); } } st.logs.insert(c.clone(), l); st.at.insert(c.clone(), at); }
         for j in st.out.clone() { if let Some(l) = st.logs.get_mut(&j.chat) { fold(l, waiting(&me.id, &j)); } }
-        let c = Arc::new(Chat { me, ids, dir, say, st: Mutex::new(st), bell: Condvar::new(), pen: Default::default(), going: AtomicBool::new(true), seen: Default::default(), busy: Default::default(), again: Default::default(), turn: Default::default() });
+        let c = Arc::new(Chat { me, ids, dir, say, st: Mutex::new(st), bell: Condvar::new(), pen: Default::default(), here: Default::default(), there: Default::default(), going: AtomicBool::new(true), seen: Default::default(), busy: Default::default(), again: Default::default(), turn: Default::default() });
         for big in [false, true] { let w = Arc::downgrade(&c); std::thread::spawn(move || { let mut wait = 1; while let Some(c) = w.upgrade() { if !c.going.load(SeqCst) { return; } match c.push(big) { Some(true) => wait = 1, Some(false) => { drop(c); std::thread::sleep(Duration::from_secs(wait)); wait = (wait * 2).min(30); } None => c.rest() } } }); } c
     }
     /// The account goes from this computer. `wipe`: and what was said with it.
@@ -103,7 +104,9 @@ impl Chat {
     fn api(&self, p: &str, v: Value) -> Result<Value, String> { self.me.call("POST", &format!("/api/chat/{p}"), Some(&v)) }
 
     // ---- the line to the server
-    pub fn line(self: &Arc<Self>, p: Option<Pen>) { let on = p.is_some(); *self.pen.lock().unwrap() = p; if on { let c = self.clone(); std::thread::spawn(move || c.look()); } }
+    pub fn line(self: &Arc<Self>, p: Option<Pen>) { let on = p.is_some(); *self.pen.lock().unwrap() = p; if on { if self.here.load(SeqCst) { self.am_here(); } let c = self.clone(); std::thread::spawn(move || c.look()); } }
+    fn am_here(&self) { if let Some(p) = self.pen.lock().unwrap().as_ref() { p.json(&json!({ "t": "chat.here", "on": self.here.load(SeqCst) })); } }
+    fn around(&self, v: &Value) { self.there.lock().unwrap().insert(s(v, "who").into(), json!({ "on": v["on"] == true, "pc": v["pc"] == true, "at": v["at"].as_u64().unwrap_or(0) })); }
     /// Something came over it. True: it was for us.
     pub fn hear(self: &Arc<Self>, v: &Value) -> bool {
         let t = s(v, "t"); if t != "chat" && !t.starts_with("chat.") { return false; } let chat = s(v, "chat").to_string();
@@ -112,6 +115,7 @@ impl Chat {
             "chat.list" => { let c = self.clone(); std::thread::spawn(move || c.look()); }
             "chat.read" => { { let mut st = self.st.lock().unwrap(); if let Some(r) = st.rooms.get_mut(&chat) { r.view["read"] = v["read"].clone(); } self.keep(&st); } self.tell("read", json!({ "chat": chat })); }
             "chat.mark" => { { let mut st = self.st.lock().unwrap(); if let Some(p) = st.rooms.get_mut(&chat).and_then(|r| r.view["people"].as_array_mut()?.iter_mut().find(|p| p["id"] == v["who"])) { p["seen"] = v["seen"].clone(); p["got"] = v["got"].clone(); } } self.tell("mark", json!({ "chat": chat, "who": v["who"], "seen": v["seen"], "got": v["got"] })); }
+            "chat.here" => { self.around(v); self.tell("here", json!({ "who": v["who"], "on": v["on"], "pc": v["pc"], "at": v["at"] })); }
             "chat.typing" => self.tell("typing", json!({ "chat": chat, "who": v["who"], "on": v["on"] })), _ => {}
         } true
     }
@@ -119,7 +123,7 @@ impl Chat {
     pub fn look(self: &Arc<Self>) { if self.again.swap(true, SeqCst) { return; } let _one = self.turn.lock().unwrap(); self.again.store(false, SeqCst); if let Err(e) = self.look_() { if !away(&e) { eprintln!("astra-link: chat: {e}"); } } }
     fn look_(self: &Arc<Self>) -> Result<(), String> {
         if !self.st.lock().unwrap().on { let v = self.me.call("GET", "/api/chat/me", None)?; if v["on"] != true { return Ok(()); } let mut st = self.st.lock().unwrap(); st.on = true; st.card = v; }
-        let v = self.me.call("GET", "/api/chat/list", None)?; let mut faces = vec![]; let mut todo = vec![]; {
+        let v = self.me.call("GET", "/api/chat/list", None)?; self.there.lock().unwrap().clear(); for h in v["here"].as_array().into_iter().flatten() { self.around(h); } let mut faces = vec![]; let mut todo = vec![]; {
             let mut st = self.st.lock().unwrap(); let st = &mut *st;
             for (i, c) in v["people"].as_object().into_iter().flatten() { if !proved(c) { eprintln!("astra-link: chat: a card that is not right"); continue; } self.met(st, c); let _ = i; }
             for (i, p) in &st.people { let f = s(p, "face"); if !f.is_empty() && !self.dir.join("faces").join(f).exists() { faces.push((i.clone(), f.to_string())); } }
@@ -175,7 +179,7 @@ impl Chat {
     fn about(&self, st: &State, c: &str) -> Value {
         let r = &st.rooms[c]; let l = st.logs.get(c); let last = l.and_then(|l| l.iter().rev().find(|m| m["t"] != "gone" && (word(m) || m["what"] != "new"))).map(|m| { let mut m = self.show(c, m); if let Some(o) = m.as_object_mut() { for k in ["was", "strokes", "link", "wave"] { o.remove(k); } } m }); let mut v = r.view.clone(); v["title"] = r.info["title"].clone(); v["pic"] = r.info["pic"].clone(); v["own"] = r.own.clone(); v["last"] = last.unwrap_or(Value::Null); v["unread"] = self.unread(st, c).into(); v
     }
-    fn faces(&self, st: &State) -> Value { st.people.iter().map(|(i, p)| { let f = s(p, "face"); let f = self.dir.join("faces").join(if f.is_empty() { "-" } else { f }); (i.clone(), json!({ "id": i, "name": p["name"], "face": if f.exists() { json!(f) } else { json!("") }, "mail": p["mail"], "sure": p["sure"] == true, "changed": p["changed"] == true })) }).collect::<serde_json::Map<_, _>>().into() }
+    fn faces(&self, st: &State) -> Value { let there = self.there.lock().unwrap(); st.people.iter().map(|(i, p)| { let f = s(p, "face"); let f = self.dir.join("faces").join(if f.is_empty() { "-" } else { f }); (i.clone(), json!({ "id": i, "name": p["name"], "face": if f.exists() { json!(f) } else { json!("") }, "mail": p["mail"], "sure": p["sure"] == true, "changed": p["changed"] == true, "here": there.get(i) })) }).collect::<serde_json::Map<_, _>>().into() }
 
     // ---- what goes out
     fn new_id() -> String { keys::b64(&keys::random::<12>()).replace(['-', '_'], "x") }
@@ -218,9 +222,9 @@ impl Chat {
         let chat = s(w, "chat").to_string(); let yes = Ok(json!(true));
         match what {
             // who I am here, and how I can be found
-            "chat.me" => { let st = self.st.lock().unwrap(); let mut v = st.card.clone(); if !v.is_object() { v = json!({}); } v["on"] = st.on.into(); v["me"] = json!({ "id": self.me.id, "name": self.me.name, "mail": self.me.mail }); v["conf"] = st.conf.clone(); Ok(v) }
+            "chat.me" => { let st = self.st.lock().unwrap(); let mut v = st.card.clone(); if !v.is_object() { v = json!({}); } v["on"] = st.on.into(); v["me"] = json!({ "id": self.me.id, "name": self.me.name, "mail": self.me.mail }); v["conf"] = st.conf.clone(); if v["here"].is_boolean() && v["conf"].is_object() { v["conf"]["here"] = v["here"].clone(); } Ok(v) }
             "chat.start" => { let mut c = self.ids.card(&self.me.id); if let Some(f) = w["found"].as_bool() { c["found"] = f.into(); } let v = self.me.call("PUT", "/api/chat/me", Some(&c))?; { let mut st = self.st.lock().unwrap(); st.on = true; st.card = v.clone(); self.keep(&st); } self.look(); Ok(v) }
-            "chat.set" => { if w["found"].is_boolean() || w["renew"] == true { let v = self.me.call("PUT", "/api/chat/me", Some(&json!({ "found": w["found"], "renew": w["renew"] == true })))?; self.st.lock().unwrap().card = v; } let mut st = self.st.lock().unwrap(); if !st.conf.is_object() { st.conf = json!({}); } for k in ["receipts", "typing", "previews", "effects"] { if w[k].is_boolean() { st.conf[k] = w[k].clone(); } } self.keep(&st); Ok(st.conf.clone()) }
+            "chat.set" => { if w["found"].is_boolean() || w["here"].is_boolean() || w["renew"] == true { let v = self.me.call("PUT", "/api/chat/me", Some(&json!({ "found": w["found"], "here": w["here"], "renew": w["renew"] == true })))?; self.st.lock().unwrap().card = v; } let mut st = self.st.lock().unwrap(); if !st.conf.is_object() { st.conf = json!({}); } for k in ["receipts", "typing", "previews", "effects"] { if w[k].is_boolean() { st.conf[k] = w[k].clone(); } } self.keep(&st); Ok(st.conf.clone()) }
             // {mail} or {code}: one; {mails}: those of one's contacts that are here
             "chat.find" => { let v = self.api("find", w.clone())?; let l: Vec<Value> = v.as_array().cloned().unwrap_or(vec![v.clone()]); { let mut st = self.st.lock().unwrap(); for c in &l { if !proved(c) { return Err("These keys are not right".into()); } self.met(&mut st, c); let m = if s(w, "mail").is_empty() { s(c, "mail").to_string() } else { s(w, "mail").to_lowercase() }; if !m.is_empty() { if let Some(p) = st.people.get_mut(s(c, "id")) { p["mail"] = m.into(); } } } self.keep(&st); } for c in &l { let f = self.dir.join("faces").join(s(c, "face")); if !s(c, "face").is_empty() && !f.exists() { if let Ok(b) = self.me.fetch(&format!("/api/chat/face/{}", s(c, "id"))) { let _ = home::files::keep(&f, &b); } } } let st = self.st.lock().unwrap(); let all = self.faces(&st); let o: Vec<Value> = l.iter().map(|c| all[s(c, "id")].clone()).collect(); Ok(if v.is_array() { o.into() } else { o[0].clone() }) }
             "chat.list" => { let st = self.st.lock().unwrap(); let mut l: Vec<Value> = st.rooms.iter().filter(|(_, r)| !matches!(s(&r.view, "state"), "out" | "no")).map(|(c, _)| self.about(&st, c)).collect(); l.sort_by_key(|c| std::cmp::Reverse(c["last"]["time"].as_u64().max(c["made"].as_u64()))); Ok(json!({ "chats": l, "people": self.faces(&st), "me": self.me.id, "on": st.on, "no": st.rooms.iter().filter(|(_, r)| r.view["state"] == "no").map(|(c, _)| self.about(&st, c)).collect::<Vec<_>>() })) }
@@ -234,6 +238,8 @@ impl Chat {
             "chat.drop" => { let id = s(w, "id").to_string(); let seq = { let mut st = self.st.lock().unwrap(); if st.later.iter().any(|m| m["id"] == id.as_str()) { drop(st); self.api("drop", json!({ "id": id }))?; self.st.lock().unwrap().later.retain(|m| m["id"] != id.as_str()); self.tell("list", json!({})); return yes; } let m = st.logs.get(&chat).and_then(|l| l.iter().rfind(|m| m["id"] == id.as_str())).cloned().ok_or("It is not here")?; if m["seq"].is_u64() { m["seq"].clone() } else { st.out.retain(|j| j.id != id); if let Some(l) = st.logs.get_mut(&chat) { l.retain(|m| m["id"] != id.as_str()); } self.keep(&st); drop(st); self.tell("lost", json!({ "chat": chat, "id": id })); return yes; } }; self.api("drop", json!({ "chat": chat, "seq": seq })) }
             // what one sees is read, and not told any more (`only`: read, but one does not look at it)
             "chat.seen" => { if w["only"] != true { *self.seen.lock().unwrap() = chat.clone(); } if chat.is_empty() { return yes; } let (n, hide) = { let mut st = self.st.lock().unwrap(); let hide = st.conf["receipts"] == false; let at = st.at.get(&chat).copied().unwrap_or(0); let Some(r) = st.rooms.get_mut(&chat) else { return yes }; if r.view["state"] != "in" || r.view["read"].as_u64() >= Some(at) { return yes; } r.view["read"] = at.into(); let own = r.own["hide"] == true; self.keep(&st); (at, hide || own) }; self.tell("read", json!({ "chat": chat })); self.tell("count", json!({ "n": self.count() })); self.api("mark", json!({ "chat": chat, "read": n, "hide": hide })) }
+            // somebody uses this device, or not any more
+            "chat.here" => { let on = w["on"] == true; if self.here.swap(on, SeqCst) != on { self.am_here(); } yes }
             "chat.typing" => { let ok = self.st.lock().unwrap().conf["typing"] != false; if ok { if let Some(p) = self.pen.lock().unwrap().as_ref() { p.json(&json!({ "t": "chat.typing", "chat": chat, "on": w["on"] == true })); } } yes }
             "chat.turn" => { self.api("turn", json!({ "chat": chat, "to": w["to"] }))?; let to = s(w, "to"); { let mut st = self.st.lock().unwrap(); if to == "out" { st.logs.remove(&chat); st.at.remove(&chat); st.rooms.remove(&chat); st.out.retain(|j| j.chat != chat); let _ = std::fs::remove_file(self.dir.join("log").join(format!("{chat}.jsonl"))); let _ = std::fs::remove_dir_all(self.dir.join("files").join(&chat)); } else if let Some(r) = st.rooms.get_mut(&chat) { r.view["state"] = to.into(); } self.keep(&st); } self.look(); self.tell("list", json!({})); yes }
             // away from this computer, when one is not in it any more

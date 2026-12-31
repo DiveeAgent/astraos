@@ -160,7 +160,7 @@ component bubble(m, top, end, c, W) { let group = c.group; let mine = m.mine; le
     }
 }
 
-func under(c) { let w = writing(c); if not w.empty { return c.group ? t("{} is writing…", short_(w[0])) : t("writing…") }; return c.group ? t("{} people", c.people.count) : "" }
+func under(c) { let w = writing(c); if not w.empty { return c.group ? t("{} is writing…", short_(w[0])) : t("writing…") }; return c.group ? t("{} people", c.people.count) : c.state == "in" ? thereIn(other(c)) : "" }
 component head_() { let c = talk.room; let s = under(c)
     row(gap: 4) { gap(78)
         row { gap(); row(gap: 10) { chatFace(c, 34); column(gap: 0) { row(gap: 5) { text(title_(c), 14).weight(600).lines(1); if not c.group { seal(other(c)) }; if c.own?.mute == true { symbol("bell-slash.fill", 11).color(.text2) } }; if s != "" { text(s, 11.5).color(writing(c).empty ? .text2 : .accent).lines(1) } } }.padding(10, 5).round(13).hover().press(0.98).onTap { about_() }; gap() }.fillWidth()

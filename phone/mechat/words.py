@@ -2,12 +2,12 @@
 """Is everything that MeChat says on a phone there in every language?
 
     python3 phone/mechat/words.py          what is missing
-    python3 phone/mechat/words.py FILE     puts lines in: "English = it | es | fr | de | pt | ru | uk | ja | ko | zh"
+    python3 phone/mechat/words.py FILE     puts lines in: "English = it | es | fr | de | pt | ru | uk | ja | ko | zh | tr"
 
 Most words are those of the computer (assets/lang) and of MyAstra (phone/lang);
 only what neither of them says is in phone/mechat/lang."""
 import glob, os, re, sys
-HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE)); L = ["it", "es", "fr", "de", "pt", "ru", "uk", "ja", "ko", "zh"]
+HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE)); L = ["it", "es", "fr", "de", "pt", "ru", "uk", "ja", "ko", "zh", "tr"]
 def read(p): return dict(x.split(" = ", 1) for x in open(p).read().split("\n") if " = " in x and not x.startswith("#")) if os.path.exists(p) else {}
 code = "".join(open(f).read() for f in sorted(glob.glob(HERE + "/src/main/kotlin/**/*.kt", recursive=True)))
 used = {s.replace('\\"', '"') for s in re.findall(r'\b(?:t|Oops)\("((?:[^"\\]|\\.)*)"', code)} - {"code", "mail"}

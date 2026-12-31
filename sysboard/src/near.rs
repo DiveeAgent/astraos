@@ -19,7 +19,8 @@ pub struct Near { pub all: Value, pub around: bool, pub room: String, asked: Opt
     pub reply: Option<(u64, String)>, /// what went to the other devices or came from them last, and when the next goes
     pub clip: String, pub clip_at: f64, pub call: Option<Value>, /// the card of a call: 1 shown, 2 away while the app shows it
     pub card: u8, mute: bool, rang: f64, pub taking: Value, /// the phone's screen: whether it is shown, and how large it is
-    screen: Value, pics: HashMap<String, String>, names: HashMap<String, String>, /// MeChat: which conversation a notice is of, and how much was not read
+    screen: Value, pics: HashMap<String, String>, names: HashMap<String, String>, /// our own MeChat tells what was said; it knows that somebody is at the computer
+    pub mechat: bool, pub at_it: Option<bool>, /// MeChat: which conversation a notice is of, and how much was not read
     pub chats: HashMap<u32, String>, pub unread: usize, /// the sound of the phone comes out here
     pub sound: bool }
 
@@ -118,7 +119,10 @@ impl Board {
     fn hang(&mut self) { self.near.call = None; self.near.mute = false; self.near.card = 0; for t in &mut self.notes.toasts { if t.id == CALL { t.left = 0.0; } } }
     fn phone_note(&mut self, from: &str, v: &Value, quiet: bool) {
         // (a call has a card of its own)
-        if v["call"] == true && self.near.call.is_some() { return; } let key = s(v, "key"); let k = format!("phone:{}", s(v, "pkg")); let app = s(v, "app").to_string(); let id = num(key); if key.is_empty() { return; }
+        if v["call"] == true && self.near.call.is_some() { return; }
+        // (what is said in MeChat is told by the MeChat of this computer: once is enough)
+        if v["pkg"] == "it.astraos.mechat" && self.near.mechat { return; }
+        let key = s(v, "key"); let k = format!("phone:{}", s(v, "pkg")); let app = s(v, "app").to_string(); let id = num(key); if key.is_empty() { return; }
         self.near.names.insert(k.clone(), app.clone()); let pic = self.near.pics.get(&k).cloned().unwrap_or_else(|| "myastra".into()); self.apps.guest(&k, app, pic); let acts: Vec<(String, bool)> = v["acts"].as_array().into_iter().flatten().take(3).map(|a| (s(a, "title").to_string(), a["reply"] == true)).collect();
         let (title, sub, text) = (s(v, "title"), s(v, "sub"), s(v, "text")); let title = if !sub.is_empty() && sub != title { format!("{title} · {sub}") } else { title.to_string() }; let same = self.notes.list.iter().any(|e| e.app == k && e.n.id == id && e.n.title == title && e.n.text == text);
         let buttons = acts.iter().enumerate().map(|(i, a)| Item { title: a.0.clone(), on: a.1, act: 100 + i as u32, ..Default::default() }).collect(); let n = Note { id, title, text: text.into(), image: s(v, "pic").into(), buttons, tap: 9, quiet: quiet || same || v["silent"] == true, ..Default::default() };

@@ -36,7 +36,8 @@ class Msg(val v: JSONObject, val born: Long = 0) {
 }
 class Thing(val v: JSONObject) { val name = v.s("name"); val kind = v.s("kind"); val size = v.optLong("size"); val path = v.s("path"); val thumb = v.s("thumb"); val w = v.optInt("w"); val h = v.optInt("h"); val secs = v.optDouble("secs", 0.0); val film get() = kind.startsWith("video/") }
 class Seat(val id: String, val admin: Boolean, val seen: Long, val got: Long)
-class Person(val v: JSONObject) { val id = v.s("id"); val name = v.s("name"); val face = v.s("face"); val mail = v.s("mail"); val sure = v.optBoolean("sure"); val changed = v.optBoolean("changed") }
+class Person(val v: JSONObject) { val id = v.s("id"); val name = v.s("name"); val face = v.s("face"); val mail = v.s("mail"); val sure = v.optBoolean("sure"); val changed = v.optBoolean("changed")
+    /** whether they are there, whether their computer is on, and when they went: null where nobody tells */ val here = v.optJSONObject("here"); val on = here?.optBoolean("on") == true; val pc = here?.optBoolean("pc") == true; val at = here?.optLong("at") ?: 0L }
 class Room(val v: JSONObject) {
     val id = v.s("id"); val group = v.optBoolean("group"); val state = v.s("state"); val title = v.s("title"); val pic = v.s("pic"); val by = v.s("by"); val admin = v.optBoolean("admin"); val made = v.optLong("made"); val unread = v.optInt("unread"); val own: JSONObject = v.optJSONObject("own") ?: JSONObject(); val last = v.optJSONObject("last")?.let { Msg(it) }
     val people = v.l("people").map { Seat(it.s("id"), it.optBoolean("admin"), it.optLong("seen"), it.optLong("got")) }
@@ -137,6 +138,7 @@ object Hub {
         "list" -> { if (!on) me2() else refresh() }
         "read" -> { ui { Notes.gone(c) }; refresh() }
         "mark" -> refresh()
+        "here" -> ui { people[e.s("who")]?.let { p -> people = people + (p.id to Person(JSONObject(p.v.toString()).put("here", obj("on" to e.optBoolean("on"), "pc" to e.optBoolean("pc"), "at" to e.optLong("at"))))) } }
         "typing" -> ui { val l = typers[c].orEmpty().toMutableMap(); if (e.optBoolean("on")) l[e.s("who")] = now() + 7 else l.remove(e.s("who")); typers = typers + (c to l); main.postDelayed({ tidy() }, 7500) }
         "up", "down" -> { val k = e.s("id") + e.optInt("n"); val p = e.optDouble("part").toFloat(); ui { parts[k] = p } }
         "file" -> ui { val i = e.optInt("n"); val id = e.s("id"); parts.remove(id + i); val k = talk ?: return@ui; val m = k.find(id) ?: return@ui; if (k.id != c || m.files.size <= i) return@ui; val v = JSONObject(m.v.toString()); v.getJSONArray("files").getJSONObject(i).put("path", e.s("path")); put(k, Msg(v, m.born)) }
@@ -166,7 +168,7 @@ object Hub {
     fun draft(k: Talk) { val s = if (k.edit != null) k.before else k.writer.text.toString(); prefs.edit().apply { if (s.isBlank()) remove("draft ${k.id}") else putString("draft ${k.id}", s) }.apply() }
     /** What one has before the eyes counts as read, and nothing is told of it. */
     fun seen() { val c = talk?.id?.takeIf { open && page.isEmpty() } ?: ""; if (on) work.execute { runCatching { ask("chat.seen", obj("chat" to c)) } } }
-    fun look(yes: Boolean) { open = yes; if (yes) { if (signed) work.execute { runCatching { ask("wake"); if (on) Stay.go() } } } else talk?.let { draft(it) }; seen() }
+    fun look(yes: Boolean) { open = yes; if (signed) order("chat.here", obj("on" to yes)); if (yes) { if (signed) work.execute { runCatching { ask("wake"); if (on) Stay.go() } } } else talk?.let { draft(it) }; seen() }
     /** The network is another one. */
     fun wake() { work.execute { runCatching { ask("wake", obj("sure" to true)) } } }
 

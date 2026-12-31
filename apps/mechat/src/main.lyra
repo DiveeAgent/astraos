@@ -82,6 +82,7 @@ func hear(e) {
     else if e.do == "list" { if me != none and me.on != true { begin_() }; stale = true }
     else if e.do == "read" { let c = chats.find({ it.id == e.chat }); if c != none { c.unread = 0; chats = chats + [] } }
     else if e.do == "mark" { for c in [chats.find({ it.id == e.chat }), talk?.id == e.chat ? talk.room : none] { if c != none { let p = c.people.find({ it.id == e.who }); if p != none { p.seen = e.seen; p.got = e.got } } }; if talk?.id == e.chat { talk.room = talk.room.merge([:]) } }
+    else if e.do == "here" { let p = people[e.who]; if p != none { p.here = [on: e.on, pc: e.pc, at: e.at]; people = people.merge([:]) } }
     else if e.do == "typing" { let l = typers[e.chat] ?? [:]; if e.on == true { l[e.who] = now() + 7 } else { l.remove(e.who) }; typers[e.chat] = l; typers = typers.merge([:]) }
     else if e.do == "up" or e.do == "down" { parts[e.id + str(e.n)] = e.part }
     else if e.do == "file" { parts.remove(e.id + str(e.n)); let m = talk?.id == e.chat ? msg_(e.id) : none; if m != none and (m.files ?? []).count > e.n { m.files[e.n].path = e.path } }

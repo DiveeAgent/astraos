@@ -25,7 +25,13 @@ pub fn gist(v: &Value) -> String {
     }
 }
 impl Board {
+    /// Once a second: whether somebody is at this computer, for those one talks with.
+    pub fn chat_here(&mut self) {
+        if self.setup.is_some() || !self.link.state["me"].is_object() { self.near.at_it = None; self.near.mechat = false; return; }
+        let on = !(self.lock.on || self.rest.on || self.saver.on || self.idle > 180.0 && !(self.host.sys.awake || crate::portal::held())); if self.near.at_it != Some(on) { self.near.at_it = Some(on); self.link_do("chat.here", json!({ "on": on })); }
+    }
     pub fn chat_says(&mut self, v: Value) {
+        self.near.mechat = true;
         let chat = s(&v, "chat").to_string(); match s(&v, "do") {
             "note" => {
                 let (name, title) = (s(&v, "name").to_string(), s(&v, "title").to_string()); let asked = v["asked"] == true; let more = v["more"].as_u64().unwrap_or(0);

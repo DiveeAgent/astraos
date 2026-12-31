@@ -64,9 +64,13 @@ func glad(s) { let v = s.lower(); for k, l in GLAD { if l.some({ w in v.has(w) }
 
 /// The round picture of a person.
 component face(id, w) { let p = pic_(id); if p != "" { photo(p).size(w, w).round(w / 2) } else { let n = people[id] == none and id != mine_() ? "" : initials(real_(id)); let k = tint(id); stack { if n != "" { text(n, w * 0.38).weight(600).color(#ffffff) } else { symbol("user.fill", w * 0.5).color(#ffffff) } }.size(w, w).round(w / 2).background(gradient(k.fade(0.72), k)) } }
+/// Whether somebody is there, and whether their computer is on: two signs, two words.
+func there_(id) { return people[id]?.here ?? none }
+func thereIn(id) { let h = there_(id); if h == none { return "" }; let a = h.on ? t("Online") : h.at > 0 ? now() - h.at < 60 ? t("Just now") : t("Last seen {}", shortTime(h.at)) : ""; let b = h.pc ? t("Computer on") : ""; return [a, b].filter({ it != "" }).join(" · ") }
+component live(id, w) { let h = there_(id); stack { face(id, w); if h != none and (h.on or h.pc) { let z = max(12, w * 0.3); stack { stack { if not h.on { symbol("desktop.fill", z * 0.62).color(#ffffff) } }.size(z, z).round(z / 2).background(h.on ? #30d158 : #8e8e93) }.padding(2).round(z).background(.window).at(1, 1).offset(3, 3).tip(thereIn(id)).enter(.pop).exit(.pop) } }.size(w, w) }
 /// And that of a conversation: a group without one shows those who are in it.
 component chatFace(c, w) {
-    if not c.group { face(other(c), w) }
+    if not c.group { if w >= 34 and c.state == "in" { live(other(c), w) } else { face(other(c), w) } }
     else if (c.pic ?? "") != "" { photo(c.pic).size(w, w).round(w / 2) }
     else { let l = others(c); if l.count < 2 { stack { symbol("users.fill", w * 0.46).color(#ffffff) }.size(w, w).round(w / 2).background(gradient(#8a93a8, #626b80)) } else { let z = w * 0.66; stack { face(l[0], z).at(0, 0); face(l[1], z).border(.window, max(1.5, w * 0.035)).at(1, 1) }.size(w, w) } }
 }
