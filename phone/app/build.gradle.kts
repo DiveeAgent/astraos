@@ -23,8 +23,10 @@ android {
     // installed with a cable, because Play Protect blocks those two in apps from a browser
     flavorDimensions += "way"
     productFlavors {
-        create("web") { dimension = "way"; buildConfigField("boolean", "FULL", "false") }
-        create("full") { dimension = "way"; buildConfigField("boolean", "FULL", "true") }
+        create("web") { dimension = "way"; buildConfigField("boolean", "FULL", "false"); buildConfigField("boolean", "PLAY", "false") }
+        create("full") { dimension = "way"; buildConfigField("boolean", "FULL", "true"); buildConfigField("boolean", "PLAY", "false") }
+        // for the Play Store: notifications, but nothing that the store does not let in
+        create("play") { dimension = "way"; targetSdk = 36; buildConfigField("boolean", "FULL", "false"); buildConfigField("boolean", "PLAY", "true") }
     }
     buildTypes {
         debug {
@@ -41,6 +43,9 @@ android {
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     buildFeatures { compose = true; buildConfig = true }
     packaging { resources.excludes += setOf("META-INF/*.kotlin_module", "META-INF/versions/**", "kotlin/**", "DebugProbesKt.bin") }
+    sourceSets { getByName("web").kotlin.srcDir("src/untouched/kotlin"); getByName("play").kotlin.srcDir("src/untouched/kotlin"); getByName("full").kotlin.srcDir("src/heard/kotlin"); getByName("play").kotlin.srcDir("src/heard/kotlin") }
+    // (all languages in each: one chooses it in the settings of the phone, for the app alone)
+    bundle { language { enableSplit = false } }
     lint { checkReleaseBuilds = false; abortOnError = false }
 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }

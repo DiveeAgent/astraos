@@ -195,8 +195,8 @@ object Hub {
 
     class Update(val version: String, val file: String, val size: Long)
     class Given(val files: List<Clip>, val text: String, val msg: Msg? = null, val from: String = "")
-    /** Is there a newer one? It does not come from a store, so it looks itself. */
-    fun update() { work.execute { runCatching { val l = ask("tools") as JSONArray; val x = (0 until l.length()).map { l.getJSONObject(it) }.find { it.s("system") == "android-mechat" } ?: return@runCatching; if (newer(BuildConfig.VERSION_NAME, x.s("version"))) ui { news = Update(x.s("version"), x.s("file"), x.optLong("size")) } }.onFailure { warn("update", it) } } }
+    /** Is there a newer one? From the Play Store it is told by that; otherwise it looks itself. */
+    fun update() { if (!BuildConfig.PLAY) work.execute { runCatching { val l = ask("tools") as JSONArray; val x = (0 until l.length()).map { l.getJSONObject(it) }.find { it.s("system") == "android-mechat" } ?: return@runCatching; if (newer(BuildConfig.VERSION_NAME, x.s("version"))) ui { news = Update(x.s("version"), x.s("file"), x.optLong("size")) } }.onFailure { warn("update", it) } } }
     fun newer(old: String, new: String): Boolean { val f = { s: String -> s.split('.', '-').map { it.toIntOrNull() ?: 0 } }; val (a, b) = f(old) to f(new); for (i in 0 until maxOf(a.size, b.size)) { val d = (b.getOrNull(i) ?: 0) - (a.getOrNull(i) ?: 0); if (d != 0) return d > 0 }; return false }
 }
 class App : Application() { override fun onCreate() { super.onCreate(); Hub.start(this) } }

@@ -8,17 +8,24 @@ plugins {
 val version = file("version.txt").readText().trim()
 val number = (version.split(".").map { it.toInt() } + listOf(0, 0)).let { it[0] * 10000 + it[1] * 100 + it[2] }
 
+// gradle -Pplay: for the Play Store, which does not want that an app updates itself
+val play = project.hasProperty("play")
+
 android {
     namespace = "it.astraos.mechat"
     compileSdk = 36
     defaultConfig {
         applicationId = "it.astraos.mechat"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = if (play) 36 else 35
         versionCode = number
         versionName = version
         buildConfigField("String", "BASE", "\"https://astraos.it\"")
+        buildConfigField("boolean", "PLAY", "$play")
     }
+    if (play) sourceSets { getByName("release").manifest.srcFile("src/play/AndroidManifest.xml") }
+    // (all languages in each: one chooses it in the settings of the phone, for the app alone)
+    bundle { language { enableSplit = false } }
     buildTypes {
         debug {
             applicationIdSuffix = ".trial"

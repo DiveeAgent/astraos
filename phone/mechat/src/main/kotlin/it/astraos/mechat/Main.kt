@@ -97,7 +97,7 @@ private fun Modifier.zIndexOf(up: Boolean) = if (up) this.then(Modifier.shadow(1
 /** What has to be allowed so that messages arrive also when the phone rests. */
 /** May MeChat go on while the phone rests? Without that messages come late. */
 fun free(c: Context) = c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName)
-@SuppressLint("BatteryLife") fun setFree(c: Context) = go(c, Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", c.packageName, null)))
+@SuppressLint("BatteryLife") fun setFree(c: Context) = go(c, if (BuildConfig.PLAY) Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS) else Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", c.packageName, null)))
 @Composable fun Hints() { val c = LocalContext.current; var look by remember { mutableIntStateOf(0) }; val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current; DisposableEffect(owner) { val o = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) look++ }; owner.lifecycle.addObserver(o); onDispose { owner.lifecycle.removeObserver(o) } }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> look++; if (!ok) go(c, Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName)) }
     key(look) { val u = Hub.news; val quiet = Build.VERSION.SDK_INT >= 33 && !may(Manifest.permission.POST_NOTIFICATIONS); val tired = !free(c) && !Hub.prefs.getBoolean("hint battery", false)

@@ -65,6 +65,8 @@ component chatMenu(c) {
 func accept(c) { try { ask("turn", [chat: c.id, to: "in"]); if drawer == "asked" { drawer = "" }; refresh(); go(c.id) } catch e { oops(e) } }
 func leave_(c) { if confirm(t("Leave “{}”?", title_(c)), "The conversation goes from your computers.", yes: "Leave", red: true) { if at == c.id { shut() }; order("turn", [chat: c.id, to: "out"]) } }
 func remove_(c) { if c.state == "gone" { if at == c.id { shut() }; order("forget", [chat: c.id]); return }; if confirm(t("Delete the conversation with “{}”?", title_(c)), "It goes from all your computers. The others keep theirs.", yes: "Delete", red: true) { if at == c.id { shut() }; order("turn", [chat: c.id, to: "out"]) } }
+func report_(who) { form = [kind: "report", who: who, why: "spam", text: ""] }
+let WRONGS = [spam: "Spam or fraud", threat: "Threats or hate", sexual: "Sexual content", false: "Pretends to be somebody else", other: "Something else"]
 func block_(c) { if confirm(t("Block {}?", title_(c)), "They cannot write to you any more, and are not told.", yes: "Block", red: true) { if at == c.id { shut() }; order("turn", [chat: c.id, to: "no"]) } }
 
 component results() { let r = found; scroll { column(gap: 0, align: .fill) {

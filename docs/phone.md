@@ -87,6 +87,19 @@ The web one never loads the full one by itself: that would be going around the
 protection of somebody's phone. `tools/phone.py` does not sign a web build that
 has one of the four.
 
+## The Play Store
+
+There MyAstra is a third one (`play`, in `phone/app/build.gradle.kts`), and MeChat is built with
+`gradle -Pplay`. Both are bundles (`.aab`) that the runners make and `tools/phone.py` signs. They
+differ in what the store does not let in: they do not update themselves, do not ask to be left
+alone by the battery saver (they open the page of the settings where one does that), and MyAstra
+does not ask for the list of calls. So it shows that somebody calls, and the name comes with the
+notification of the phone. It hears the notifications, since Play Protect lets apps of the store
+do that; it does not touch the screen.
+
+In MeChat one can report somebody. What they wrote is encrypted, so only the words of the one who
+reports go to the server, to those who run it.
+
 ## The sound of the phone
 
 `sound {}` opens a stream without pictures, `screen {sound: true}` puts the sound

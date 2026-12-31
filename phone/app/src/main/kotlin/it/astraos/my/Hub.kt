@@ -94,8 +94,8 @@ object Hub {
     fun note(title: String, text: String, id: Int = 3, go: Intent = Intent(app, Main::class.java), where: String = "say") { runCatching { NotificationManagerCompat.from(app).notify(id, NotificationCompat.Builder(app, where).setSmallIcon(R.drawable.mark).setColor(0xffe8097c.toInt()).setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setAutoCancel(true).setContentIntent(PendingIntent.getActivity(app, id, go, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)).build()) } }
 
     data class Update(val version: String, val file: String, val size: Long)
-    /** Is there a newer MyAstra? It does not come from a store, so it looks itself. */
-    fun update() { work.execute { runCatching { val l = Net.list("/api/tools"); val x = (0 until l.length()).map { l.getJSONObject(it) }.find { it.optString("system") == if (BuildConfig.FULL) "android-full" else "android" } ?: return@runCatching; if (newer(BuildConfig.VERSION_NAME, x.getString("version"))) ui { news = Update(x.getString("version"), x.getString("file"), x.getLong("size")) } } } }
+    /** Is there a newer MyAstra? From the Play Store it is told by that; otherwise it looks itself. */
+    fun update() { if (!BuildConfig.PLAY) work.execute { runCatching { val l = Net.list("/api/tools"); val x = (0 until l.length()).map { l.getJSONObject(it) }.find { it.optString("system") == if (BuildConfig.FULL) "android-full" else "android" } ?: return@runCatching; if (newer(BuildConfig.VERSION_NAME, x.getString("version"))) ui { news = Update(x.getString("version"), x.getString("file"), x.getLong("size")) } } } }
     fun newer(old: String, new: String): Boolean { val f = { s: String -> s.split('.', '-').map { it.toIntOrNull() ?: 0 } }; val (a, b) = f(old) to f(new); for (i in 0 until maxOf(a.size, b.size)) { val d = (b.getOrNull(i) ?: 0) - (a.getOrNull(i) ?: 0); if (d != 0) return d > 0 }; return false }
 }
 

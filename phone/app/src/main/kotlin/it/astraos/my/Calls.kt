@@ -13,7 +13,8 @@ import org.json.JSONObject
 
 /** Who is calling, and answering from the computer. */
 object Calls {
-    val NEEDS = arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG, Manifest.permission.ANSWER_PHONE_CALLS, Manifest.permission.CALL_PHONE)
+    /** (the list of calls, and with it the number of who calls, is not for apps of the Play Store) */
+    val NEEDS = listOfNotNull(Manifest.permission.READ_PHONE_STATE, if (BuildConfig.PLAY) null else Manifest.permission.READ_CALL_LOG, Manifest.permission.ANSWER_PHONE_CALLS, Manifest.permission.CALL_PHONE).toTypedArray()
     fun may() = may(Manifest.permission.READ_PHONE_STATE, Manifest.permission.ANSWER_PHONE_CALLS)
     private var number = ""; private var state = "idle"; private var since = 0L; private var out = false
     // (it comes twice: without the number, and with it)

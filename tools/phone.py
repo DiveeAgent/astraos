@@ -2,6 +2,7 @@
 """Signs MyAstra or MeChat for Android as it comes from the runners (unsigned) and checks it.
 
     python3 tools/phone.py UNSIGNED.apk OUT
+    python3 tools/phone.py UNSIGNED.aab OUT      for the Play Store
 
 The one from the site (…-web-…) must not ask for what Play Protect blocks in
 apps from a browser: then it is not signed. The full one is MyAstra-full-V.apk. MeChat is
@@ -12,7 +13,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); HOME = os.pa
 def newest(p): l = sorted(glob.glob(p)); return l[-1] if l else sys.exit("not here: " + p)
 def main():
     if len(sys.argv) != 3: sys.exit(__doc__)
-    apk, out = sys.argv[1:]; t = newest(HOME + "/Library/Android/sdk/build-tools/*"); env = {**os.environ, "JAVA_HOME": os.environ.get("JAVA_HOME") or newest(HOME + "/Library/Java/JavaVirtualMachines/jdk-17*") + "/Contents/Home"}
+    apk, out = sys.argv[1:]
+    if apk.endswith(".aab"): return bundle(apk, out)
+    t = newest(HOME + "/Library/Android/sdk/build-tools/*"); env = {**os.environ, "JAVA_HOME": os.environ.get("JAVA_HOME") or newest(HOME + "/Library/Java/JavaVirtualMachines/jdk-17*") + "/Contents/Home"}
     b = subprocess.run([t + "/aapt2", "dump", "badging", apk], check=True, capture_output=True, text=True).stdout; chat = "name='it.astraos.mechat'" in b.split("\n")[0]
     if "application-debuggable" in b: sys.exit("this one is only for trying out")
     v = open(ROOT + ("/phone/mechat" if chat else "/phone") + "/version.txt").read().strip(); os.makedirs(out, exist_ok=True); web = chat or "-web-" in os.path.basename(apk)
@@ -30,4 +33,19 @@ def main():
     for l in r.split("\n"):
         if re.search(r"^Verifies|v[23] scheme|SHA-256 digest", l): print(l)
     b = subprocess.run([t + "/aapt2", "dump", "badging", to], capture_output=True, text=True).stdout; print(b.split("\n")[0]); print(to, os.path.getsize(to)); [os.remove(p) for p in glob.glob(to + ".idsig")]
+def bundle(aab, out):
+    """For the Play Store: looked at, and signed with the same key (jarsigner: a bundle has no other kind)."""
+    j = os.environ.get("JAVA_HOME") or newest(HOME + "/Library/Java/JavaVirtualMachines/jdk-17*") + "/Contents/Home"; z = zipfile.ZipFile(aab); m = z.read("base/manifest/AndroidManifest.xml"); chat = b"it.astraos.mechat" in m; os.makedirs(out, exist_ok=True)
+    v = open(ROOT + ("/phone/mechat" if chat else "/phone") + "/version.txt").read().strip(); bad = [x for x in ("REQUEST_INSTALL_PACKAGES", "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", "READ_CALL_LOG", "QUERY_ALL_PACKAGES", "BIND_ACCESSIBILITY_SERVICE", "_SMS") if x.encode() in m]
+    if v.encode() not in m: sys.exit("this is not version " + v)
+    if bad: sys.exit("the store would refuse it: " + ", ".join(bad))
+    for n in z.namelist():
+        if n.endswith(".so"):
+            b = z.read(n); w = b[4] == 2; at = int.from_bytes(b[32:40] if w else b[28:32], "little"); size, many = (int.from_bytes(b[i:i + 2], "little") for i in ((54, 56) if w else (42, 44)))
+            if any(int.from_bytes(b[at + i * size:at + i * size + 4], "little") == 1 and int.from_bytes(b[at + i * size + (48 if w else 28):at + i * size + (56 if w else 32)], "little") < 16384 for i in range(many)) and w: sys.exit(n + " is not laid out for pages of 16 KB")
+    to = f"{out}/{'MeChat' if chat else 'MyAstra'}-{v}.aab"
+    subprocess.run([j + "/bin/jarsigner", "-keystore", KEYS + "/astraos-android.jks", "-storepass:file", KEYS + "/astraos-android-pass.key", "-sigalg", "SHA256withRSA", "-digestalg", "SHA-256", "-signedjar", to, aab, "myastra"], check=True, stdout=subprocess.DEVNULL)
+    r = subprocess.run([j + "/bin/jarsigner", "-verify", to], capture_output=True, text=True).stdout
+    if "jar verified" not in r: sys.exit(r)
+    print("verified", to, os.path.getsize(to))
 if __name__ == "__main__": main()

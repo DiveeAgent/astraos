@@ -62,7 +62,7 @@ object Phone {
         "act" -> Ears.here?.act(v.optString("key"), v.optInt("i"), v.optString("text"))
         "answer" -> Calls.answer(); "decline", "hangup" -> Calls.end(); "mute" -> Calls.mute(v.optBoolean("on"))
         "dial" -> if (!Calls.dial(v.optString("number"))) no(from, v, t("Allow calls in MyAstra on the phone."))
-        "calls" -> if (!may(android.Manifest.permission.READ_CALL_LOG)) no(from, v, t("Allow calls in MyAstra on the phone.")) else say(from, "calls", JSONObject().put("list", Calls.recent(v.optInt("most", 100))).put("re", v.optInt("re")))
+        "calls" -> if (BuildConfig.PLAY) say(from, "calls", JSONObject().put("list", JSONArray()).put("re", v.optInt("re"))) else if (!may(android.Manifest.permission.READ_CALL_LOG)) no(from, v, t("Allow calls in MyAstra on the phone.")) else say(from, "calls", JSONObject().put("list", Calls.recent(v.optInt("most", 100))).put("re", v.optInt("re")))
         "ring" -> ring(true); "quiet" -> ring(false)
         "photos" -> if (!Photos.may()) no(from, v, t("Allow photos in MyAstra on the phone.")) else say(from, "photos", Photos.list(v.optLong("since"), v.optLong("after")).put("re", v.optInt("re")))
         "photo" -> if (!Photos.may()) no(from, v, t("Allow photos in MyAstra on the phone.")) else Photos.open(v.optLong("id"), v.optBoolean("small"))?.let { (s, n) -> give(from, v, "photo", n, JSONObject()) { o -> s.use { copy(it, o) } } } ?: no(from, v, t("This photo is no longer available."))
