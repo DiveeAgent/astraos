@@ -5,6 +5,8 @@
 # all of them, a82 with the dot product (Cortex-A76 and later, Apple, Snapdragon).
 # The system takes the quickest one that fits (sysboard/src/models.rs). Needs zig,
 # cmake and ninja; the results are in build/miria/{v2,v3,v4} or build/miria/{a80,a82}.
+# With them Stockfish (GPL-3), which looks at games of chess: the last one that needs
+# no large net, once for all computers, in v2 or a80.
 set -e
 cd "$(dirname "$0")/.."; here=$PWD; to=$here/build/miria; w=$to/work; mkdir -p "$w"
 A=${ASTRA_ARCH:-x86_64}; case $A in x86_64) all="v2 v3 v4";; aarch64) all="a80 a82";; *) echo "ASTRA_ARCH=$A?" >&2; exit 1;; esac
@@ -33,4 +35,9 @@ make() { # source program level
   ninja ${JOBS:+-j "$JOBS"} -C "$w/$1-$3" "$2" >> "$w/$1-$3.log" 2>&1 || { tail -20 "$w/$1-$3.log"; exit 1; }
   mkdir -p "$to/$3"; cp "$w/$1-$3/bin/$2" "$to/$3/$2"; ls -la "$to/$3/$2"
 }
-for l in ${*:-$all}; do make llama llama-server "$l"; make whisper whisper-cli "$l"; done
+get stockfish https://github.com/official-stockfish/Stockfish/archive/refs/tags/sf_11.tar.gz 802261cc601b67bed00c0ef7d21e2125959630f0852a06db9fc9bd74f440b199
+fish() { # level
+  case $1 in v2) f="-mcpu=x86_64_v2 -DUSE_POPCNT -DUSE_SSE2";; a80) f="-mcpu=generic";; *) return 0;; esac
+  mkdir -p "$to/$1"; (cd "$w/stockfish/src"; "$w/zc++-$A" -O3 -std=c++11 -fno-exceptions -fno-rtti -fno-sanitize=all -Wno-date-time -DNDEBUG -DIS_64BIT $f -static -s -pthread -o "$to/$1/stockfish" ./*.cpp syzygy/*.cpp); ls -la "$to/$1/stockfish"
+}
+for l in ${*:-$all}; do fish "$l"; make llama llama-server "$l"; make whisper whisper-cli "$l"; done

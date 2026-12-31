@@ -67,7 +67,7 @@ def licences():
     o += ["", "Libraries within our own programs", ""]
     for p in sorted(json.loads(r.stdout)["packages"], key=lambda p: p["name"]):
         if p.get("source"): o.append(f"{p['name']} {p['version']}\n    {p.get('license') or 'see its sources'}\n    {p.get('repository') or ''}")
-    o += ["", "What Miria is made of", "", "llama.cpp\n    MIT\n    https://github.com/ggml-org/llama.cpp", "whisper.cpp\n    MIT\n    https://github.com/ggml-org/whisper.cpp", "(fetched when wanted)", "Qwen 3.5\n    Apache-2.0\n    https://huggingface.co/Qwen", "Whisper\n    MIT\n    https://github.com/openai/whisper", "Piper\n    MIT, with eSpeak NG (GPL-3.0-or-later)\n    https://github.com/rhasspy/piper", "Voices: LJ Speech (public domain), Paola, DaveFX, Thorsten, Faber (CC0), SIWIS (CC BY 4.0)\n    https://huggingface.co/rhasspy/piper-voices", "", "Pictures and letters", "", "Phosphor Icons\n    MIT\n    https://phosphoricons.com"]
+    o += ["", "What Miria is made of", "", "llama.cpp\n    MIT\n    https://github.com/ggml-org/llama.cpp", "whisper.cpp\n    MIT\n    https://github.com/ggml-org/whisper.cpp", "(a program of its own, for chess; it is not changed)", "Stockfish 11\n    GPL-3.0\n    https://github.com/official-stockfish/Stockfish/tree/sf_11", "The names of openings, puzzles of chess\n    CC0-1.0\n    https://github.com/lichess-org/chess-openings https://database.lichess.org", "(fetched when wanted)", "Qwen 3.5\n    Apache-2.0\n    https://huggingface.co/Qwen", "Whisper\n    MIT\n    https://github.com/openai/whisper", "Piper\n    MIT, with eSpeak NG (GPL-3.0-or-later)\n    https://github.com/rhasspy/piper", "Voices: LJ Speech (public domain), Paola, DaveFX, Thorsten, Faber (CC0), SIWIS (CC BY 4.0)\n    https://huggingface.co/rhasspy/piper-voices", "", "Pictures and letters", "", "Phosphor Icons\n    MIT\n    https://phosphoricons.com"]
     o += [f"{n}\n    OFL-1.1\n    {u}" for n, u, _ in (l.strip().split(" | ") for l in open(ROOT + "/assets/fonts/SOURCES.txt") if l.strip())]
     return "\n".join(o) + "\n"
 
@@ -99,6 +99,10 @@ def deb():
             f = f"{ROOT}/build/miria/{l}/{n}"
             if not os.path.exists(f): sys.exit("Miria has no engine: sh tools/miria.sh")
             write(f"System/Core/miria/{l}/{n}", open(f, "rb").read(), 0o755)
+    # what looks at games of chess (the same)
+    f = f"{ROOT}/build/miria/{'v2' if PC else 'a80'}/stockfish"
+    if not os.path.exists(f): sys.exit("There is no Stockfish: sh tools/miria.sh")
+    write("System/Core/stockfish", open(f, "rb").read(), 0o755)
     shutil.copytree(ROOT + "/assets", path("System/Library/Astra"), dirs_exist_ok=True, ignore=shutil.ignore_patterns(".DS_Store", "*.svg", "release", "legal", "site.txt", "source.txt", "mirror.txt", "licences.json"))
     write("System/Library/Astra/site", SITE + "\n")
     write("System/Library/Astra/linux/packs.json", json.dumps([p for p in json.loads(read("System/Library/Astra/linux/packs.json")) if p.get("only", ARCH) == ARCH], ensure_ascii=False))

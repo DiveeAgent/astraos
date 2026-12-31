@@ -1,6 +1,7 @@
 //! Chess: the rules, and someone to play against. The board is 64 squares
 //! from a8 (0) to h1 (63); white pieces are positive.
 use std::time::{Duration, Instant};
+pub mod book; pub mod fish; pub mod review;
 pub const P: i8 = 1; pub const N: i8 = 2; pub const B: i8 = 3; pub const R: i8 = 4; pub const Q: i8 = 5; pub const K: i8 = 6;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Move { pub from: u8, pub to: u8, pub into: i8 }
@@ -50,6 +51,8 @@ impl Board {
     fn fair(&self, m: Move) -> Option<Board> { let b = self.after(m); (!b.hits(b.king(self.white), !self.white)).then_some(b) }
     pub fn moves(&self) -> Vec<Move> { self.raw(false).into_iter().filter(|m| self.fair(*m).is_some()).collect() }
     pub fn find(&self, s: &str) -> Option<Move> { self.moves().into_iter().find(|m| m.text() == s) }
+    /// The other way round: what somebody has written.
+    pub fn heard(&self, s: &str) -> Option<Move> { let t = |s: &str| s.trim_end_matches(['+', '#', '!', '?']).replace(['=', '0'], "").replace("ep", ""); let w = s.replace('0', "O"); let w = t(&w); self.moves().into_iter().find(|m| t(&self.say(*m)) == w) }
     /// How people write it: Nf3, exd5, O-O, Qh7#.
     pub fn say(&self, m: Move) -> String { let p = self.sq[m.from as usize].abs(); let took = self.sq[m.to as usize] != 0 || p == P && self.ep == m.to as i8; let b = self.after(m); let end = if !b.check() { "" } else if b.moves().is_empty() { "#" } else { "+" }; if p == K && m.from.abs_diff(m.to) == 2 { return format!("{}{end}", if m.to > m.from { "O-O" } else { "O-O-O" }); } let n = name(m.from as usize); let mut o = String::new(); if p == P { if took { o += &n[..1]; } } else { o.push(['?', '?', 'N', 'B', 'R', 'Q', 'K'][p as usize]); let twin: Vec<Move> = self.moves().into_iter().filter(|x| x.to == m.to && x.from != m.from && self.sq[x.from as usize].abs() == p).collect(); if !twin.is_empty() { if twin.iter().all(|x| x.from % 8 != m.from % 8) { o += &n[..1]; } else if twin.iter().all(|x| x.from / 8 != m.from / 8) { o += &n[1..]; } else { o += &n; } } } if took { o.push('x'); } o += &name(m.to as usize); if m.into != 0 { o.push('='); o.push(['?', '?', 'N', 'B', 'R', 'Q', '?'][m.into as usize]); } o + end }
     /// Nobody can win with what is left.

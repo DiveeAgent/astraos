@@ -1,0 +1,2 @@
+//! Makes openings.txt out of the lists of lichess.org: cargo run --example openings a.tsv b.tsv … > src/openings.txt
+fn main() { for f in std::env::args().skip(1) { for l in std::fs::read_to_string(f).unwrap().lines().skip(1) { let p: Vec<&str> = l.split('\t').collect(); let mut b = chess::Board::start(); let m: Vec<String> = p[2].split(' ').filter(|w| !w.ends_with('.')).map(|w| { let m = b.heard(w).unwrap_or_else(|| panic!("{l}: {w}")); b = b.after(m); m.text() }).collect(); println!("{}|{}|{}", p[0], p[1], m.join(" ")); } } }
