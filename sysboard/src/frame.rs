@@ -39,7 +39,7 @@ pub fn of(a: &Ask) -> Frame {
 /// Electron loads GTK too, but its windows are its own.
 fn electron(maps: &str) -> bool { maps.contains("/icudtl.dat") || maps.contains("/v8_context_snapshot") }
 /// The name of the Flatpak a program runs in.
-pub fn room(pid: i32) -> Option<String> { if pid <= 1 { return None; } let t = std::fs::read_to_string(format!("/proc/{pid}/root/.flatpak-info")).ok()?; t.lines().skip_while(|l| *l != "[Application]").find_map(|l| l.strip_prefix("name=")).map(|n| n.trim().to_string()).filter(|n| !n.is_empty()) }
+pub fn room(pid: i32) -> Option<String> { if pid <= 1 { return None; } if let Some(g) = std::fs::read_link(format!("/proc/{pid}/exe")).ok().and_then(|p| p.to_str()?.split_once("/astra/guests/")?.1.split_once("/root/").map(|g| g.0.to_string())) { return Some(g); } let t = std::fs::read_to_string(format!("/proc/{pid}/root/.flatpak-info")).ok()?; t.lines().skip_while(|l| *l != "[Application]").find_map(|l| l.strip_prefix("name=")).map(|n| n.trim().to_string()).filter(|n| !n.is_empty()) }
 /// The program behind a window: its file, and what it has loaded.
 pub fn behind(pid: i32) -> (String, String) { if pid <= 1 { return Default::default(); } (std::fs::read_link(format!("/proc/{pid}/exe")).map(|p| p.display().to_string()).unwrap_or_default(), std::fs::read(format!("/proc/{pid}/maps")).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default()) }
 

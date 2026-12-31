@@ -54,11 +54,11 @@ impl Desk {
 }
 
 impl Board {
-    fn desk_grid(&self) -> (Rect, i32, i32) { let y = crate::bar::H + 12.0; let a = rect(8.0, y, self.w - 20.0, self.h - y - self.dock.room(&self.conf) - 2.0); (a, (a.w / CW).floor().max(1.0) as i32, (a.h / CH).floor().max(1.0) as i32) }
+    fn desk_grid(&self) -> (Rect, i32, i32) { let y = crate::bar::H + 12.0; let [l, r, d] = self.dock.gaps(&self.conf); let a = rect(8.0 + l, y, self.w - 20.0 - l - r, self.h - y - d - 2.0); (a, (a.w / CW).floor().max(1.0) as i32, (a.h / CH).floor().max(1.0) as i32) }
     fn desk_cell(&self, c: i32, r: i32) -> Rect { let (a, ..) = self.desk_grid(); rect((a.right() - (c + 1) as f32 * CW).round(), (a.y + r as f32 * CH).round(), CW, CH) }
     /// Look what is in the folder. It is read when it has changed, and now and then for what changed in the files.
     pub fn desk_look(&mut self) {
-        let size = (self.w as i32, (self.h - self.dock.room(&self.conf)) as i32); let moved = size != self.desk.size; self.desk.size = size; if moved && !self.desk.list.is_empty() { self.desk_lay(); }
+        let [l, r, d] = self.dock.gaps(&self.conf); let size = ((self.w - l - r) as i32, (self.h - d) as i32); let moved = size != self.desk.size; self.desk.size = size; if moved && !self.desk.list.is_empty() { self.desk_lay(); }
         if cfg!(test) && std::env::var_os("ASTRA_CONFIG").is_none() { return; } if self.now < self.desk.next || !self.free() || !self.conf.desk_icons { return; } self.desk.next = self.now + if self.now < self.desk.eager { ui::later(0.35); 0.35 } else { 2.0 };
         let d = folder(); let at = std::fs::metadata(&d).and_then(|m| m.modified()).ok().and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |m| m.as_nanos() as u64); let n = self.desk.stamp.1 + 1; if at == self.desk.stamp.0 && n < 8 { self.desk.stamp.1 = n; return; } self.desk.stamp = (at, 0);
         let mut new: Vec<(String, String, bool, u64, u64)> = vec![]; for e in std::fs::read_dir(&d).into_iter().flatten().flatten() { let name = e.file_name().to_string_lossy().into_owned(); if name.starts_with('.') || matches!(name.as_str(), "desktop.ini" | "Thumbs.db") { continue; } let Ok(m) = std::fs::metadata(e.path()).or_else(|_| e.metadata()) else { continue }; new.push((e.path().display().to_string(), name, m.is_dir(), m.modified().ok().and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |m| m.as_secs()), m.len())); }

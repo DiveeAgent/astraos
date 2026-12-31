@@ -131,7 +131,7 @@ impl Board {
     }
 
     // ---- windows
-    pub fn work(&self) -> Rect { let d = if self.conf.dock_hide || self.conf.dock_smart { 0.0 } else { self.dock.room(&self.conf) }; let t = if self.conf.bar_hide { 0.0 } else { crate::bar::H }; rect(0.0, t, self.w, self.h - t - d) }
+    pub fn work(&self) -> Rect { let [l, r, d] = if self.conf.dock_hide || self.conf.dock_smart { [0.0; 3] } else { self.dock.gaps(&self.conf) }; let t = if self.conf.bar_hide { 0.0 } else { crate::bar::H }; rect(l, t, self.w - l - r, self.h - t - d) }
     pub fn new_win(&mut self, owner: Owner, app: &str, spec: Spec) -> u32 {
         self.ids += 1; let a = self.work_in(if self.setup.is_some() { self.main_r() } else { self.head_at(self.mouse[0], self.mouse[1]) }); let (w, h) = (spec.w.max(120.0).min(a.w - 40.0), spec.h.max(80.0).min(a.h - 16.0)); let n = self.wins.iter().filter(|w| w.seen() && w.space == self.space).count() as f32;
         let (x, y) = (a.x + (a.w - w) / 2.0 + (n % 6.0) * 28.0 - 40.0 * (n > 0.0) as u8 as f32, a.y + (a.h - h) * 0.42 + (n % 6.0) * 24.0 - 30.0 * (n > 0.0) as u8 as f32);
@@ -303,7 +303,7 @@ impl Board {
     /// These files are in the hand now; they were there.
     /// Something that was dragged is let go here.
     /// (What comes from the program of somebody else is copied, not moved: it may still need it. So is what ctrl is held for.)
-    pub fn let_go(&mut self, x: f32, y: f32, what: &str) { let mut took = false; let u = if self.over_petal(x, y) || self.petal.pane.has(x, y) { let r = self.petal.pane.r; took = true; if !self.petal.pane.shown || !self.petal.pane.ui.drop_at(x - r.x, y - r.y, what) { self.petal_open(what.lines().map(Into::into).collect()); } self.petal.pane.ui.leave(); None } else { self.under(x, y) }; if let Some(u) = u { let w = &mut self.wins[u]; let (a, c) = (x - w.r.x, y - w.r.y); let l; let what = if w.app == "files" && (self.foreign || self.mods[0]) { l = format!("copy:\n{what}"); &l } else { what }; took = w.ui.drop_at(a, c, what); w.ui.leave(); } if !took { took = self.dock_drop(x, y, what); } if !took && u.is_none() && y > crate::bar::H && y < self.dock.bar.y && !self.mission_on { self.desk_drop(x, y, what); } }
+    pub fn let_go(&mut self, x: f32, y: f32, what: &str) { let mut took = false; let u = if self.over_petal(x, y) || self.petal.pane.has(x, y) { let r = self.petal.pane.r; took = true; if !self.petal.pane.shown || !self.petal.pane.ui.drop_at(x - r.x, y - r.y, what) { self.petal_open(what.lines().map(Into::into).collect()); } self.petal.pane.ui.leave(); None } else { self.under(x, y) }; if let Some(u) = u { let w = &mut self.wins[u]; let (a, c) = (x - w.r.x, y - w.r.y); let l; let what = if w.app == "files" && (self.foreign || self.mods[0]) { l = format!("copy:\n{what}"); &l } else { what }; took = w.ui.drop_at(a, c, what); w.ui.leave(); } if !took { took = self.dock_drop(x, y, what); } if !took && u.is_none() && y > crate::bar::H && !self.dock_under(x, y) && !self.mission_on { self.desk_drop(x, y, what); } }
     pub fn carry(&mut self, what: String, r: Rect) { let mut m = Motion::new(r.arr()).with(Spring::new(0.3, 0.7)).eps(0.05); m.go([self.mouse[0] - 28.0, self.mouse[1] - 28.0, 56.0, 56.0]); self.item = Some((what, m, None)); self.carried = false; self.grab = Grab::Item; }
     pub fn shell_menu(&mut self, items: Vec<Item>, acts: Acts, r: Rect, at: bool) { self.menu.acts = acts; let th = self.theme; let o = self.head_of(rect(r.x, r.y, r.w.max(1.0), r.h.max(1.0))); self.menu.open(items, r, at, MenuFor::Shell, th, o); }
 

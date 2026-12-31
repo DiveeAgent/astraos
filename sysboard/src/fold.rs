@@ -24,6 +24,8 @@ impl Board {
         }
         let end = row().gap(8.0).fill_w().align(Side::Center).pad4(8.0, 4.0, 6.0, 0.0).add(text(if self.fold.more > 0 { tf("{} more", &self.fold.more.to_string()) } else { t("Downloads") }, 12.5).weight(500).col(Tone::Text2)).add(gap()).add(button(&t("Open in Files"), Look::Soft, a.on(Msg::OpenFile(self.fold.dir.clone()))));
         let v = column().fill().align(Side::Fill).gap(0.0).pad4(14.0, 12.0, 14.0, 12.0).round(24.0).glass(Glass::Panel).border(1.0, Tone::Line).add(g).add(gap()).add(end);
-        let r = self.dock.items.iter().find(|i| i.kind == crate::dock::Kind::Folder).map_or(rect(self.w / 2.0, self.h - 60.0, 50.0, 50.0), |i| i.r); let x = (r.cx() - w / 2.0).clamp(10.0, self.w - w - 10.0).round(); let y = (self.h - self.dock.room(&self.conf) - h - 8.0).round().max(crate::bar::H + 6.0); self.fold.pane.pivot = [((r.cx() - x) / w).clamp(0.0, 1.0), 1.04]; self.fold.pane.view(rect(x, y, w, h), |o| { *o = a; v });
+        let r = self.dock.items.iter().find(|i| i.kind == crate::dock::Kind::Folder).map_or(rect(self.w / 2.0, self.h - 60.0, 50.0, 50.0), |i| i.r); let [gl, gr, gb] = self.dock.gaps(&self.conf);
+        let (x, y) = if gb > 0.0 { ((r.cx() - w / 2.0).clamp(10.0, self.w - w - 10.0).round(), (self.h - gb - h - 8.0).round().max(crate::bar::H + 6.0)) } else { (if gl > 0.0 { gl + 8.0 } else { self.w - gr - w - 8.0 }, (r.cy() - h / 2.0).clamp(crate::bar::H + 6.0, self.h - h - 10.0).round()) };
+        self.fold.pane.pivot = if gb > 0.0 { [((r.cx() - x) / w).clamp(0.0, 1.0), 1.04] } else { [if gl > 0.0 { -0.04 } else { 1.04 }, ((r.cy() - y) / h).clamp(0.0, 1.0)] }; self.fold.pane.view(rect(x, y, w, h), |o| { *o = a; v });
     }
 }
