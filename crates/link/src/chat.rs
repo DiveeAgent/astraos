@@ -109,7 +109,8 @@ impl Chat {
     fn around(&self, v: &Value) { self.there.lock().unwrap().insert(s(v, "who").into(), json!({ "on": v["on"] == true, "pc": v["pc"] == true, "at": v["at"].as_u64().unwrap_or(0) })); }
     /// Something came over it. True: it was for us.
     pub fn hear(self: &Arc<Self>, v: &Value) -> bool {
-        let t = s(v, "t"); if t != "chat" && !t.starts_with("chat.") { return false; } let chat = s(v, "chat").to_string();
+        // (chess is not closed: it is passed on as it comes)
+        let t = s(v, "t"); if t == "chess" { let mut x = v.clone(); if let Some(o) = x.as_object_mut() { o.remove("t"); } x["what"] = v["do"].clone(); self.pictures(&mut x, &mut 0); self.tell("chess", x); return true; } if t != "chat" && !t.starts_with("chat.") { return false; } let chat = s(v, "chat").to_string();
         match t {
             "chat" => { let (c, e) = (self.clone(), v["entry"].clone()); std::thread::spawn(move || c.came(&chat, e)); }
             "chat.list" => { let c = self.clone(); std::thread::spawn(move || c.look()); }
@@ -118,6 +119,12 @@ impl Chat {
             "chat.here" => { self.around(v); self.tell("here", json!({ "who": v["who"], "on": v["on"], "pc": v["pc"], "at": v["at"] })); }
             "chat.typing" => self.tell("typing", json!({ "chat": chat, "who": v["who"], "on": v["on"] })), _ => {}
         } true
+    }
+    /// Whoever is named in an answer has a sum of their picture: here it becomes the file. At most `more` of them are fetched.
+    fn pictures(&self, v: &mut Value, more: &mut u32) {
+        match v { Value::Array(l) => for x in l { self.pictures(x, more); }, Value::Object(o) => { if let (Some(i), Some(f)) = (o.get("id").and_then(|i| i.as_str()).map(String::from), o.get("face").and_then(|f| f.as_str()).map(String::from)) { let plain = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric()); let p = self.dir.join("faces").join(if plain(&f) { &f } else { "-" });
+            if plain(&f) && plain(&i) && !p.exists() && *more > 0 { *more -= 1; if let Ok(b) = self.me.fetch(&format!("/api/chat/face/{i}")) { let _ = home::files::keep(&p, &b); } } o.insert("face".into(), if plain(&f) && p.exists() { json!(p) } else { json!("") }); }
+            for x in o.values_mut() { self.pictures(x, more); } } _ => {} }
     }
     /// All that is new, from the beginning if need be. One at a time.
     pub fn look(self: &Arc<Self>) { if self.again.swap(true, SeqCst) { return; } let _one = self.turn.lock().unwrap(); self.again.store(false, SeqCst); if let Err(e) = self.look_() { if !away(&e) { eprintln!("astra-link: chat: {e}"); } } }
@@ -238,6 +245,8 @@ impl Chat {
             "chat.drop" => { let id = s(w, "id").to_string(); let seq = { let mut st = self.st.lock().unwrap(); if st.later.iter().any(|m| m["id"] == id.as_str()) { drop(st); self.api("drop", json!({ "id": id }))?; self.st.lock().unwrap().later.retain(|m| m["id"] != id.as_str()); self.tell("list", json!({})); return yes; } let m = st.logs.get(&chat).and_then(|l| l.iter().rfind(|m| m["id"] == id.as_str())).cloned().ok_or("It is not here")?; if m["seq"].is_u64() { m["seq"].clone() } else { st.out.retain(|j| j.id != id); if let Some(l) = st.logs.get_mut(&chat) { l.retain(|m| m["id"] != id.as_str()); } self.keep(&st); drop(st); self.tell("lost", json!({ "chat": chat, "id": id })); return yes; } }; self.api("drop", json!({ "chat": chat, "seq": seq })) }
             // what one sees is read, and not told any more (`only`: read, but one does not look at it)
             "chat.seen" => { if w["only"] != true { *self.seen.lock().unwrap() = chat.clone(); } if chat.is_empty() { return yes; } let (n, hide) = { let mut st = self.st.lock().unwrap(); let hide = st.conf["receipts"] == false; let at = st.at.get(&chat).copied().unwrap_or(0); let Some(r) = st.rooms.get_mut(&chat) else { return yes }; if r.view["state"] != "in" || r.view["read"].as_u64() >= Some(at) { return yes; } r.view["read"] = at.into(); let own = r.own["hide"] == true; self.keep(&st); (at, hide || own) }; self.tell("read", json!({ "chat": chat })); self.tell("count", json!({ "n": self.count() })); self.api("mark", json!({ "chat": chat, "read": n, "hide": hide })) }
+            // chess with others: {path, with} asks the server, with `with` it tells it something; {set} changes oneself
+            "chat.chess" => { let p = s(w, "path"); if p.is_empty() || p.contains("..") || !p.bytes().all(|b| b.is_ascii_alphanumeric() || b"/-_?=&.".contains(&b)) { return Err(format!("unknown: {p}")); } let p = format!("/api/chess/{p}"); let mut v = if w["set"].is_object() { self.me.call("PUT", &p, Some(&w["set"])) } else if w["with"].is_object() { self.me.call("POST", &p, Some(&w["with"])) } else { self.me.call("GET", &p, None) }?; self.pictures(&mut v, &mut 24); Ok(v) }
             // somebody uses this device, or not any more
             "chat.here" => { let on = w["on"] == true; if self.here.swap(on, SeqCst) != on { self.am_here(); } yes }
             "chat.typing" => { let ok = self.st.lock().unwrap().conf["typing"] != false; if ok { if let Some(p) = self.pen.lock().unwrap().as_ref() { p.json(&json!({ "t": "chat.typing", "chat": chat, "on": w["on"] == true })); } } yes }

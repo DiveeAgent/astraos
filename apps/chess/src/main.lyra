@@ -1,63 +1,65 @@
 app "Chess"
+// Against the computer or a friend beside one; with others and everything around it in club.lyra, the board in board.lyra.
 
-save game = none              // [fens, moves, mode, side, level, clock]
-save look = [board: "sea", turn: false]
-let DRAW = files.own("pieces.json").json()
-let BOARDS = [plum: [#ecd9e4, #a3527c, "Plum"], wood: [#eed9b7, #b07b4f, "Wood"], sea: [#dce9f2, #5c8bb0, "Sea"], leaf: [#ebecd0, #739552, "Leaf"], night: [#6b7183, #3a3f50, "Night"]]
+save game = none              // [moves, mode, side, level, clock, left, over, won]
 let LEVELS = ["", "Novice", "Beginner", "Casual", "Amateur", "Intermediate", "Advanced", "Club", "Expert", "Master", "Grandmaster"]
-state now_ = none; state men = []; state sel = -1; state thinking = false; state form = none; state asked = none; state hint = none; state flip = false
-var ids = 0
+state thinking = false; state form = none
+state page = "home"           // home: this computer; or a page of the club
 
-on start { if game == none { form = [mode: "one", side: "white", level: 4, clock: 0]; game = fresh("one", "white", 4, 0) }; show(); if form == none { go() } }
-func fresh(mode, side, level, clock) { return [fens: [chess.start()], moves: [], mode: mode, side: side, level: level, clock: clock, left: [clock * 60, clock * 60], over: ""] }
-func fen() { return game.fens[game.fens.count - 1] }
-/// The men on the board are those of the position: who can walks to the new place.
-func show(from = -1, to = -1) {
-    let p = chess.look(fen()); let l = men
-    if from >= 0 { let a = l.find({ it.at == from }); l = l.filter({ m in m.at != to or m == a }); if a != none { a.at = to } }
-    let ok = l.filter({ m in p.squares[m.at] == m.p }); let free = l.filter({ m in p.squares[m.at] != m.p }); let there = [:]; for m in ok { there[str(m.at)] = true }
-    for i, x in p.squares { if x != "" and there[str(i)] == none { let m = free.find({ it.p == x }); if m != none { free.remove(m); m.at = i; ok.add(m) } else { ids += 1; ok.add([id: ids, p: x, at: i]) } } }
-    men = ok; now_ = p; sel = -1; hint = none
-    let same = game.fens.filter({ f in f.words().slice(0, 4).join(" ") == fen().words().slice(0, 4).join(" ") }).count; if game.over == "" and (p.over != "" or same >= 3) { game.over = p.over != "" ? p.over : "same"; board.ask("sound", "done") }
-}
-func mine() { return game.over == "" and not thinking and (game.mode == "two" or now_.white == (game.side == "white")) }
-func play(m) { let f = chess.play(fen(), m.text); if f == none { return }; game.moves.add(m.say); game.fens.add(f); show(m.from, m.to); board.ask("sound", "note"); go() }
-func go() { if game.mode == "one" and game.over == "" and now_.white != (game.side == "white") and not thinking { let g = game; let n = g.fens.count; thinking = true; sleep(0.35); let r = chess.think(fen(), g.level, before: g.fens.slice(0, n - 1)); thinking = false; if game == g and g.fens.count == n and r != none and g.over == "" { let m = now_.moves.find({ it.text == r.text }); if m != none { play(m) } } } }
-func tap(i) { if not mine() { return }; if sel >= 0 { let l = now_.moves.filter({ m in m.from == sel and m.to == i }); if l.count == 1 { play(l[0]); return }; if l.count > 1 { asked = l; return } }; let p = now_.squares[i]; sel = p != "" and p.first == (now_.white ? "w" : "b") and sel != i ? i : -1 }
-func drop(from, i) { let f = from.number(); if f != none and mine() { sel = f; tap(i) } }
-func back() { if thinking { return }; let n = game.mode == "one" and now_.white == (game.side == "white") ? 2 : 1; for i in 0..n { if game.fens.count > 1 { game.fens.pop(); game.moves.pop() } }; game.over = ""; show(); go() }
-func help_() { if mine() { thinking = true; let r = chess.think(fen(), 8, before: game.fens); thinking = false; if r != none { hint = now_.moves.find({ it.text == r.text }) } } }
-func begin() { let f = form; game = fresh(f.mode, f.side == "any" ? (random() < 0.5 ? "white" : "black") : f.side, f.level, f.clock); men = []; form = none; show(); go() }
-every 1 { if game != none and game.clock > 0 and game.over == "" and form == none and game.moves.count > 0 { let i = now_.white ? 0 : 1; game.left[i] -= 1; if game.left[i] <= 0 { game.left[i] = 0; game.over = "time"; board.ask("sound", "done") } } }
-func anew() { form = [mode: game.mode, side: game.side, level: game.level, clock: game.clock] }
-func quit_() { if confirm("Resign this game?", "", yes: "Resign", red: true) { game.over = "gave" } }
-func result() { let w = now_.white ? "Black" : "White"; return game.over == "mate" ? t(w + " wins: checkmate") : game.over == "time" ? t(w + " wins on time") : game.over == "stale" ? t("Draw: no move is left") : game.over == "bare" ? t("Draw: nobody can win") : game.over == "fifty" ? t("Draw: fifty moves without progress") : game.over == "gave" ? t(w + " wins") : t("Draw: the same position three times") }
-func lost(c) { let o = []; for k in ["q", "r", "b", "n", "p"] { let n = [q: 1, r: 2, b: 2, n: 2, p: 8][k] - now_.squares.filter({ it == c + k }).count; for i in 0..max(0, n) { o.add(c + k) } }; return o }
+on start { if game == none or game.moves == none or kind(game.won) != "text" { form = [mode: "one", side: "white", level: 4, clock: 0]; game = fresh("one", "white", 4, 0) }; lay(); if form == none { go() }; spawn { clubBegin() } }
+on active { spawn { clubNear() } }
+on open(l) { for f in l { if f.starts("game:") { page = "play"; clubOpen(f.after("game:")) } else if f.starts("page:") { page = f.after("page:") } } }
+on news(k) { if k.starts("chess ") { clubHear(k.slice(6).json()) } else if k == "id" { clubBegin() } }
+func fresh(mode, side, level, clock) { return [moves: [], mode: mode, side: side, level: level, clock: clock, left: [clock * 60, clock * 60], over: "", won: ""] }
+/// The own game on the table.
+func lay() { let tb = chNew(game.mode, game.side == "black" and game.mode == "one" ? "b" : "w"); for m in game.moves { if not chAdd(tb, m) { break } }; tb.i = tb.moves.count; tb.over = game.over; tb.won = game.won; chMen = []; chShow(); if chLook.live { spawn { watch_(tb) } } }
+/// What has been played is judged at once, the last moves first when a game is opened again.
+func watch_(tb) { chLines(chLast(tb), 300); for n in max(0, tb.moves.count - 6)..tb.moves.count { if chT != tb { return }; chMark(tb, n, 300) } }
+func own() { return chT != none and (chT.kind == "one" or chT.kind == "two") }
+func turn_() { return chess.look(chLast(chT)).white ? "w" : "b" }
+func mine() { return own() and chT.over == "" and not thinking and chAtEnd() and (chT.kind == "two" or turn_() == chT.side) }
+func play(m) { let tb = chT; if not chAdd(tb, m.text) { return }; game.moves = tb.moves + []; chGo(tb.moves.count); chSound(tb, tb.moves.count); finish(tb); let n = tb.moves.count - 1; if chLook.live { spawn { chMark(tb, n, 300) } }; go() }
+func finish(tb) { let p = chess.look(chLast(tb)); let k = { f in f.words().slice(0, 4).join(" ") }; let same = tb.fens.filter({ f in k(f) == k(chLast(tb)) }).count; if p.over != "" or same >= 3 { over_(p.over != "" ? p.over : "same", p.over == "mate" ? (p.white ? "b" : "w") : "d") } }
+func over_(how, won) { game.over = how; game.won = won; chT.over = how; chT.won = won; try { board.ask("sound", "done") } }
+func go() { if own() and chT.kind == "one" and chT.over == "" and turn_() != chT.side and not thinking { let tb = chT; let n = tb.moves.count; thinking = true; sleep(0.35); let r = chess.think(chLast(tb), game.level, before: tb.fens.slice(0, n)); thinking = false; if chT == tb and tb.moves.count == n and r != none and tb.over == "" { if tb.i != n { chGo(n) }; let m = chess.look(chLast(tb)).moves.find({ it.text == r.text }); if m != none { play(m) } } } }
+func back() { if thinking or not own() { return }; let tb = chT; let n = tb.kind == "one" and turn_() == tb.side ? 2 : 1; for i in 0..n { if not tb.moves.empty { tb.moves.pop(); tb.fens.pop(); tb.says.pop(); tb.marks.remove(str(tb.moves.count)) } }; tb.over = ""; tb.won = ""; tb.sum = none; game.over = ""; game.won = ""; game.moves = tb.moves + []; tb.i = tb.moves.count; chShow(); go() }
+func help_() { if mine() { thinking = true; let l = chLines(chLast(chT), 700); thinking = false; if not l.empty { chHint = chPos.moves.find({ it.text == l[0].moves[0] }) } } }
+func begin() { let f = form; game = fresh(f.mode, f.side == "any" ? (random() < 0.5 ? "white" : "black") : f.side, f.level, f.clock); form = none; page = "home"; lay(); go() }
+every 1 { if own() and game.clock > 0 and chT.over == "" and form == none and chT.moves.count > 0 { let i = turn_() == "w" ? 0 : 1; game.left[i] -= 1; if game.left[i] <= 0 { game.left[i] = 0; over_("time", i == 0 ? "b" : "w") } } }
+every 0.25 { clubTick() }
+func clWant(p) { page = p }
+func clMay() { return page != "home" or chT == none or chT.over != "" or chT.moves.empty }
+func anew() { page = "home"; form = [mode: game.mode, side: game.side, level: game.level, clock: game.clock] }
+func quit_() { if confirm("Resign this game?", "", yes: "Resign", red: true) { over_("gave", chT.kind == "one" ? (chT.side == "w" ? "b" : "w") : turn_() == "w" ? "b" : "w") } }
+func to(p) { page = p; if p == "home" { if not own() { lay(); go() } } else { clubShow(p) } }
 
-component man(p, w) { let d = DRAW[p.last]; let k = w / 100; let light = p.first == "w"; canvas(w, w) { path(d[0], light ? #fdf8fb : #2b2530, scale: k); path(d[0], light ? #4a2a3b : #f3dce8, line: light ? 2.6 : 1.7, scale: k); if d[1] != "" { path(d[1], light ? #4a2a3b : #f3dce8, scale: k) } } }
-component side_(c) { let i = c == "w" ? 0 : 1; let me = now_.white == (c == "w") and game.over == ""; row(gap: 9) { column(gap: 0) { row(gap: 7) { text(game.mode == "two" ? (c == "w" ? "White" : "Black") : (game.side == "white") == (c == "w") ? app.user() : LEVELS[game.level], 14).weight(600).lines(1); if me { stack { gap() }.size(8, 8).round(4).background(.accent).enter(.pop) }; gap() }; row(gap: -7) { for p in lost(c == "w" ? "b" : "w") { man(p, 19) }; gap() }.height(20) }.fillWidth(); if game.clock > 0 { text(clockText(game.left[i]), 18).weight(600).digits().color(game.left[i] < 30 ? .red : .text).padding(10, 5).round(7).background(.field) } }.padding(4, 6) }
-window "Chess", width: 900, height: 664, minWidth: 720, minHeight: 520 { if now_ == none { gap() } else { let q = floor(min(win.height - 88, win.width - 300) / 8); let c = BOARDS[look.board]; let turned = flip != (game.mode == "one" and game.side == "black" or game.mode == "two" and look.turn and not now_.white); let xy = { i in turned ? [7 - i % 8, 7 - floor(i / 8)] : [i % 8, floor(i / 8)] }
-    let last = game.fens.count > 1 ? game.fens[game.fens.count - 2] : none; let targets = sel < 0 ? [] : now_.moves.filter({ it.from == sel }).map({ it.to })
+component side_(c) { let i = c == "w" ? 0 : 1; let me = turn_() == c and chT.over == ""; row(gap: 9) { column(gap: 2) { row(gap: 7) { text(game.mode == "two" ? (c == "w" ? "White" : "Black") : chT.side == c ? app.user() : LEVELS[game.level], 14).weight(600).lines(1); if me { stack { gap() }.size(8, 8).round(4).background(.accent).enter(.pop) }; gap() }; chTaken(c) }.fillWidth(); if game.clock > 0 { let s = game.left[i]; text(floor(s / 60) + ":" + (s % 60).pad(2), 19).weight(600).digits().color(me and s < 30 ? .red : .text).padding(9, 4).round(9).background(me ? .field : .clear) } }.height(46) }
+/// The board with what stands at its side, in the room there is.
+component home(w, h) { let bar = chLook.bar and chLook.live ? 30 : 0; let q = floor(min(h - 60, w - 312 - bar) / 8); let turned = chFlip != (chT.side == "b" or chT.kind == "two" and chLook.turn and not chPos.white); let eye = chEye
     row(gap: 0, align: .fill) {
-        column(gap: 0, align: .center) { gap(); stack {
-            for i in 0..64 { let p = xy(i); let dark = (floor(i / 8) + i % 8) % 2 == 1; stack { if i == sel or hint != none and (hint.from == i or hint.to == i) { stack { gap() }.fill().background(i == sel ? #ff008470 : #30d15880) }; if now_.check and now_.squares[i] == (now_.white ? "wk" : "bk") { stack { gap() }.fill().background(#ff3b3090) }; if i in targets { stack { gap() }.size(q * 0.3, q * 0.3).round(q * 0.15).background(#ff0084a0).enter(.pop) }; if p[0] == 0 { text(str(8 - floor(i / 8)), q * 0.16).weight(600).color(dark ? c[0] : c[1]).at(0.05, 0.04) }; if p[1] == 7 { text("abcdefgh".slice(i % 8, i % 8 + 1), q * 0.16).weight(600).color(dark ? c[0] : c[1]).at(0.95, 0.97) } }.size(q, q).background(dark ? c[1] : c[0]).at(0, 0).offset(p[0] * q, p[1] * q).onTap { tap(i) }.press(1).onDrop { s in drop(s, i) }.id("s" + i) }
-            for m in men { let p = xy(m.at); let i = m.at; let v = man(m.p, q * 0.96).size(q, q).at(0, 0).offset(p[0] * q, p[1] * q).onTap { tap(i) }.press(i in targets ? 1 : 0.94).onDrop { s in drop(s, i) }.id("m" + m.id).exit(.pop); if mine() and m.p.first == (now_.white ? "w" : "b") { v.drag(str(i)) } else { v } }
-        }.size(q * 8, q * 8).round(8).clip().shadow(24, 10).context {
-            command("Hint", symbol: "lightbulb", disabled: not mine()) { help_() }; command("Undo Move", symbol: "arrow-counter-clockwise", disabled: game.fens.count < 2 or thinking) { back() }; command("Rotate Board", symbol: "arrows-down-up") { flip = not flip }; line(); for k, v in BOARDS { command(v[2], on: look.board == k) { look.board = k } }; line(); command("New Game…", symbol: "plus") { anew() }; command("Resign", symbol: "flag", red: true, disabled: game.over != "" or game.moves.empty) { quit_() }
-        }; gap() }.fillWidth().padding(24, 0)
+        column(gap: 0, align: .center) { gap(); row(gap: 8) { if bar > 0 { chBar(q * 8, turned) }; chBoard(q, turned, mine() ? (chT.kind == "two" ? "wb" : chT.side) : "", { m in play(m) }) }; gap() }.fillWidth().context {
+            command("Hint", symbol: "lightbulb", disabled: not mine()) { help_() }; command("Undo Move", symbol: "arrow-counter-clockwise", disabled: chT.moves.empty or thinking) { back() }; command("Rotate Board", symbol: "arrows-down-up") { chFlip = not chFlip }; line(); for k, v in CH_BOARDS { command(v[2], on: chLook.board == k) { chLook.board = k } }; line(); command("New Game…", symbol: "plus") { anew() } }
         column(gap: 8, align: .fill) {
-            row(gap: 4) { gap(); iconButton("lightbulb", tip: "Hint") { help_() }.disabled(not mine()); iconButton("arrow-counter-clockwise", tip: "Undo Move") { back() }.disabled(game.fens.count < 2 or thinking); iconButton("arrows-down-up", tip: "Rotate Board") { flip = not flip }; iconButton("plus", tip: "New Game") { anew() } }.height(52)
+            row(gap: 4) { gap(); iconButton("lightbulb", tip: "Hint") { help_() }.disabled(not mine()); iconButton("arrow-counter-clockwise", tip: "Undo Move") { back() }.disabled(chT.moves.empty or thinking); iconButton("arrows-down-up", tip: "Rotate Board") { chFlip = not chFlip }; iconButton("plus", tip: "New Game") { anew() } }.height(52)
             side_(turned ? "w" : "b"); divider()
-            scroll(end: true) { column(gap: 2, align: .fill) { for i in 0..ceil(game.moves.count / 2) { row(gap: 0) { text((i + 1) + ".", 12.5).digits().color(.text3).width(30); text(game.moves[i * 2] ?? "", 13.5).weight(500).width(84); text(game.moves[i * 2 + 1] ?? "", 13.5).weight(500) }.padding(10, 4).round(7).background(i % 2 == 0 ? .field : .clear) } } }.fill()
+            if chT.sum != none { chGraph(262, 58); scroll { chTable(game.mode == "two" ? [t("White"), t("Black")] : chT.side == "w" ? [app.user(), LEVELS[game.level].t()] : [LEVELS[game.level].t(), app.user()]) }.height(150).id("chtab") }
+            chMoves().fill().id("chmov"); chWords()
             if thinking { row(gap: 8) { ring(none, 16); small("Thinking…") }.padding(6, 4) }
-            if game.over != "" { column(gap: 9, align: .fill) { row(gap: 9) { symbol("trophy.fill", 22).color(#ffd60a); text(result(), 14).weight(600).fillWidth() }; button("New Game", style: .main) { anew() } }.padding(14).round(10).background(.card).enter(.pop) } else { button("Resign") { quit_() }.disabled(game.moves.empty) }
+            chSteps()
+            if chT.over != "" { column(gap: 9, align: .fill) { row(gap: 9) { symbol("trophy.fill", 22).color(#ffd60a); text(chResult(chT.over, chT.won), 14).weight(600).fillWidth().lines(2) }; if chPart != none { progress(chPart); small("Looking at every move…") } else { row(gap: 8) { if chT.sum == none { button("Analyse") { let tb = chT; spawn { chReview(tb) } } }; button("New Game", style: .main) { anew() } } } }.padding(14).round(12).background(.card).enter(.pop) } else { button("Resign") { quit_() }.disabled(chT.moves.empty) }
             divider(); side_(turned ? "b" : "w"); gap(8)
-        }.padding(right: 18, left: 14).width(268).background(.side)
-    }
-    if asked != none { sheet(close: { asked = none }) { heading("Promote Pawn"); row(gap: 10) { for m in asked { stack { man((now_.white ? "w" : "b") + ["", "", "n", "b", "r", "q"][m.into], 64) }.padding(8).round(16).background(.field).onTap { let x = m; asked = none; play(x) }.press(0.9) } } } }
-    if form != none { let f = form; sheet(close: game.fens.count > 1 ? { form = none } : none, width: 360) { row { gap(); stack { man("wk", 74) }; gap() }; text("New Game", 20).weight(600).center(); segment([one: "Against the computer", two: "With a friend"], $f.mode)
+        }.padding(right: 18, left: 14).width(294).background(.side)
+    }.fill()
+}
+window "Chess", width: 1120, height: 716, minWidth: 900, minHeight: 560 {
+    row(gap: 0, align: .fill) {
+        sidebar(196) { sideItem("Computer", symbol: "desktop", selected: page == "home") { to("home") }; clubSide(page, { p in to(p) }) }
+        if page == "home" { if own() and chPos != none { home(win.width - 196, win.height) } else { gap() } } else { club(page, win.width - 196, win.height) }
+    }.fill().onKey("left") { chGo((chT?.i ?? 0) - 1) }.onKey("right") { chGo((chT?.i ?? 0) + 1) }
+    if chAsk != none { chPromote() }; clubSheets()
+    if form != none { let f = form; sheet(close: game.moves.empty ? none : { form = none }, width: 360) { row { gap(); stack { chMan("wk", 74) }; gap() }; text("New Game", 20).weight(600).center(); segment([one: "Against the computer", two: "With a friend"], $f.mode)
         if f.mode == "one" { row { label("Intensity"); gap(); text(LEVELS[f.level], 13).weight(600).color(.accent) }; slider(f.level, from: 1, to: 10) { v in f.level = round(v) }; label("You play"); segment([white: "White", any: "Either", black: "Black"], $f.side) }
         label("Clock"); segment([[0, "None"], [5, "5 min"], [10, "10 min"], [30, "30 min"]].map({ it[1] }), [0, 5, 10, 30].index(f.clock)) { i in f.clock = [0, 5, 10, 30][i] }; button("Play", style: .main, action: { begin() }) } }
-} }
-menu "Game" { command("New Game…", symbol: "plus", keys: "cmd+n") { anew() }; command("Undo Move", symbol: "arrow-counter-clockwise", keys: "cmd+z") { back() }; command("Hint", symbol: "lightbulb", keys: "cmd+h") { help_() } }
-menu "View" { for k, v in BOARDS { command(v[2], on: look.board == k) { look.board = k } }; line(); command("Rotate Board", keys: "cmd+t") { flip = not flip }; command("Rotate the board after each move", on: look.turn) { look.turn = not look.turn } }
+}
+menu "Game" { command("New Game…", symbol: "plus", keys: "cmd+n") { anew() }; command("Undo Move", symbol: "arrow-counter-clockwise", keys: "cmd+z") { back() }; command("Hint", symbol: "lightbulb", keys: "cmd+h") { help_() }; command("Analyse", symbol: "chart-line-up", keys: "cmd+r") { let tb = chT; if tb != none and (tb.over != "" or tb.kind == "look") { spawn { chReview(tb) } } } }
+menu "View" { for k, v in CH_BOARDS { command(v[2], on: chLook.board == k) { chLook.board = k } }; line(); command("Rotate Board", keys: "cmd+t") { chFlip = not chFlip }; command("Rotate the board after each move", on: chLook.turn) { chLook.turn = not chLook.turn }; line(); command("Say what each move is worth", on: chLook.live) { chLook.live = not chLook.live }; command("Evaluation Bar", on: chLook.bar) { chLook.bar = not chLook.bar } }

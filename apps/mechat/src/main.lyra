@@ -22,6 +22,7 @@ state making = none             // a new conversation: to whom
 state cake = none               // whose birthday it is today
 save set_ = [size: 14, sound: true, seenCake: ""]
 save drafts = [:]
+state page = "play"; state chess_ = false   // chess in place of the conversation (board.lyra, club.lyra)
 var stale = false; var front = false; var later_ = false
 
 on start { app.stay(); begin_() }
@@ -31,6 +32,7 @@ on quit { leaveDraft(); if film.engine != none { film.close() }; if voice_.engin
 on open(l) { for f in l {
     if f.starts("chat:") { open("main"); making = none; go(f.after("chat:")) } else if f == "new" { open("main"); fresh_() }
     else if f.starts("code:") { open("main"); fresh_(); making.find = f.after("code:"); spawn { look_for() } }
+    else if f.starts("chess") { open("main"); toChess("play") }
     else if files.exists(f) { open("main"); form = [kind: "forward", files: [f], picks: [], find: "", text: ""] }
 } }
 on news(k) {
@@ -40,7 +42,7 @@ every 0.25 {
     let on = win.active == true
     if on != front { front = on; seen_() }
     if stale { stale = false; if front and talk != none { seen_() }; refresh() }
-    if remark != none and now() - remark.at > 4 { remark = none }
+    if remark != none and now() - remark.at > 4 { remark = none }; clubTick()
     if rec != none and not rec.held { levels.add(sound.level(rec.file)); if levels.count > 60 { levels.shift() }; rec.secs = rec.had + now() - rec.at }
     if lit != "" and now() - litAt > 1.6 { lit = "" }
     if party_ != none and now() > party_.till { party_ = none }
@@ -55,7 +57,7 @@ func hint_(s) { remark = [text: s, bad: false, at: now()] }
 
 func begin_() {
     try { me = ask("me"); why = "" } catch e { me = none; why = str(e); return }
-    contacts_(); if me.on == true { refresh(); if at == "" and not chats.empty and win.width > 700 { let c = chats.find({ it.state == "in" }); if c != none { go(c.id) } } }
+    contacts_(); if me.on == true { spawn { clubBegin() }; refresh(); if at == "" and not chats.empty and win.width > 700 { let c = chats.find({ it.state == "in" }); if c != none { go(c.id) } } }
 }
 func contacts_() {
     let l = try files.read("~/.local/share/astra/contacts.json").json() ?? []; let o = [:]
@@ -78,7 +80,7 @@ func seen_() { if me?.on != true { return }; let c = talk != none and front and 
 
 /// The engine tells what happens.
 func hear(e) {
-    if e.do == "word" { if e.msg.seq != none { for i in 0..(e.msg.files ?? []).count { parts.remove(e.msg.id + str(i)) } }; take(e.chat, e.msg); stale = true }
+    if e.do == "chess" { clubHear(e) } else if e.do == "word" { if e.msg.seq != none { for i in 0..(e.msg.files ?? []).count { parts.remove(e.msg.id + str(i)) } }; take(e.chat, e.msg); stale = true }
     else if e.do == "list" { if me != none and me.on != true { begin_() }; stale = true }
     else if e.do == "read" { let c = chats.find({ it.id == e.chat }); if c != none { c.unread = 0; chats = chats + [] } }
     else if e.do == "mark" { for c in [chats.find({ it.id == e.chat }), talk?.id == e.chat ? talk.room : none] { if c != none { let p = c.people.find({ it.id == e.who }); if p != none { p.seen = e.seen; p.got = e.got } } }; if talk?.id == e.chat { talk.room = talk.room.merge([:]) } }
@@ -109,14 +111,21 @@ window main "MeChat", width: 1060, height: 720, minWidth: 680, minHeight: 480 {
         if me == none { stopped() } else if me.on != true { welcome() }
         else { row(gap: 0, align: .fill) {
             side_()
-            stack { if making != none { newTalk() } else if talk != none { talk_() } else { column { gap(); nothing("chats-circle", "Your messages", "Choose a conversation, or write to somebody new.") { button("New Message", style: .main, symbol: "pencil-simple-line") { fresh_() } }; gap() }.fill() } }.fill().background(.window)
-            if panel != none and talk != none and making == none { stack { gap() }.width(1).fillHeight().background(.line); panel_() }
+            stack { if chess_ { chessPage() } else if making != none { newTalk() } else if talk != none { talk_() } else { column { gap(); nothing("chats-circle", "Your messages", "Choose a conversation, or write to somebody new.") { button("New Message", style: .main, symbol: "pencil-simple-line") { fresh_() } }; gap() }.fill() } }.fill().background(.window)
+            if panel != none and talk != none and making == none and not chess_ { stack { gap() }.width(1).fillHeight().background(.line); panel_() }
         }.fill() }
         if show_ != none { large() }
         if remark != none { row { row(gap: 9) { if remark.bad { symbol("warning.fill", 16).color(#ff9f0a) }; text(remark.text, 13).weight(550).lines(2) }.padding(16, 10).round(14).glass(.panel).border(.line, 1).shadow(22, 8).maxWidth(460) }.at(0.5, 1).offset(0, -84).enter(.up).exit(.fade).id("remark" + remark.at) }
     }.fill()
-    if form != none { sheets_() }
+    if form != none { sheets_() }; if chAsk != none { chPromote() }; clubSheets()
 }
+
+/// Chess with those one writes to, and with everybody else.
+func toChess(p) { chess_ = true; page = p; clubShow(p) }
+func clWant(p) { page = p; chess_ = true }
+func clMay() { return chess_ }
+component chessPage() { let W = win.width - 311; let tabs = [["play", "sword", "Play"], ["puzzles", "puzzle-piece", "Puzzles"], ["watch", "eye", "Watch"], ["cups", "trophy", "Tournaments"], ["best", "ranking", "Rankings"], ["book", "book-open", "Openings"], ["me", "user-circle", "My Chess"]]
+    column(gap: 0, align: .fill) { row(gap: 3) { gap(8); for x in tabs { let k = x[0]; let on = page == k; row(gap: 6) { symbol(x[1], 16).color(on ? .accent : .text2); if W > 760 or on { text(x[2], 12.5).weight(600).color(on ? .text : .text2).lines(1) } }.padding(10, 6).round(10).background(on ? .field : .clear).tip(x[2]).onTap { toChess(k) }.press(0.95) }; gap(); iconButton("x", tip: "Close") { chess_ = false; clubLeave() }; gap(8) }.height(52).titlebar(); club(page, W, win.height - 52).fill() }.fill() }
 
 /// Before it can be used: an astraID is needed.
 component stopped() { column(gap: 0) { gap(); if why == "" { ring(none, 28) } else { let out = why == "out"; nothing(out ? "app" : "cloud-slash", out ? "Write to your people" : "MeChat cannot be reached", out ? "MeChat works with your astraID. Sign in, and you are there." : why.t()) { if out { button("Sign In…", style: .main) { board.launch("settings", ["page:id"]) } } else { button("Try Again", style: .main) { begin_() } } } }; gap() }.fill() }

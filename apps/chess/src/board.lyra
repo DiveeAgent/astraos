@@ -1,0 +1,109 @@
+// The board, the men on it, and what every move was worth. Chess and MeChat
+// both have this file (MeChat through a link to it).
+let CH_DRAW = files.own("pieces.json").json()
+let CH_BOARDS = [leaf: [#ebecd0, #739552, "Leaf"], plum: [#ecd9e4, #a3527c, "Plum"], wood: [#eed9b7, #b07b4f, "Wood"], sea: [#dce9f2, #5c8bb0, "Sea"], night: [#8a91a5, #4b5268, "Night"]]
+/// What a move is called: its name, its sign, its colour.
+let CH_LABELS = [brilliant: ["Brilliant", "!!", #1baca6], great: ["Great", "!", #4a87c4], best: ["Best", "star.fill", #6a9f45], excellent: ["Excellent", "thumbs-up.fill", #7fb055], good: ["Good", "check", #8a9f7e], book: ["Book", "book-open.fill", #a88865], forced: ["Only move", "arrow-right", #8a8f98], inaccuracy: ["Inaccuracy", "?!", #e8b321], missed: ["Missed chance", "x", #ee6b5b], mistake: ["Mistake", "?", #e58f2a], blunder: ["Blunder", "??", #d13b37]]
+save chLook = [board: "leaf", turn: false, live: true, bar: true]
+/// The game that lies on the table: kind is one, two (on this computer), net (with somebody), puzzle, look (only looked at).
+state chT = none
+state chMen = []; state chPos = none; state chSel = -1; state chAsk = none; state chFlip = false; state chHint = none
+/// How much of a game has been looked through, 0 to 1; none: nothing is being looked through.
+state chPart = none
+state chEye = 0
+var chIds = 0; var chWays = [:]
+
+func chNew(kind, side = "w", start = none) { chT = [id: "", kind: kind, side: side, fens: [start ?? chess.start()], moves: [], says: [], marks: [:], i: 0, over: "", won: "", net: none, at: now(), title: ""]; chMen = []; chSel = -1; chHint = none; chAsk = none; chPart = none; chShow(); return chT }
+func chSquare(s) { return (8 - (s.slice(1, 2).number() ?? 1)) * 8 + "abcdefgh".letters().index(s.slice(0, 1)) }
+func chLast(tb) { return tb.fens[tb.fens.count - 1] }
+func chAtEnd() { return chT != none and chT.i == chT.moves.count }
+/// One move more, without looking whether it is one's turn. False: it is not possible.
+func chAdd(tb, m) { let b = chLast(tb); let x = chess.look(b).moves.find({ it.text == m }); if x == none { return false }; tb.fens.add(chess.play(b, m)); tb.moves.add(m); tb.says.add(x.say); return true }
+/// The men on the board are those of the place that is shown: who can walks to the new one.
+func chShow(from = -1, to = -1) {
+    if chT == none { return }
+    let p = chess.look(chT.fens[chT.i]); let l = chMen
+    if from >= 0 { let a = l.find({ it.at == from }); l = l.filter({ m in m.at != to or m == a }); if a != none { a.at = to } }
+    let ok = l.filter({ m in p.squares[m.at] == m.p }); let free = l.filter({ m in p.squares[m.at] != m.p }); let there = [:]; for m in ok { there[str(m.at)] = true }
+    for i, x in p.squares { if x != "" and there[str(i)] == none { let m = free.find({ it.p == x }); if m != none { free.remove(m); m.at = i; ok.add(m) } else { chIds += 1; ok.add([id: chIds, p: x, at: i]) } } }
+    chMen = ok; chPos = p; chSel = -1; chHint = none
+}
+/// To one of the places of the game: 0 is the beginning.
+func chGo(n) { if chT == none { return }; let tb = chT; n = max(0, min(tb.moves.count, n)); if n == tb.i { return }; let one = abs(n - tb.i) == 1; let on = n > tb.i; tb.i = n; if one { let m = tb.moves[on ? n - 1 : n]; let a = chSquare(m.slice(0, 2)); let b = chSquare(m.slice(2, 4)); chShow(on ? a : b, on ? b : a) } else { chShow() } }
+func chSound(tb, n) { let s = tb.says[n - 1] ?? ""; try { board.ask("sound", s.ends("#") ? "done" : "note") } }
+
+/// The best ways to go on from a place. Asked once for each.
+func chLines(f, ms = 350) { let w = chWays[f]; if w != none { return w }; w = chess.lines(f, 3, time: ms); chWays[f] = w; if chWays.count > 900 { chWays = [:]; chWays[f] = w }; chEye += 1; return w }
+/// What the place after a move is worth for White: hundredths of a pawn, the chance to win, and in how many moves it is mate.
+func chWorth(f) { let w = chWays[f]; if w == none { return none }; if w.empty { let p = chess.look(f); let v = p.over == "mate" ? (p.white ? -10000 : 10000) : 0; return [cp: v, chance: v == 0 ? 50 : v > 0 ? 100 : 0, mate: p.over == "mate" ? 0 : none] }; let a = w[0]; return [cp: a.white, chance: a.mate != none ? (a.white > 0 ? 100 : 0) : a.chance, mate: a.mate == none ? none : a.white > 0 ? abs(a.mate) : -abs(a.mate)] }
+func chWrite(e) { if e == none { return "" }; if e.mate != none { return e.mate == 0 ? "#" : (e.mate > 0 ? "" : "−") + "M" + abs(e.mate) }; let v = abs(e.cp) / 100; return (e.cp > 4 ? "+" : e.cp < -4 ? "−" : "") + v.text(v >= 10 ? 0 : 1) }
+/// What move number n was worth (0 is the first).
+func chMark(tb, n, ms = 350) {
+    if tb.marks[str(n)] != none or n >= tb.moves.count { return }
+    let a = chLines(tb.fens[n], ms); let b = chLines(tb.fens[n + 1], ms); if n >= tb.moves.count or tb.marks[str(n)] != none { return }
+    let old = n > 0 ? tb.marks[str(n - 1)] : none; let r = chess.judge(tb.fens[n], tb.moves[n], a, b, old?.label ?? "", n > 0 ? tb.moves[n - 1] : "")
+    r.kind = r.missed and r.label in ["mistake", "blunder"] ? "missed" : r.label; r.best = a.empty ? none : a[0]; tb.marks[str(n)] = r; chEye += 1
+}
+/// The whole game, one move after the other.
+func chReview(tb) {
+    if chPart != none { return }; chPart = 0.01
+    for n in 0..tb.moves.count { if chT != tb { chPart = none; return }; chMark(tb, n, 220); chPart = (n + 1) / tb.moves.count }
+    chPart = none; chSum(tb)
+}
+func chSum(tb) { let o = [w: [n: [:], all: []], b: [n: [:], all: []]]; for n in 0..tb.moves.count { let r = tb.marks[str(n)]; if r == none { return }; let s = n % 2 == 0 ? o.w : o.b; s.n[r.kind] = (s.n[r.kind] ?? 0) + 1; if r.label != "book" and r.label != "forced" { s.all.add(r.exact) } }; for s in [o.w, o.b] { s.exact = s.all.empty ? none : chess.whole(s.all) }; tb.sum = o }
+func chOpening(tb) { var o = ""; for n in 0..min(tb.i, 30) { let b = chess.book(tb.fens[n + 1]); if b.name != "" { o = b.name } }; return o }
+
+component chMan(p, w) { let d = CH_DRAW[p.last]; let k = w / 100; let light = p.first == "w"; canvas(w, w) { path(d[0], light ? #fdf8fb : #2b2530, scale: k); path(d[0], light ? #4a2a3b : #f3dce8, line: light ? 2.6 : 1.7, scale: k); if d[1] != "" { path(d[1], light ? #4a2a3b : #f3dce8, scale: k) } } }
+/// The sign of a label on its colour.
+component chSign(k, w) { let l = CH_LABELS[k]; stack { if l[1].count > 2 { symbol(l[1], w * 0.6).color(#ffffff) } else { text(l[1], w * 0.62).weight(800).color(#ffffff) } }.size(w, w).round(w / 2).background(l[2]) }
+/// An arrow from one square to another.
+component chArrow(m, q, turned, c) {
+    let xy = { i in turned ? [7 - i % 8, 7 - floor(i / 8)] : [i % 8, floor(i / 8)] }; let a = xy(chSquare(m.slice(0, 2))); let b = xy(chSquare(m.slice(2, 4))); let x = (a[0] + 0.5) * q; let y = (a[1] + 0.5) * q; let X = (b[0] + 0.5) * q; let Y = (b[1] + 0.5) * q
+    let l = max(1, sqrt((X - x) * (X - x) + (Y - y) * (Y - y))); let u = (X - x) / l; let v = (Y - y) / l; let h = q * 0.34; let ex = X - u * h; let ey = Y - v * h
+    canvas(q * 8, q * 8) { path("M" + (x + u * q * 0.25) + " " + (y + v * q * 0.25) + " L" + ex + " " + ey, c, line: q * 0.15); path("M" + X + " " + Y + " L" + (ex - v * h * 0.62) + " " + (ey + u * h * 0.62) + " L" + (ex + v * h * 0.62) + " " + (ey - u * h * 0.62) + " Z", c) }
+}
+/// The board: q is the side of a square. `can`: whose men may be moved now ("w", "b", "wb" or none); `play(move)` gets what was chosen.
+component chBoard(q, turned, can, play) { let c = CH_BOARDS[chLook.board] ?? CH_BOARDS.leaf; let tb = chT; let p = chPos; let xy = { i in turned ? [7 - i % 8, 7 - floor(i / 8)] : [i % 8, floor(i / 8)] }
+    let last = tb.i > 0 ? tb.moves[tb.i - 1] : ""; let to = chSel < 0 ? [] : p.moves.filter({ it.from == chSel }); let mine = p.white ? "w" : "b"; let free = can.has(mine)
+    let tap = { i in if free { let l = to.filter({ it.to == i }); if l.count == 1 { chSel = -1; play(l[0]) } else if l.count > 1 { chAsk = [moves: l, play: play] } else { let x = p.squares[i]; chSel = x != "" and x.first == mine and chSel != i ? i : -1 } } }
+    let mark = tb.i > 0 ? tb.marks[str(tb.i - 1)] : none
+    stack {
+        for i in 0..64 { let k = i; let a = xy(i); let dark = (floor(i / 8) + i % 8) % 2 == 1; let hit = last != "" and (chSquare(last.slice(0, 2)) == i or chSquare(last.slice(2, 4)) == i); let goal = to.find({ it.to == i }) != none
+            stack { if hit { stack { gap() }.fill().background(mark != none and mark.kind != "best" and mark.kind != "book" ? CH_LABELS[mark.kind][2].fade(0.55) : #ffd60a70) }; if i == chSel or chHint != none and (chHint.from == i or chHint.to == i) { stack { gap() }.fill().background(i == chSel ? #ffe06699 : #30d15880) }; if p.check and p.squares[i] == mine + "k" { stack { gap() }.fill().background(#ff3b3090) }
+                if a[0] == 0 { text(8 - floor(i / 8), q * 0.17).weight(700).color(dark ? c[0] : c[1]).at(0, 0).offset(3, 1) }; if a[1] == 7 { text("abcdefgh".letters()[i % 8], q * 0.17).weight(700).color(dark ? c[0] : c[1]).at(1, 1).offset(-3, -1) }
+                if goal { let full = p.squares[k] != ""; stack { gap() }.size(full ? q * 0.92 : q * 0.3, full ? q * 0.92 : q * 0.3).round(q).background(full ? .clear : #00000030).border(#00000030, full ? q * 0.08 : 0).enter(.pop) }
+            }.size(q, q).background(dark ? c[1] : c[0]).at(0, 0).offset(a[0] * q, a[1] * q).onTap { tap(k) }.press(1).onDrop { s in let f = s.number(); if f != none and free { chSel = f; let l = p.moves.filter({ it.from == f and it.to == k }); if l.count == 1 { chSel = -1; play(l[0]) } else if l.count > 1 { chAsk = [moves: l, play: play] } } } }
+        for m in chMen { let a = xy(m.at); let k = m.at; let v = chMan(m.p, q * 0.94).size(q, q).at(0, 0).offset(a[0] * q, a[1] * q).onTap { tap(k) }.press(0.94).onDrop { s in let f = s.number(); if f != none and free { let l = p.moves.filter({ it.from == f and it.to == k }); if l.count == 1 { chSel = -1; play(l[0]) } else if l.count > 1 { chAsk = [moves: l, play: play] } } }.id("m" + m.id).exit(.pop); if free and m.p.first == mine { v.drag(str(k)) } else { v } }
+        if mark != none and mark.best != none and not (mark.label in ["best", "brilliant", "great", "book", "forced"]) and mark.best.moves[0] != last { chArrow(mark.best.moves[0], q, turned, #6a9f45cc).at(0, 0).id("a" + tb.i).enter(.fade) }
+        if mark != none { let a = xy(chSquare(last.slice(2, 4))); let z = q * 0.42; stack { chSign(mark.kind, z).tip(CH_LABELS[mark.kind][0]).shadow(5, 2) }.size(z, z).at(0, 0).offset(min(q * 8 - z, (a[0] + 1) * q - z * 0.62), max(0, a[1] * q - z * 0.38)).id("s" + tb.i + mark.kind).enter(.pop) }
+    }.size(q * 8, q * 8).round(8).clip().shadow(22, 9)
+}
+/// Who stands better, beside the board: the light part is White's.
+component chBar(h, turned) { let tb = chT; let e = chWorth(tb.fens[tb.i]); let old = tb.i > 0 ? chWorth(tb.fens[tb.i - 1]) : none; let v = e ?? old; let c = max(3, min(97, v?.chance ?? 50)); let up = (v?.chance ?? 50) >= 50
+    stack { stack { gap() }.size(22, h * c / 100).background(#f4f2ef).at(0, turned ? 0 : 1).spring("soft"); text(chWrite(v).replace("+", "").replace("−", ""), 9.5).weight(700).digits().color(up ? #2b2530 : #f4f2ef).at(0.5, up != turned ? 1 : 0).offset(0, up != turned ? -4 : 4) }.size(22, h).round(6).clip().background(#35313a).tip(v == none ? "" : chWrite(v) + " · " + t("White wins: {}%", round(v.chance)))
+}
+/// How it went from move to move, to be tapped.
+component chGraph(w, h) { let tb = chT; let n = tb.moves.count; let eye = chEye; let at = { i in chWorth(tb.fens[i])?.chance ?? 50 }; let x = { i in n < 1 ? 0 : i * w / n }
+    stack { canvas(w, h) { rect(0, 0, w, h, #35313a); if n > 0 { var d = "M0 " + h; for i in 0..=n { d += " L" + x(i).round(to: 1) + " " + (h - at(i) * h / 100).round(to: 1) }; path(d + " L" + w + " " + h + " Z", #f4f2ef) }; rect(0, h / 2 - 0.5, w, 1, #8a8f9870); for i in 0..n { let r = tb.marks[str(i)]; if r != none and r.kind in ["brilliant", "great", "mistake", "blunder", "missed"] { circle(x(i + 1), h - at(i + 1) * h / 100, 3.4, CH_LABELS[r.kind][2]) } }; rect(x(tb.i) - 1, 0, 2, h, #ff4f9f) }
+        if n > 0 { row(gap: 0) { for i in 1..=n { let k = i; stack { gap() }.height(h).fillWidth().onTap { chGo(k) }.press(1) } }.size(w, h) } }.size(w, h).round(8).clip()
+}
+/// The moves, two in a row, each with its sign.
+component chMoves() { let tb = chT; let eye = chEye; scroll(to: "chr" + max(0, floor((tb.i - 1) / 2))) { column(gap: 1, align: .fill) { for i in 0..ceil(tb.moves.count / 2) { row(gap: 0) { text((i + 1) + ".", 12).digits().color(.text3).width(28); for k in [i * 2, i * 2 + 1] { if k < tb.moves.count { let j = k; let r = tb.marks[str(k)]; row(gap: 5) { text(tb.says[k], 13.5).weight(550).color(r != none and not (r.kind in ["good", "excellent", "best", "book", "forced"]) ? CH_LABELS[r.kind][2] : .text); if r != none and r.kind in ["brilliant", "great", "inaccuracy", "missed", "mistake", "blunder"] { chSign(r.kind, 14) } }.padding(7, 3).round(6).background(tb.i == k + 1 ? .field : .clear).onTap { chGo(j + 1) }.width(98) } } }.id("chr" + i).padding(6, 1).round(7) } } } }
+component chSteps() { let tb = chT; row(gap: 4, spread: .center) { iconButton("caret-line-left", tip: "Beginning") { chGo(0) }.disabled(tb.i == 0); iconButton("caret-left", tip: "Previous Move") { chGo(tb.i - 1) }.disabled(tb.i == 0); iconButton("caret-right", tip: "Next Move") { chGo(tb.i + 1) }.disabled(tb.i == tb.moves.count); iconButton("caret-line-right", tip: "End") { chGo(tb.moves.count) }.disabled(tb.i == tb.moves.count) } }
+/// About the move that is shown: what it was, what would have been better, and the numbers.
+component chWords() { let tb = chT; let eye = chEye; let r = tb.i > 0 ? tb.marks[str(tb.i - 1)] : none; let e = chWorth(tb.fens[tb.i])
+    if r != none { let l = CH_LABELS[r.kind]; column(gap: 7, align: .fill) {
+        row(gap: 9) { chSign(r.kind, 26); column(gap: 0) { text(tb.says[tb.i - 1], 14.5).weight(700); text(l[0], 12).weight(600).color(l[2]) }; gap(); if e != none { column(gap: 0, align: .end) { text(chWrite(e), 14.5).weight(700).digits(); small(t("{}% for White", round(e.chance))) } } }
+        if r.label in ["inaccuracy", "mistake", "blunder", "good", "excellent"] and r.best != none and r.best.moves[0] != tb.moves[tb.i - 1] { row(gap: 7) { chSign("best", 16); text(t("Better was {}", r.best.say[0]), 12.5).weight(550).fillWidth(); if r.after < r.before { text("−" + round(r.before - r.after) + "%", 12).weight(600).digits().color(.text2) } }; small(r.best.say.take(8).join(" ")).lines(2) }
+        if r.mate > 0 { text(r.mate == 1 ? t("There was a checkmate in one move.") : t("There was a checkmate in {} moves.", r.mate), 12.5).color(.text2).lines(3) } else if r.missed { text("The other had made a mistake that was not used.", 12.5).color(.text2).lines(3) }
+        else if r.label == "brilliant" { text("A piece is given away, and it was the best there was.", 12.5).color(.text2).lines(3) } else if r.label == "great" { text("The only move that was good.", 12.5).color(.text2).lines(3) } else if r.label == "book" and r.opening != "" { text(r.opening, 12.5).color(.text2).lines(3) }
+    }.padding(12).round(12).background(.card).id("w" + tb.i + r.kind).enter(.fade) }
+}
+/// Of both: how exact they played, and how often each label.
+component chTable(names) { let s = chT.sum; column(gap: 5, align: .fill) { row(gap: 0) { text(names[0], 12.5).weight(600).lines(1).width(74); gap(); small("Accuracy"); gap(); row { gap(); text(names[1], 12.5).weight(600).lines(1) }.width(74) }
+    row(gap: 0) { text(s.w.exact == none ? "–" : s.w.exact.text(1), 17).weight(700).digits().padding(9, 4).round(8).background(#f4f2ef).color(#2b2530); gap(); text(s.b.exact == none ? "–" : s.b.exact.text(1), 17).weight(700).digits().padding(9, 4).round(8).background(#35313a).color(#f4f2ef) }
+    for k, l in CH_LABELS { let a = s.w.n[k] ?? 0; let b = s.b.n[k] ?? 0; if a + b > 0 { row(gap: 7) { text(a, 13).weight(600).digits().color(l[2]).width(30); chSign(k, 17); text(l[0], 12.5).fillWidth(); text(b, 13).weight(600).digits().color(l[2]) } } } } }
+component chPromote() { sheet(close: { chAsk = none; chSel = -1 }) { heading("Promote Pawn"); row(gap: 10) { for m in chAsk.moves { stack { chMan((chPos.white ? "w" : "b") + ["", "", "n", "b", "r", "q"][m.into], 64) }.padding(8).round(16).background(.field).onTap { let x = m; let f = chAsk.play; chAsk = none; chSel = -1; f(x) }.press(0.9) } } } }
+/// What a side has taken from the other.
+component chTaken(c) { let o = c == "w" ? "b" : "w"; let l = []; for k in ["q", "r", "b", "n", "p"] { let n = [q: 1, r: 2, b: 2, n: 2, p: 8][k] - chPos.squares.filter({ it == o + k }).count; for i in 0..max(0, n) { l.add(o + k) } }; let worth = { s in let v = 0; for p in chPos.squares { if p != "" and p.first == s { v += [q: 9, r: 5, b: 3, n: 3, p: 1, k: 0][p.last] } }; return v }; let d = worth(c) - worth(o); row(gap: -7) { for p in l { chMan(p, 19) }; if d > 0 { gap(11); small("+" + d) } }.height(19) }
+func chResult(over, won) { let w = won == "w" ? "White" : "Black"; return over == "mate" ? t(w + " wins: checkmate") : over == "time" ? t(w + " wins on time") : over == "gave" ? t(w + " wins") : over == "stale" ? t("Draw: no move is left") : over == "bare" ? t("Draw: nobody can win") : over == "fifty" ? t("Draw: fifty moves without progress") : over == "same" ? t("Draw: the same position three times") : over == "void" ? t("The game did not begin") : t("Draw by agreement") }

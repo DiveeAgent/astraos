@@ -18,6 +18,18 @@ Messages between people with an astraID. The app is `apps/mechat` (Lyra). What c
 
 Miria sees a conversation only when she is asked there, and she runs on this computer.
 
+## Chess
+
+The horse at the top of the list opens chess: games with the people you write to and with
+everybody else, puzzles, tournaments, rankings, openings. It is the same as in the Chess app and
+uses the same astraID; `apps/mechat/src/board.lyra` and `club.lyra` are links to that app. The
+points of somebody are under their name and in the panel at the right.
+
+The server keeps the games, since it has to know the clocks and the rules. So games, and what is
+said during them, are **not** encrypted from end to end; messages are, as always. Who does not
+want to be in the rankings switches off "Let others see my games": then only the people they
+talk with see them. The moves are judged on the own computer, by Stockfish.
+
 ## On a phone
 
 `phone/mechat` is MeChat for Android: an app of its own, with the same engine. `phone/engine` is `crates/link/src/chat.rs` behind a small door for Kotlin (`act`, `next`), so a word is closed, signed, opened and kept by the same code as on the computer. `phone/engine.sh` builds it, `phone/mechat/pick.py` brings the letters, symbols and words of the system.

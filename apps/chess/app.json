@@ -14,9 +14,9 @@
     "ko": "체스",
     "zh": "国际象棋"
   },
-  "version": "27.0",
+  "version": "27.1",
   "author": "astraOS",
-  "about": "Play chess against the computer or a friend.",
+  "about": "Play chess against the computer, your friends and everybody else.",
   "icon": "chess",
   "front": true,
   "category": "games",

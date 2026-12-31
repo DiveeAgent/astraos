@@ -836,3 +836,60 @@ Below the first
 Full
 Limited
 Classic blur
+Brilliant
+Great
+Best
+Excellent
+Good
+Book
+Only move
+Inaccuracy
+Missed chance
+Mistake
+Blunder
+First Win
+Ten Wins
+A Hundred Wins
+Five in a Row
+Giant Killer
+Quick Checkmate
+At the Last Second
+A Hundred Games
+1400 Points
+1600 Points
+1800 Points
+2000 Points
+Tournament Winner
+Ten Puzzles
+A Hundred Puzzles
+Seven Days
+Thirty Days
+Puzzle Master
+Checkmate in one
+Checkmate in two
+Checkmate in three
+Checkmate
+Fork
+Pinned piece
+Skewer
+Sacrifice
+Discovered attack
+Hanging piece
+Trapped piece
+Deflection
+Attraction
+Promotion
+Back rank
+Endgame
+Opening
+Middlegame
+Play
+Puzzles
+Watch
+Tournaments
+Rankings
+Openings
+My Chess
+Bullet
+Blitz
+Rapid

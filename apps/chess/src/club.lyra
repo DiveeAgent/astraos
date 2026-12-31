@@ -1,0 +1,200 @@
+// Chess with others: games, puzzles, those who play now, tables of the best,
+// tournaments, openings, and what somebody has done. Chess and MeChat both have
+// this file. What is asked for goes to the server of astraID (docs/chat.md).
+state clMe = none               // oneself, as the server has it
+state clWhy = ""                // why it cannot be reached
+state clNear = [:]              // the people one talks with: id → name, face, elo, on, now
+state clGame = none             // the game with somebody that is on the table
+state clAsk = none              // a question: with whom, how long
+state clBusy = false
+state clLive = none; state clBest = none; state clPast = none; state clCups = none; state clCup = none; state clPuz = none; state clWho = none; state clBook = none
+state clSay = ""; state clWay = [who: "all", kind: "games"]; state clNew = none; state clNote = none; state clSecs = 0
+var clAt = 0; var clLook = 0
+let CL_CLOCKS = [[60, 0, "1 min"], [120, 1, "2 | 1"], [180, 0, "3 min"], [180, 2, "3 | 2"], [300, 0, "5 min"], [300, 3, "5 | 3"], [600, 0, "10 min"], [900, 10, "15 | 10"], [1800, 0, "30 min"]]
+let CL_BADGES = [first: ["First Win", "flag.fill", #30a46c], ten: ["Ten Wins", "medal.fill", #c77d3a], hundred: ["A Hundred Wins", "crown.fill", #e0a100], streak: ["Five in a Row", "fire.fill", #f0532d], giant: ["Giant Killer", "sword.fill", #8e4ec6], quick: ["Quick Checkmate", "lightning.fill", #0090ff], last: ["At the Last Second", "timer.fill", #d6409f], games: ["A Hundred Games", "calendar-check.fill", #12a594], e1400: ["1400 Points", "star.fill", #6a9f45], e1600: ["1600 Points", "star.fill", #4a87c4], e1800: ["1800 Points", "star.fill", #8e4ec6], e2000: ["2000 Points", "star.fill", #e0a100], cup: ["Tournament Winner", "trophy.fill", #e0a100], p10: ["Ten Puzzles", "puzzle-piece.fill", #30a46c], p100: ["A Hundred Puzzles", "puzzle-piece.fill", #0090ff], d7: ["Seven Days", "calendar.fill", #f76b15], d30: ["Thirty Days", "calendar.fill", #e5484d], w1800: ["Puzzle Master", "brain.fill", #8e4ec6]]
+let CL_INKS = [#e5484d, #d6409f, #8e4ec6, #6e56cf, #3e63dd, #0090ff, #12a594, #30a46c, #f76b15, #ad7f58]
+let CL_ABOUT = [mateIn1: "Checkmate in one", mateIn2: "Checkmate in two", mateIn3: "Checkmate in three", mate: "Checkmate", fork: "Fork", pin: "Pinned piece", skewer: "Skewer", sacrifice: "Sacrifice", discoveredAttack: "Discovered attack", hangingPiece: "Hanging piece", trappedPiece: "Trapped piece", deflection: "Deflection", attraction: "Attraction", promotion: "Promotion", backRankMate: "Back rank", endgame: "Endgame", opening: "Opening", middlegame: "Middlegame"]
+
+func clAsk_(path, with = none, set = none) { let w = [path: path]; if with != none { w.with = with }; if set != none { w.set = set }; return board.ask("chat", [do: "chess", with: w]) }
+func clDo(f) { spawn { clBusy = true; try { f() } catch e { clOops(str(e)) }; clBusy = false } }
+func clOops(s) { clNote = [text: s, at: now(), badge: none] }
+func clubBegin() { try { let m = clAsk_("me"); if m.on != true { clAsk_("me", set: [:]); m = clAsk_("me") }; clMe = m; clWhy = "" } catch e { clMe = none; clWhy = str(e); return }; clubNear() }
+func clubNear() { if clMe == none { return }; try { let o = [:]; for x in clAsk_("near") { o[x.id] = x }; clNear = o } catch e { } }
+func clubElo(id) { let e = clNear[id]?.elo; return e == none ? "" : str(e) }
+/// The server says that something has happened.
+func clubHear(e) {
+    let what = e.what
+    if what == "game" { clTake(e.game) }
+    else if what == "ask" { if clMe != none { clMe.wishes = clMe.wishes.filter({ it.id != e.wish.id }) + [e.wish] } }
+    else if what == "no" or what == "back" { if clMe != none { clMe.wishes = clMe.wishes.filter({ it.id != e.id }) } }
+    else if what == "badge" { clNote = [text: "", at: now(), badge: e.badge]; if clMe != none { clMe.badges[e.badge] = now() } }
+    else if what == "cup" { if clCup?.id == e.cup.id { clCup = e.cup }; if clCups != none { clCups = clCups.map({ it.id == e.cup.id ? e.cup : it }) } }
+    else if what == "cups" and clCups != none { spawn { clCups = try clAsk_("cups") ?? clCups } }
+}
+/// How a game stands now. What is new on the board is played there.
+func clTake(g) {
+    let mine = g.mine != ""
+    if clMe != none and mine { let l = clMe.games.filter({ it.id != g.id }); if g.over == "" { l = [g] + l } ; clMe.games = l; clMe.wishes = clMe.wishes.filter({ it.with != none }) }
+    if clLive != none and g.over != "" { clLive = clLive.filter({ it.id != g.id }) }
+    // (a game with a clock that has just begun comes onto the table)
+    if mine and clMay() and g.over == "" and g.base + g.inc > 0 and g.moves.count == 0 and clGame?.id != g.id { clLay(g); return }
+    if clGame?.id != g.id { return }
+    clGame = g; clAt = now(); let tb = chT; if tb == none or tb.id != g.id { return }; let end = tb.i == tb.moves.count
+    if tb.moves.count > g.moves.count or tb.moves.join(" ") != g.moves.slice(0, tb.moves.count).join(" ") { clFill(tb, g); return }
+    for i in tb.moves.count..g.moves.count { chAdd(tb, g.moves[i]); if end { chGo(tb.moves.count); chSound(tb, tb.moves.count) } }
+    clEnd(tb, g)
+}
+func clEnd(tb, g) { if g.over != "" and tb.over == "" { tb.over = g.over; tb.won = g.won; if g.over != "void" { try { board.ask("sound", "done") } }; if g.mine != "" { spawn { clubBegin() } } }; if g.mine == "" and chLook.live { spawn { let n = tb.moves.count; if n > 0 { chMark(tb, n - 1, 250) } } } }
+func clFill(tb, g) { let i = tb.i; let end = i == tb.moves.count; let f = tb.fens[0]; tb.fens = [f]; tb.moves = []; tb.says = []; tb.marks = [:]; for m in g.moves { chAdd(tb, m) }; tb.i = end ? tb.moves.count : min(i, tb.moves.count); chMen = []; chShow(); clEnd(tb, g) }
+func clLay(g) { let tb = chNew("net", g.mine == "b" ? "b" : "w"); tb.id = g.id; clGame = g; clAt = now(); clSay = ""; chFlip = false; clWant("play"); clFill(tb, g) }
+func clubOpen(id) { clDo({ clLay(clAsk_("game/" + id)) }) }
+func clubLeave() { chT = none; chPos = none; clGame = none }
+
+/// Four times a second: the clocks. Who watches says so from time to time.
+func clubTick() {
+    if clNote != none and now() - clNote.at > 6 { clNote = none }
+    let g = clGame; if g == none or g.over != "" or chT?.id != g.id { return }
+    if g.runs { clSecs = now() }; if g.mine == "" and now() - clLook > 45 { clLook = now(); spawn { try { clTake(clAsk_("game/" + g.id)) } catch e { } } }
+}
+func clLeft(g, i) { let s = g.left[i] / 1000; let move = g.moves.count % 2; if g.runs and move == i { s -= now() - clAt }; return max(0, s) }
+func clClock(s) { return s < 20 ? floor(s) + "." + floor((s * 10) % 10) : s >= 3600 ? floor(s / 3600) + ":" + floor(s % 3600 / 60).pad(2) + ":" + floor(s % 60).pad(2) : floor(s / 60) + ":" + floor(s % 60).pad(2) }
+func clName(g) { if g.base + g.inc == 0 { return t("No clock") }; return g.inc == 0 ? t("{} min", g.base / 60) : (g.base / 60) + " | " + g.inc }
+func clubPlay(m) { let tb = chT; let g = clGame; let n = tb.moves.count; if not chAdd(tb, m.text) { return }; chGo(n + 1); chSound(tb, n + 1); spawn { try { clTake(clAsk_("game/" + g.id, [what: "play", move: m.text, n: n])) } catch e { clOops(str(e)); try { let x = clAsk_("game/" + g.id); clGame = x; clFill(tb, x) } catch f { } } } }
+func clAct(what) { let g = clGame; clDo({ clTake(clAsk_("game/" + g.id, [what: what])) }) }
+/// (which page is shown, and whether a game may come up by itself, each app says: clWant, clMay)
+func clubAsk(who) { clAsk = [who: who, clock: 6, rated: true, side: "any"] }
+func clSend(a) { let c = a.clock < 0 ? [0, 0] : CL_CLOCKS[a.clock]; clDo({ let w = clAsk_("ask", [who: a.who ?? "", base: c[0], inc: c[1], rated: a.rated, side: a.side]); if clMe != none { clMe.wishes = clMe.wishes.filter({ it.id != w.id and (it.with != none or w.with != none) }) + [w] }; clAsk = none }) }
+func clReply(w, yes) { clMe.wishes = clMe.wishes.filter({ it.id != w.id }); clDo({ let g = clAsk_("reply", [id: w.id, yes: yes]); if yes and not w.mine { clLay(g) } }) }
+
+func clubShow(p) {
+    if p != "play" and p != "puzzles" and p != "book" { if chT?.kind in ["puzzle", "look"] or clGame != none and clGame.over != "" { clubLeave() } }
+    if p == "play" { if chT != none and chT.kind != "net" and not (chT.kind == "look" and chT.from == "play") { clubLeave() }; spawn { clubBegin() } }
+    else if p == "watch" { clDo({ clLive = clAsk_("live") }) } else if p == "best" { clTop() } else if p == "cups" { clCup = none; clDo({ clCups = clAsk_("cups") }) }
+    else if p == "me" { clSee(clMe?.id ?? "") } else if p == "puzzles" { if chT?.kind != "puzzle" { clubLeave(); clPuzzle(true) } } else if p == "book" { let tb = chNew("look"); tb.from = "book"; clOpen_() }
+}
+func clTop() { clDo({ clBest = clAsk_("best?who=" + clWay.who + "&kind=" + clWay.kind) }) }
+func clSee(id) { if id == "" { return }; clWho = none; clPast = none; clDo({ clWho = clAsk_("who/" + id); clPast = clAsk_("past?who=" + id) }) }
+func clubWho(id) { clWant("me"); clSee(id) }
+/// A game that was played, to be looked at again.
+func clAgain(g) { let tb = chNew("look", g.mine == "b" ? "b" : "w"); tb.from = "play"; tb.names = [g.white.name, g.black.name]; for m in g.moves { chAdd(tb, m) }; tb.over = g.over; tb.won = g.won; clGame = none; clWant("play"); chGo(0); spawn { chReview(tb) } }
+func clubLook(moves, names, side = "w") { let tb = chNew("look", side); tb.from = "play"; tb.names = names; for m in moves { chAdd(tb, m) }; clGame = none; clWant("play"); chGo(tb.moves.count); spawn { chReview(tb) } }
+
+// Puzzles: the first move is the other one's.
+func clPuzzle(day) { clDo({ let s = clAsk_("puzzle"); let p = day and not s.today ? chess.puzzle(s.day) : chess.puzzle(s.next); clPuz = [p: p, day: day and not s.today, days: s.days, wit: s.wit, solved: s.solved, mine: [], state: "go", got: 0, sent: false, helped: false]; let white = chess.look(p.fen).white; let tb = chNew("puzzle", white ? "b" : "w", start: p.fen); sleep(0.7); if chT == tb { chAdd(tb, p.moves[0]); chGo(1); chSound(tb, 1) } }) }
+func clTry(m) { let z = clPuz; let tb = chT; let n = tb.moves.count; if z == none or z.state != "go" { return }; let want = z.p.moves[n]; let was = chLast(tb); chAdd(tb, m.text); let mate = chess.look(chLast(tb)).over == "mate"; chGo(n + 1); chSound(tb, n + 1)
+    if m.text != want and not mate { tb.marks[str(n)] = [kind: "mistake", label: "mistake", best: none, before: 0, after: 0, mate: 0, missed: false, opening: ""]; z.state = "wrong"; clSolved(m.text); return }
+    z.mine.add(m.text); tb.marks[str(n)] = [kind: "best", label: "best", best: none, before: 0, after: 0, mate: 0, missed: false, opening: ""]
+    if mate or n + 1 >= z.p.moves.count { z.state = "right"; clSolved(none); return }
+    spawn { sleep(0.5); if chT == tb and tb.moves.count == n + 1 { chAdd(tb, z.p.moves[n + 1]); chGo(n + 2); chSound(tb, n + 2) } } }
+/// Only the first try counts.
+func clSolved(bad) { let z = clPuz; if z.sent { return }; z.sent = true; let l = z.mine + (bad == none ? [] : [bad]); spawn { try { let r = clAsk_("puzzle", [id: z.p.id, moves: l, day: z.day and not z.helped]); z.got = r.got; z.wit = r.wit; z.days = r.days; if clMe != none { clMe.wit = r.wit; clMe.today = clMe.today or z.day and r.right; clMe.days = r.days } } catch e { clOops(str(e)) } } }
+func clRetry() { let z = clPuz; let tb = chT; tb.moves.pop(); tb.fens.pop(); tb.says.pop(); tb.marks.remove(str(tb.moves.count)); tb.i = tb.moves.count; chShow(); z.state = "go" }
+func clShowIt() { let z = clPuz; let tb = chT; z.helped = true; if not z.sent { clSolved("a1a1") }; if z.state == "wrong" { clRetry() }; z.state = "shown"; spawn { while chT == tb and tb.moves.count < z.p.moves.count { chAdd(tb, z.p.moves[tb.moves.count]); chGo(tb.moves.count); sleep(0.8) } } }
+
+// Openings.
+func clOpen_() { let tb = chT; let f = tb.fens[tb.i]; let b = chess.book(f); clBook = [fen: f, code: b.code, name: b.name, ways: b.ways.take(14), here: [:]]; if tb.i > 0 and b.name == "" { clBook.name = chOpening(tb) }; spawn { try { let l = clAsk_("book", [fen: f]); if clBook?.fen == f { let o = [:]; for x in l { o[x.text] = x }; clBook.here = o; clBook = clBook.merge([:]) } } catch e { }; chLines(f, 500) } }
+func clStep(m) { let tb = chT; while tb.moves.count > tb.i { tb.moves.pop(); tb.fens.pop(); tb.says.pop() }; if chAdd(tb, m) { chGo(tb.moves.count); chSound(tb, tb.moves.count); clOpen_() } }
+
+component clubSide(at, go) {
+    let n = clMe == none ? 0 : clMe.wishes.filter({ not it.mine }).count + clMe.games.filter({ it.over == "" and it.base == 0 and (it.moves.count % 2 == 0) == (it.mine == "w") }).count
+    label("With Others").padding(top: 12, left: 10, bottom: 2)
+    sideItem("Play", symbol: "sword", selected: at == "play", badge: n > 0 ? n : none) { go("play") }; sideItem("Puzzles", symbol: "puzzle-piece", selected: at == "puzzles", badge: clMe != none and clMe.today != true ? "1" : none) { go("puzzles") }; sideItem("Watch", symbol: "eye", selected: at == "watch") { go("watch") }
+    sideItem("Tournaments", symbol: "trophy", selected: at == "cups") { go("cups") }; sideItem("Rankings", symbol: "ranking", selected: at == "best") { go("best") }; sideItem("Openings", symbol: "book-open", selected: at == "book") { go("book") }; sideItem("My Chess", symbol: "user-circle", selected: at == "me") { go("me") }
+}
+component clFace(p, w) { let f = p?.face ?? ""; if f.starts("/") { photo(f).size(w, w).round(w / 2) } else { let l = (p?.name ?? "").words(); let c = CL_INKS[(p?.id ?? "").letters().map({ it.code() }).sum() % CL_INKS.count]; stack { if l.empty { symbol("user.fill", w * 0.5).color(#ffffff) } else { text(l[0].first.upper() + (l.count > 1 ? l.last.first.upper() : ""), w * 0.38).weight(600).color(#ffffff) } }.size(w, w).round(w / 2).background(gradient(c.fade(0.72), c)) } }
+component club(at, w, h) {
+    if clMe == none and at != "book" { column(gap: 0) { gap(); if clWhy == "" { ring(none, 28) } else { let out = clWhy == "out"; nothing("app", out ? "Chess with others" : "The server cannot be reached", out ? "Play against your friends and everybody else: sign in with your astraID." : clWhy.t()) { if out { button("Sign In…", style: .main) { board.launch("settings", ["page:id"]) } } else { button("Try Again", style: .main) { spawn { clubBegin() } } } } }; gap() }.fill() }
+    else if chT != none and (at == "play" and chT.kind in ["net", "look"] or at == "puzzles" and chT.kind == "puzzle" or at == "book" and chT.kind == "look") { clTable(at, w, h) }
+    else if at == "play" { clHall(w) } else if at == "watch" { clWatch(w) } else if at == "best" { clRanks(w) } else if at == "cups" { if clCup != none { clCupPage(w) } else { clCupList(w) } } else if at == "me" { clPerson(w) } else { column { gap(); ring(none, 28); gap() }.fill() }
+}
+component clHead(s, sub = "") { row(gap: 10) { column(gap: 1) { title(s); if sub != "" { small(sub) } }.fillWidth() }.padding(bottom: 6) }
+
+/// A game, a puzzle or an opening on the board, with everything about it beside.
+component clTable(at, w, h) { let tb = chT; let g = clGame; let net = tb.kind == "net" and g != none; let live = net and g.over == ""; let bar = net and g.mine != "" and live or at == "puzzles" ? 0 : 30; let q = floor(max(200, min(h - 60, w - 330 - bar)) / 8); let turned = chFlip != (tb.side == "b")
+    let can = at == "book" ? "wb" : at == "puzzles" ? (clPuz?.state == "go" and chAtEnd() and tb.moves.count % 2 == 1 ? tb.side : "") : live and g.mine != "" and chAtEnd() ? g.mine : ""; let play = { m in if at == "book" { clStep(m.text) } else if at == "puzzles" { clTry(m) } else { clubPlay(m) } }; let eye = chEye
+    row(gap: 0, align: .fill) {
+        column(gap: 0, align: .center) { gap(); row(gap: 8) { if bar > 0 { chBar(q * 8, turned) }; chBoard(q, turned, can, play) }; gap() }.fillWidth().context { command("Rotate Board", symbol: "arrows-down-up") { chFlip = not chFlip }; line(); for k, v in CH_BOARDS { command(v[2], on: chLook.board == k) { chLook.board = k } } }
+        column(gap: 8, align: .fill) { if net { clSeats(g, tb, turned, live) } else if at == "puzzles" { clRiddle() } else if at == "book" { clBookPage() } else { clReviewPage() } }.padding(right: 16, left: 14, bottom: 10).width(300).background(.side)
+    }.fill()
+}
+component clSeat(p, i, g) { let me = g.over == "" and g.moves.count % 2 == i; let s = clLeft(g, i); let tick = clSecs; row(gap: 9) { clFace(p, 34); column(gap: 1) { row(gap: 5) { text(p.name, 14).weight(600).lines(1); small(p.elo); if g.over != "" and p.got != 0 { text((p.got > 0 ? "+" : "−") + abs(p.got), 12).weight(700).color(p.got > 0 ? #30a46c : .red).enter(.pop) } }; if chPos != none { chTaken(i == 0 ? "w" : "b") } }.fillWidth()
+    if g.base + g.inc > 0 { text(clClock(s), 19).weight(650).digits().color(me and s < 20 ? .red : .text).padding(9, 4).round(9).background(me ? .field : .clear) } else if me { stack { gap() }.size(9, 9).round(5).background(.accent).enter(.pop) } }.height(48).onTap { if p.id != clMe?.id { clubWho(p.id) } } }
+component clSeats(g, tb, turned, live) {
+    row(gap: 6) { iconButton("caret-left", tip: "Back") { clubLeave() }; small(clName(g) + " · " + t(g.rated ? "Rated" : "Friendly")); gap(); if g.watch > 0 { symbol("eye", 14).color(.text2); small(g.watch) }; iconButton("arrows-down-up", tip: "Rotate Board") { chFlip = not chFlip } }.height(46)
+    clSeat(turned ? g.white : g.black, turned ? 0 : 1, g); divider()
+    if tb.sum != none { chGraph(270, 54); scroll { chTable([g.white.name, g.black.name]) }.height(150).id("chtab") }; chMoves().fill().id("chmov"); if g.over != "" or g.mine == "" { chWords() }
+    if g.mine != "" and (live or not g.say.empty) { clTalk(g) }; chSteps()
+    if live and g.mine != "" { if g.draw != "" and g.draw != clMe.id { row(gap: 8) { text("Draw offered", 13).weight(600).fillWidth(); button("Decline") { clAct("undraw") }; button("Accept", style: .main) { clAct("draw") } }.padding(10).round(12).background(.card).enter(.pop) } else { row(gap: 8) { button(g.draw != "" ? "Draw offered" : "Offer Draw", symbol: "handshake") { clAct("draw") }.disabled(g.draw != "" or g.moves.count < 2).fillWidth(); button("Resign", symbol: "flag") { if confirm("Resign this game?", "", yes: "Resign", red: true) { clAct("gave") } }.fillWidth() } } }
+    else if g.over != "" { column(gap: 9, align: .fill) { row(gap: 9) { symbol("trophy.fill", 22).color(#ffd60a); text(chResult(g.over, g.won), 14).weight(600).fillWidth().lines(2) }; if chPart != none { progress(chPart); small("Looking at every move…") } else { row(gap: 8) { if tb.sum == none and g.moves.count > 0 { button("Analyse") { spawn { chReview(tb) } }.fillWidth() }; if g.mine != "" and g.cup == "" { let o = g.mine == "w" ? g.black : g.white; button("Rematch", style: .main) { if clNear[o.id] != none { clDo({ clAsk_("ask", [who: o.id, base: g.base, inc: g.inc, rated: g.rated, side: g.mine == "w" ? "black" : "white"]); clNote = [text: t("{} has been asked.", o.name), at: now(), badge: none] }) } else { clDo({ clAsk_("ask", [who: "", base: g.base, inc: g.inc, rated: g.rated]); clubBegin(); clubLeave() }) } }.fillWidth() } } } }.padding(12).round(12).background(.card).enter(.pop) }
+    divider(); clSeat(turned ? g.black : g.white, turned ? 1 : 0, g)
+}
+/// A few words during the game. They are not closed as in MeChat.
+component clTalk(g) { column(gap: 4, align: .fill) { scroll(end: true) { column(gap: 3, align: .fill) { for x in g.say { row { if x.who == clMe.id { gap() }; text(x.text, 12.5).color(x.who == clMe.id ? .onAccent : .text).padding(9, 5).round(12).background(x.who == clMe.id ? .accent : .field).lines(6); if x.who != clMe.id { gap() } } } } }.height(g.say.empty ? 0 : 78); row(gap: 6) { field($clSay, "Say something") { let s = clSay.trim(); if s != "" { clSay = ""; clDo({ clTake(clAsk_("game/" + g.id, [what: "say", text: s])) }) } }.fillWidth(); symbol("info", 14).color(.text3).tip("What is said here is not encrypted from end to end. For that, write in MeChat.") } } }
+component clReviewPage() { let tb = chT; let n = tb.names ?? [t("White"), t("Black")]
+    row(gap: 6) { iconButton("caret-left", tip: "Back") { clubLeave() }; text("Analysis", 14).weight(600); gap(); iconButton("arrows-down-up", tip: "Rotate Board") { chFlip = not chFlip } }.height(46)
+    if tb.over != "" { small(chResult(tb.over, tb.won)).lines(2) }; let o = chOpening(tb); if o != "" { row(gap: 6) { symbol("book-open", 14).color(.text2); small(o).lines(2).fillWidth() } }
+    chGraph(270, 58); if chPart != none { progress(chPart); small("Looking at every move…") }; if tb.sum != none { scroll { chTable(n) }.height(190).id("chtab") }; chMoves().fill().id("chmov"); chWords(); chSteps()
+}
+component clRiddle() { let z = clPuz; if z == none { gap() } else {
+    row(gap: 8) { text(z.day ? "Puzzle of the Day" : "Puzzle", 15).weight(650).fillWidth(); iconButton("arrows-down-up", tip: "Rotate Board") { chFlip = not chFlip } }.height(46)
+    row(gap: 8) { clFig("puzzle-piece.fill", z.wit, "Points", #0090ff); clFig("fire.fill", z.days, "Days", #f0532d) }
+    column(gap: 8, align: .fill) { row(gap: 9) { if z.state == "go" { stack { chMan(chT.side + "k", 30) }.size(34, 34); column(gap: 0) { text("Your turn", 14.5).weight(650); small(chT.side == "w" ? "Find the best move for White." : "Find the best move for Black.").lines(2) }.fillWidth() } else { chSign(z.state == "right" ? "best" : z.state == "wrong" ? "mistake" : "book", 30); column(gap: 0) { text(z.state == "right" ? "Solved!" : z.state == "wrong" ? "Not this one" : "This was the solution", 14.5).weight(650); if z.got != 0 { text((z.got > 0 ? "+" : "−") + abs(z.got), 13).weight(700).color(z.got > 0 ? #30a46c : .red) } }.fillWidth() } } }.padding(12).round(12).background(.card).id("z" + z.state).enter(.pop)
+    if z.state != "go" { let l = z.p.about.filter({ CL_ABOUT[it] != none }).take(3); if not l.empty { row(gap: 6) { for x in l { text(CL_ABOUT[x], 11.5).weight(550).padding(8, 4).round(9).background(.field) } } }; small(t("How hard: {}", z.p.hard)) }
+    chMoves().fill().id("chmov"); chSteps(); if z.state == "go" { button("Show the Solution") { clShowIt() } } else { if z.state == "wrong" { row(gap: 8) { button("Try Again") { clRetry() }.fillWidth(); button("Solution") { clShowIt() }.fillWidth() } }; button("Next Puzzle", style: .main) { clPuzzle(false) } }
+} }
+component clFig(s, n, name, c) { row(gap: 8) { symbol(s, 18).color(c); column(gap: 0) { text(n, 16).weight(700).digits(); small(name).lines(1) }.fillWidth() }.padding(10, 7).round(11).background(.card).fillWidth() }
+component clBookPage() { let b = clBook; let tb = chT; if b == none { gap() } else {
+    column(gap: 0) { text(b.name == "" ? (tb.i == 0 ? "Openings" : "Not in the book") : b.name, 15).weight(650).lines(2); if b.code != "" { small(b.code) } }.padding(top: 14)
+    let e = chWorth(b.fen); let l = chWays[b.fen]; if e != none and l != none and not l.empty { row(gap: 8) { chSign("best", 18); text(l[0].say[0], 13.5).weight(600); small(l[0].say.slice(1, 5).join(" ")).lines(1).fillWidth(); text(chWrite(e), 13).weight(700).digits() }.padding(9, 7).round(10).background(.card) }
+    scroll { column(gap: 3, align: .fill) { for x in b.ways { let y = x; let n = b.here[x.text]; column(gap: 3, align: .fill) { row(gap: 8) { text(x.say, 13.5).weight(650).width(48); small(x.name == "" ? t("{} lines", x.ways) : x.name).lines(1).fillWidth(); if n != none { small(n.white + n.draw + n.black) } }; if n != none { let k = n.white + n.draw + n.black; row(gap: 0) { stack { gap() }.size(252 * n.white / k, 5).background(#f4f2ef); stack { gap() }.size(252 * n.draw / k, 5).background(#8a8f98); stack { gap() }.size(252 * n.black / k, 5).background(#35313a) }.round(3).clip() } }.padding(9, 6).round(9).hover().onTap { clStep(y.text) } }
+        if b.ways.empty { small("From here on the games go their own ways. You can still try moves on the board.").lines(4).padding(8) } } }.fill()
+    small("The bars show how games here on astraOS ended: White, draw, Black.").lines(3); chMoves().height(96); chSteps(); row(gap: 8) { button("Beginning", symbol: "arrow-counter-clockwise") { clubShow("book") }.fillWidth(); button("Paste a Game") { let s = try clip.get() ?? ""; let m = try chess.read(s); if m == none or m.empty { clOops("There is no game in the clipboard (PGN)") } else { clubLook(m, none) } }.fillWidth().tip("PGN") }
+} }
+
+/// Where games begin.
+component clHall(w) { scroll { column(gap: 14, align: .fill) { clHead("Play"); let r = clMe.wishes.find({ it.with == none })
+    row(gap: 10) { clFig("ranking", clMe.elo, "Elo", #6a9f45); clFig("trophy.fill", clMe.won, "Won", #e0a100); clFig("fire.fill", clMe.run, "In a row", #f0532d); clFig("puzzle-piece.fill", clMe.wit, "Puzzles", #0090ff) }
+    for x in clMe.wishes { let y = x; if x.with != none { row(gap: 11) { clFace(x.mine ? x.with : x.who, 38); column(gap: 1) { text(x.mine ? t("Waiting for {}…", x.with.name) : t("{} wants to play", x.who.name), 14).weight(600).lines(1); small(clName(x) + " · " + t(x.rated ? "Rated" : "Friendly") + (x.mine ? "" : " · " + x.elo)) }.fillWidth(); button(x.mine ? "Cancel" : "Decline") { clReply(y, false) }; if not x.mine { button("Play", style: .main) { clReply(y, true) } } }.padding(12).round(14).background(.card).id(x.id).enter(.pop).exit(.fade) } }
+    if not clMe.games.empty { heading("Your Games"); grid(min: 210) { for g in clMe.games { let x = g; clTile(g) { clLay(x) } } } }
+    heading("Somebody New"); if r != none { row(gap: 12) { ring(none, 22); column(gap: 0) { text("Looking for somebody who plays like you…", 14).weight(600); small(clName(r) + " · " + t(r.rated ? "Rated" : "Friendly")) }.fillWidth(); button("Cancel") { clReply(r, false) } }.padding(14).round(14).background(.card).enter(.pop) }
+    else { grid(min: 104) { for i, c in CL_CLOCKS { let k = i; column(gap: 2, align: .center) { text(c[2], 17).weight(700).digits(); small(c[0] < 180 ? "Bullet" : c[0] < 600 ? "Blitz" : "Rapid") }.padding(10, 13).round(14).background(.card).onTap { clSend([who: "", clock: k, rated: true, side: "any"]) }.press(0.94) } } }
+    heading("Friends"); let l = clNear.values().sorted(by: { (it.on ? "0" : "1") + it.name.lower() }); if l.empty { small("Here are the people you talk with in MeChat.") } else { card(padding: 6) { for p in l { let x = p; clRow(p) { if p.now != none { button("Watch", symbol: "eye") { clubOpen(x.now) } }; button("Play") { clubAsk(x.id) } } } } }
+}.padding(24, 20).maxWidth(820) }.fill() }
+component clRow(p, more) { row(gap: 11) { stack { clFace(p, 36); if p.on == true { stack { stack { gap() }.size(10, 10).round(5).background(#30d158) }.padding(2).round(7).background(.card).at(1, 1).offset(2, 2) } }.size(36, 36); column(gap: 0) { text(p.name, 14).weight(600).lines(1); small(p.elo == none ? "Has not played yet" : t("{} points", p.elo)) }.fillWidth(); more() }.padding(8, 7).round(10).hover().onTap { clubWho(p.id) } }
+/// A small board with who plays there.
+component clTile(g, open) { let f = clFen(g); let turned = g.mine == "b"; let q = 23; let me = g.over == "" and g.mine != "" and (g.moves.count % 2 == 0) == (g.mine == "w"); column(gap: 7, align: .center) { clSmall(turned ? g.white : g.black); clMini(f, q, turned); clSmall(turned ? g.black : g.white); if me { text("It is your turn", 12).weight(600).color(.accent) } else { small(clName(g)) } }.padding(11).round(16).background(.card).onTap { open() }.press(0.97).id(g.id) }
+component clSmall(p) { row(gap: 6) { clFace(p, 18); text(p.name, 12.5).weight(600).lines(1).fillWidth(); small(p.elo) }.width(184) }
+component clMini(f, q, turned) { let c = CH_BOARDS[chLook.board] ?? CH_BOARDS.leaf; let p = chess.look(f); stack { canvas(q * 8, q * 8) { for i in 0..64 { rect((i % 8) * q, floor(i / 8) * q, q, q, (floor(i / 8) + i % 8) % 2 == 1 ? c[1] : c[0]) }; for i, m in p.squares { if m != "" { let x = turned ? 7 - i % 8 : i % 8; let y = turned ? 7 - floor(i / 8) : floor(i / 8); let d = CH_DRAW[m.last]; let k = q / 100; let light = m.first == "w"; path(d[0], light ? #fdf8fb : #2b2530, scale: k, x: x * q, y: y * q); path(d[0], light ? #4a2a3b : #f3dce8, line: light ? 2.6 : 1.7, scale: k, x: x * q, y: y * q) } } } }.size(q * 8, q * 8).round(6).clip() }
+var clFens = [:]
+func clFen(g) { let k = g.moves.join(" "); let f = clFens[k]; if f != none { return f }; if clFens.count > 300 { clFens = [:] }; f = chess.start(); for m in g.moves { f = chess.play(f, m) ?? f }; clFens[k] = f; return f }
+
+component clWatch(w) { scroll { column(gap: 14, align: .fill) { clHead("Watch", t("Games that are being played now.")); if clLive == none { row { gap(); ring(none, 24); gap() }.padding(40) } else if clLive.empty { nothing("binoculars", "Nobody is playing right now", "Games of your friends and of everybody who lets others watch appear here.") } else { grid(min: 210) { for g in clLive { let x = g; clTile(g) { clubOpen(x.id) } } } }; button("Look Again", symbol: "arrow-clockwise") { clubShow("watch") } }.padding(24, 20).maxWidth(980) }.fill() }
+component clRanks(w) { scroll { column(gap: 12, align: .fill) { clHead("Rankings"); row(gap: 10) { segment([all: "Everybody", friends: "Friends"], $clWay.who) { clTop() }; segment([games: "Games", puzzles: "Puzzles"], $clWay.kind) { clTop() }; gap() }
+    if clBest == none { row { gap(); ring(none, 24); gap() }.padding(40) } else if clBest.table.empty { nothing("ranking", "Nobody is in the table yet", "Play a game, and you are the first.") } else { card(padding: 6) { for i, p in clBest.table { let x = p; row(gap: 11) { if i < 3 { symbol("medal.fill", 20).color([#e0a100, #9aa0aa, #b87333][i]).width(30) } else { text(i + 1, 13).weight(600).digits().color(.text2).center().width(30) }; clFace(p, 32); text(p.name, 14).weight(p.id == clMe.id ? 750 : 550).lines(1).fillWidth(); small(clWay.kind == "puzzles" ? t("{} solved", p.solved) : p.won + " / " + p.drawn + " / " + p.lost); text(clWay.kind == "puzzles" ? p.wit : p.elo, 15).weight(700).digits().width(52) }.padding(8, 7).round(10).background(p.id == clMe.id ? .field : .clear).hover().onTap { clubWho(x.id) } } }; if clBest.mine != none and clBest.mine > 100 { small(t("You are number {} of {}.", clBest.mine, clBest.all)) } } }.padding(24, 20).maxWidth(760) }.fill() }
+
+component clCupList(w) { scroll { column(gap: 12, align: .fill) { row { clHead("Tournaments", t("Play as many games as you can until the time is up.")).fillWidth(); button("New Tournament", symbol: "plus") { clNew = [name: "", clock: 3, long: 60, wait: 10, friends: true] } }; if clCups == none { row { gap(); ring(none, 24); gap() }.padding(40) } else { for c in clCups { let x = c; row(gap: 13) { tile("trophy.fill", c.over ? #8a8f98 : #e0a100, 40); column(gap: 1) { text(clCupName(c), 15).weight(650).lines(1); small(clName(c) + " · " + clCupWhen(c) + " · " + t("{} people", c.count)).lines(1) }.fillWidth(); if not c.over { button(c.in ? "Leave" : "Join", style: c.in ? .plain : .main) { clJoin(x, not x.in) } } }.padding(13).round(15).background(.card).onTap { clCup = x }.press(0.98) } } }.padding(24, 20).maxWidth(760) }.fill() }
+func clCupName(c) { return c.name == "" ? t("Tournament of the Day") : c.name }
+func clCupWhen(c) { return c.over ? t("Over") : now() < c.start ? when(c.start, as: "time") + (c.start - now() < 86400 ? "" : ", " + dayName(date(c.start).weekday)) : t("{} min left", ceil(max(0, c.end - now()) / 60)) }
+func clJoin(c, on) { clDo({ let n = clAsk_("cup/" + c.id, [on: on]); if clCup?.id == n.id { clCup = n }; if clCups != none { clCups = clCups.map({ it.id == n.id ? n : it }) } }) }
+component clCupPage(w) { let c = clCup; scroll { column(gap: 14, align: .fill) { row(gap: 12) { iconButton("caret-left", tip: "Back") { clCup = none }; clHead(clCupName(c), clName(c) + " · " + clCupWhen(c)).fillWidth(); if not c.over { button(c.in ? "Leave" : "Join", style: c.in ? .plain : .main) { clJoin(c, not c.in) } } }
+    if c.in and not c.over { row(gap: 10) { if now() >= c.start { ring(none, 18) }; text(now() < c.start ? "You are in. It begins by itself; keep this window open." : "The next game begins as soon as somebody is free.", 13).lines(2).fillWidth() }.padding(12).round(12).background(.card) }
+    card(padding: 6) { for i, p in c.table { let x = p; row(gap: 11) { if i < 3 and p.score > 0 { symbol("medal.fill", 20).color([#e0a100, #9aa0aa, #b87333][i]).width(30) } else { text(i + 1, 13).weight(600).digits().color(.text2).center().width(30) }; clFace(p, 32); column(gap: 0) { text(p.name, 14).weight(600).lines(1); small(t("{} points", p.elo)) }.fillWidth(); if p.run >= 2 { symbol("fire.fill", 16).color(#f0532d).tip("Two wins in a row: the next ones count twice") }; small(t("{} games", p.games)); text(p.score, 17).weight(750).digits().width(44) }.padding(8, 7).round(10).hover().onTap { clubWho(x.id) }.id(p.id) } }
+    small("A win counts two points, a draw one. After two wins in a row everything counts twice.").lines(2) }.padding(24, 20).maxWidth(760) }.fill() }
+
+component clPerson(w) { let p = clWho; if p == none { column { gap(); ring(none, 26); gap() }.fill() } else { let me = p.id == clMe.id; scroll { column(gap: 16, align: .fill) {
+    row(gap: 16) { clFace(p, 76); column(gap: 3) { title(p.name); small(t("{} games", p.games) + " · " + t("Best: {}", p.top)) }.fillWidth(); if not me { if p.now != none { button("Watch", symbol: "eye") { clubOpen(p.now) } }; if clNear[p.id] != none { button("Play", style: .main, symbol: "sword") { clubAsk(p.id) } } } }
+    row(gap: 10) { clFig("ranking", p.elo, "Elo", #6a9f45); clFig("puzzle-piece.fill", p.wit, "Puzzles", #0090ff); clFig("fire.fill", p.best, "Best Streak", #f0532d); clFig("trophy.fill", p.cups, "Tournaments", #e0a100) }
+    if p.games > 0 { let W = w - 48; column(gap: 8, align: .fill) { row(gap: 0) { let k = p.games; stack { gap() }.size(W * p.won / k, 12).background(#6a9f45); stack { gap() }.size(W * p.drawn / k, 12).background(#8a8f98); stack { gap() }.size(W * p.lost / k, 12).background(#d13b37) }.round(6).clip(); row(gap: 14) { small(t("{} won", p.won)); small(t("{} drawn", p.drawn)); small(t("{} lost", p.lost)); gap(); small(t("{} puzzles solved", p.solved)) } } }
+    if p.line.count > 1 { let W = w - 48; let l = p.line.map({ it[1] }); let a = l.min() - 20; let b = l.max() + 20; heading("Elo Over Time"); stack { canvas(W, 120) { var d = ""; for i, v in l { d += (i == 0 ? "M" : " L") + (i * W / (l.count - 1)).round(to: 1) + " " + (120 - (v - a) * 120 / (b - a)).round(to: 1) }; path(d + " L" + W + " 120 L0 120 Z", #6a9f4530); path(d, #6a9f45, line: 2.5) }; small(l.max()).at(0, 0).offset(8, 5); small(l.min()).at(0, 1).offset(8, -5) }.size(W, 120).round(12).clip().background(.card) }
+    heading("Badges"); let n = p.badges.keys(); if n.empty { small("None yet. The first comes with the first win.") } else { grid(min: 150) { for k, v in CL_BADGES { if k in n { row(gap: 9) { tile(v[1], v[2], 30); text(v[0], 12.5).weight(600).lines(2).fillWidth() }.padding(9).round(12).background(.card).tip(when(p.badges[k], as: "date")) } } } }
+    if me { card { setting("Let others see my games", "Your name, picture and points are in the rankings, and everybody may watch your games. Otherwise only the people you talk with.") { toggle(clMe.hidden != true) { on in clMe.hidden = not on; clDo({ clAsk_("me", set: [hidden: not on]) }) } } } }
+    heading("Last Games"); if clPast == none { ring(none, 20) } else if clPast.games.empty { small("No games yet.") } else { card(padding: 6) { for g in clPast.games { let x = g; let s = g.mine == "b" ? "b" : "w"; let o = s == "w" ? g.black : g.white; let r = s == "w" ? g.white : g.black; row(gap: 11) { stack { symbol(g.won == s ? "plus" : g.won == "d" ? "equals" : "minus", 12).color(#ffffff) }.size(22, 22).round(7).background(g.won == s ? #6a9f45 : g.won == "d" ? #8a8f98 : #d13b37); clFace(o, 28); column(gap: 0) { text(o.name, 13.5).weight(600).lines(1); small(clName(g) + " · " + t("{} moves", ceil(g.moves.count / 2)) + " · " + when(g.end, as: "date")) }.fillWidth(); if g.rated { text((r.got > 0 ? "+" : r.got < 0 ? "−" : "") + abs(r.got), 13).weight(700).digits().color(r.got > 0 ? #30a46c : r.got < 0 ? .red : .text2) }; symbol("chart-line-up", 16).color(.text2) }.padding(8, 7).round(10).hover().onTap { clAgain(x) } }; if clPast.next != none { button("More") { clDo({ let l = clAsk_("past?who=" + p.id + "&from=" + clPast.next); clPast = [games: clPast.games + l.games, next: l.next] }) } } } }
+}.padding(24, 20).maxWidth(808) }.fill() } }
+
+component clubSheets() {
+    if clAsk != none { let a = clAsk; let p = clNear[a.who]; sheet(close: { clAsk = none }, width: 400) { row(gap: 12) { clFace(p, 44); column(gap: 0) { text(t("Play with {}", p?.name ?? ""), 18).weight(650).lines(1); if p?.elo != none { small(t("{} points", p.elo)) } } }; label("Clock"); grid(min: 104, gap: 7) { for i, c in CL_CLOCKS { let k = i; text(c[2], 14).weight(600).digits().center().padding(6, 9).round(10).background(a.clock == k ? .accent : .field).color(a.clock == k ? .onAccent : .text).onTap { a.clock = k } }; text("No clock", 14).weight(600).center().padding(6, 9).round(10).background(a.clock < 0 ? .accent : .field).color(a.clock < 0 ? .onAccent : .text).onTap { a.clock = -1 } }
+        label("You play"); segment([white: "White", any: "Either", black: "Black"], $a.side); row { label("It counts for the points"); gap(); toggle($a.rated) }; button("Send the Challenge", style: .main) { clSend(a) }.disabled(clBusy) } }
+    if clNew != none { let c = clNew; sheet(close: { clNew = none }, width: 400) { text("New Tournament", 18).weight(650); field($c.name, "Name"); label("Clock"); segment(["1 min", "3 | 2", "5 min", "10 min"], [0, 3, 4, 6].index(c.clock)) { i in c.clock = [0, 3, 4, 6][i] }; label("How long"); segment(["30 min", "1 h", "2 h"], [30, 60, 120].index(c.long)) { i in c.long = [30, 60, 120][i] }; label("Begins in"); segment(["5 min", "10 min", "1 h", "1 day"], [5, 10, 60, 1440].index(c.wait)) { i in c.wait = [5, 10, 60, 1440][i] }; row { label("Only for my friends"); gap(); toggle($c.friends) }
+        button("Create", style: .main) { let k = CL_CLOCKS[c.clock]; clDo({ let n = clAsk_("cups", [name: c.name, base: k[0], inc: k[1], long: c.long, wait: c.wait, friends: c.friends]); clNew = none; clCups = [n] + (clCups ?? []); clCup = n }) }.disabled(clBusy or c.name.trim() == "") } }
+    if clNote != none { let b = clNote.badge == none ? none : CL_BADGES[clNote.badge]; row { row(gap: 11) { if b != none { tile(b[1], b[2], 34); column(gap: 0) { small("New badge"); text(b[0], 14.5).weight(700) } } else { text(clNote.text.t(), 13).weight(550).lines(2) } }.padding(16, 10).round(15).glass(.panel).border(.line, 1).shadow(22, 8).maxWidth(460) }.at(0.5, 0).offset(0, 22).enter(.down).exit(.fade).id("note" + clNote.at) }
+}
