@@ -898,3 +898,17 @@ Threats or hate
 Sexual content
 Pretends to be somebody else
 Something else
+Copy settings
+The installer detects both drives and adjusts the transfer rate automatically.
+Source drive
+Destination drive
+Drive type unknown
+Rotational hard disk
+Solid-state storage
+Quiet
+The lowest transfer rate for a busy or very slow computer.
+Adaptive (recommended)
+Starts gently and increases only while both drives keep up.
+Allows a higher speed when storage is healthy. Backoff stays on.
+NVMe
+Virtual disk
