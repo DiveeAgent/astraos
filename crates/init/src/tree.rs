@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use crate::c;
 use crate::io_pressure::Pacer;
+pub use crate::io_pressure::CopySpeed;
 
 /// How many bytes the files below have.
 pub fn size(p: &Path) -> u64 { let mut n = 0; for f in fs::read_dir(p).into_iter().flatten().flatten() { let Ok(m) = f.metadata() else { continue }; n += if m.is_dir() { 4096 + size(&f.path()) } else if m.is_file() { m.len() } else { 512 }; } n }
@@ -160,29 +161,44 @@ pub struct Copy<'a> {
     links: HashMap<(u64, u64), PathBuf>,
     n: u64,
     pending_sync: u64,
-    pacer: Pacer,
+    pacer: Option<Pacer>,
+    speed: CopySpeed,
 }
 
 impl<'a> Copy<'a> {
     pub fn new(tell: &'a mut dyn FnMut(u64), not: &'a dyn Fn(&Path) -> bool) -> Copy<'a> {
+        Self::with_speed(tell, not, CopySpeed::Adaptive)
+    }
+
+    pub fn with_speed(
+        tell: &'a mut dyn FnMut(u64),
+        not: &'a dyn Fn(&Path) -> bool,
+        speed: CopySpeed,
+    ) -> Copy<'a> {
         Copy {
             tell,
             not,
             links: HashMap::new(),
             n: 0,
             pending_sync: 0,
-            pacer: Pacer::new(),
+            pacer: None,
+            speed,
         }
     }
 
     /// Copy the contents of the source folder into the destination folder.
     pub fn all(&mut self, from: &Path, to: &Path) -> io::Result<()> {
-        self.dir(from, to, Path::new(""))?;
-        let destination = fs::File::open(to)
-            .map_err(|e| io_at(e, "opening destination filesystem", to))?;
-        syncfs_retry(&destination, to)?;
-        self.pending_sync = 0;
-        Ok(())
+        self.pacer = Some(Pacer::new(from, to, self.speed));
+        let result = self.dir(from, to, Path::new(""));
+        let result = result.and_then(|_| {
+            let destination = fs::File::open(to)
+                .map_err(|e| io_at(e, "opening destination filesystem", to))?;
+            syncfs_retry(&destination, to)?;
+            self.pending_sync = 0;
+            Ok(())
+        });
+        self.pacer.take();
+        result
     }
 
     fn dir(&mut self, from: &Path, to: &Path, rel: &Path) -> io::Result<()> {
@@ -277,7 +293,7 @@ impl<'a> Copy<'a> {
                 destination,
                 &mut self.n,
                 &mut self.pending_sync,
-                &mut self.pacer,
+                self.pacer.as_mut().expect("copy pacer is initialized"),
                 self.tell,
             )?;
         } else {

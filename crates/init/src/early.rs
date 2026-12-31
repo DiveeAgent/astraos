@@ -127,8 +127,17 @@ pub fn moves(root: &str) -> i32 {
 /// A tree of its own first: until it is whole nothing of the old system is touched.
 /// `from` is the new system, `r` where the old one is; it comes to lie in /.astra-new.
 pub fn lay(from: &Path, r: &Path, tell: &mut dyn FnMut(f64)) -> Res<()> {
+    lay_with_speed(from, r, tell, tree::CopySpeed::Adaptive)
+}
+
+pub fn lay_with_speed(
+    from: &Path,
+    r: &Path,
+    tell: &mut dyn FnMut(f64),
+    speed: tree::CopySpeed,
+) -> Res<()> {
     let new = r.join(".astra-new"); gone(&new); let all = tree::size(from).max(1); let mut last = 0; let mut step = |n: u64| { let p = (n * 200 / all).min(200); if p != last { last = p; tell(p as f64 / 200.0); } };
-    tree::Copy::new(&mut step, &|_: &Path| false).all(from, &new).map_err(|e| {
+    tree::Copy::with_speed(&mut step, &|_: &Path| false, speed).all(from, &new).map_err(|e| {
         let detail = e.to_string();
         let what = if detail.contains("source") { "The system to copy could not be read" } else { "The disk could not be written" };
         bad(what)(detail)

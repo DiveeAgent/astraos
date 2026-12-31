@@ -1,6 +1,7 @@
 //! Puts astraOS on a disk, from the stick it was started from: on an empty
 //! one, or anew over the one that is there, whose people and files stay.
 use crate::{disk, log};
+use ground::tree::CopySpeed;
 use serde_json::{json, Value};
 use std::fs::{self, File};
 use std::io::Read;
@@ -67,28 +68,33 @@ pub fn found() -> Vec<Value> {
 
 pub fn run(w: &Value, say: Say) -> Res<Value> {
     if !crate::device::live() { return Err("astraOS is installed already".into()); }
+    let speed = match w["io"]["speed"].as_str().unwrap_or("adaptive") {
+        "quiet" => CopySpeed::Quiet,
+        "fast" => CopySpeed::Fast,
+        _ => CopySpeed::Adaptive,
+    };
     let keep = w["keep"] == true; let dev = w["disk"].as_str().unwrap_or("").to_string(); log(&format!("install: {dev}{}", if keep { ", its people stay" } else { "" }));
     // (a name like sda goes from one disk to another when something is unplugged: the number has to be the one that was shown)
     if let Some(n) = w["serial"].as_str() { if disk::all().iter().find(|d| d["dev"] == dev.as_str()).is_none_or(|d| d["serial"] != n || w["size"].is_u64() && d["size"] != w["size"]) { return Err("The disks have changed. Go back and choose the disk again.".into()); } }
-    let r = if keep { over(w["part"].as_str().unwrap_or(""), say) } else if w["way"].is_object() { next_to(&dev, &w["way"], say) } else { new(&dev, say) }; let _ = fs::remove_dir_all(format!("{WORK}/over"));
+    let r = if keep { over(w["part"].as_str().unwrap_or(""), say, speed) } else if w["way"].is_object() { next_to(&dev, &w["way"], say, speed) } else { new(&dev, say, speed) }; let _ = fs::remove_dir_all(format!("{WORK}/over"));
     match &r { Ok(_) => log("install: done"), Err(x) => log(&format!("install: {x}")) } r
 }
 fn step(say: Say, t: &str, k: f64) { say(json!({ "text": t, "part": k })); }
 
 /// A whole disk for the system. Nothing of what was on it stays.
-fn new(dev: &str, say: Say) -> Res<Value> {
+fn new(dev: &str, say: Say, speed: CopySpeed) -> Res<Value> {
     let d = disk::all().into_iter().find(|d| d["dev"] == dev).ok_or("This disk is no longer there")?; if d["ro"] == true { return Err("This disk can only be read".into()); } if d["system"] == true || d["stick"] == true { return Err("astraOS runs from this disk now: choose another one".into()); }
     let (size, ss) = (d["size"].as_u64().unwrap_or(0), d["block"].as_u64().unwrap_or(512)); if size < LEAST { return Err("This disk is too small: astraOS needs at least 20 GB".into()); }
     files()?; step(say, "Preparing the disk", 0.01); disk::free(&d)?;
     let f = File::options().read(true).write(true).open(dev).map_err(e("This disk cannot be opened"))?;
     let l = disks::write(&f, size, ss, &[(disks::MIB, disks::BIOS, "BIOS boot"), (1024 * disks::MIB, disks::EFI, "ESP"), (0, disks::LINUX, NAME)]).map_err(e("The disk could not be written"))?; disk::again(&f, dev, 3)?;
-    let note = fill(dev, &f, &l[1], &l[2], Some(dev), say)?; step(say, "Done", 1.0); Ok(json!({ "disk": dev, "part": disk::node(dev, 3), "start": note }))
+    let note = fill(dev, &f, &l[1], &l[2], Some(dev), say, speed)?; step(say, "Done", 1.0); Ok(json!({ "disk": dev, "part": disk::node(dev, 3), "start": note }))
 }
 
 /// Part of a disk for the system: `way` is where nothing is ({at, size}), what
 /// a part gives away ({part, bytes}), or a part whose content is not needed any
 /// more ({onto}). Everything else on the disk stays as it is.
-fn next_to(dev: &str, way: &Value, say: Say) -> Res<Value> {
+fn next_to(dev: &str, way: &Value, say: Say, speed: CopySpeed) -> Res<Value> {
     let get = || disk::all().into_iter().find(|d| d["dev"] == dev).ok_or("This disk is no longer there"); let d = get()?; if d["ro"] == true { return Err("This disk can only be read".into()); } if d["system"] == true || d["stick"] == true { return Err("astraOS runs from this disk now: choose another one".into()); }
     if !uefi() { return Err("This computer was started without UEFI. Choose the USB drive in UEFI mode in the startup menu of the computer.".into()); } files()?; for f in ["startup.efi", "art"] { if !Path::new(&format!("{BOOT}/{f}")).exists() { return Err(format!("This USB drive is incomplete. Create a new one. ({f})")); } }
     step(say, "Preparing the disk", 0.01); disk::free(&d)?; let ss = d["block"].as_u64().unwrap_or(512); let f = File::options().read(true).write(true).open(dev).map_err(e("This disk cannot be opened"))?; let find = |k: &str| d["parts"].as_array().into_iter().flatten().find(|p| p["dev"] == way[k] && p["num"] != 0).cloned().ok_or("This partition is no longer there"); let n = |v: &Value| v.as_u64().unwrap_or(0) / disks::MIB * disks::MIB; let small = || "There is not enough room: astraOS needs at least 20 GB".to_string();
@@ -100,17 +106,17 @@ fn next_to(dev: &str, way: &Value, say: Say) -> Res<Value> {
     } else { (n(&way["at"]), n(&way["size"])) };
     if size < LEAST { return Err(small()); } let bad = e("The disk could not be written"); let b = disks::add(&f, ss, at, 1024 * disks::MIB, disks::EFI, "ESP").map_err(&bad)?; let undo = |f: &File, l: &[u32]| for n in l { let _ = disks::remove(f, ss, *n); };
     let r = match disks::add(&f, ss, at + 1024 * disks::MIB, size - 1024 * disks::MIB, disks::LINUX, NAME) { Ok(r) => r, Err(x) => { undo(&f, &[b.num]); return Err(bad(x)); } };
-    let done = disk::again(&f, dev, r.num).and_then(|_| disk::again(&f, dev, b.num)).and_then(|_| fill(dev, &f, &b, &r, None, say));
+    let done = disk::again(&f, dev, r.num).and_then(|_| disk::again(&f, dev, b.num)).and_then(|_| fill(dev, &f, &b, &r, None, say, speed));
     // (what did not come about is taken away again: the room is there for the next try)
     let note = match done { Ok(v) => v, Err(x) => { undo(&f, &[b.num, r.num]); let _ = disk::again(&f, dev, 0); return Err(x); } }; step(say, "Done", 1.0); Ok(json!({ "disk": dev, "part": disk::node(dev, r.num), "start": note }))
 }
 
 /// Two empty parts become our startup partition and the system. `whole`: the
 /// disk, when all of it is ours.
-fn fill(dev: &str, f: &File, b: &disks::Part, r: &disks::Part, whole: Option<&str>, say: Say) -> Res<Value> {
+fn fill(dev: &str, f: &File, b: &disks::Part, r: &disks::Part, whole: Option<&str>, say: Say, speed: CopySpeed) -> Res<Value> {
     let (boot, root) = (disk::node(dev, b.num), disk::node(dev, r.num)); let from = stick()?; step(say, "Copying astraOS", 0.03);
     disk::format(&root, "ext4", NAME, (0, 0))?; let mut h = Held(vec![]); let at = format!("{WORK}/root"); h.mount(&root, &at, &["-t", "ext4"]).map_err(e("The new system cannot be opened"))?; let to = at.clone();
-    wait(move |tell| { let all = ground::tree::size(from).max(1); ground::tree::Copy::new(&mut |n| tell(n as f64 / all as f64), &|_| false).all(from, Path::new(&to)) }, |k| step(say, "Copying astraOS", 0.04 + 0.8 * k.min(1.0)))?.map_err(|x| { let t = x.to_string(); e(if t.contains(ground::early::ROOT) || x.raw_os_error() == Some(libc::EIO) && crate::device::live() { "The USB drive could not be read completely" } else { "The system could not be copied to the disk" })(t) })?;
+    wait(move |tell| { let all = ground::tree::size(from).max(1); ground::tree::Copy::with_speed(&mut |n| tell(n as f64 / all as f64), &|_| false, speed).all(from, Path::new(&to)) }, |k| step(say, "Copying astraOS", 0.04 + 0.8 * k.min(1.0)))?.map_err(|x| { let t = x.to_string(); e(if t.contains(ground::early::ROOT) || x.raw_os_error() == Some(libc::EIO) && crate::device::live() { "The USB drive could not be read completely" } else { "The system could not be copied to the disk" })(t) })?;
     // what an installed system has otherwise than the one on the stick
     let _ = fs::create_dir_all(format!("{at}/boot/efi")); put(&format!("{at}/etc/machine-id"), format!("{}\n", number()?).as_bytes())?; put(&format!("{at}/etc/fstab"), fstab(&r.uuid.to_lowercase(), &b.uuid.to_lowercase()).as_bytes())?; if crate::start::windows() { put(&format!("{at}/etc/adjtime"), b"0.0 0 0.0\n0\nLOCAL\n")?; } settings(&at);
     step(say, "Making it start", 0.86); disk::format(&boot, "fat", "ESP", (0, 0))?; start(&boot, &at, &mut h)?; if let Some(d) = whole { bios(d)?; }
@@ -122,7 +128,7 @@ fn settings(at: &str) { let (a, b) = ("/etc/NetworkManager/system-connections", 
 fn entered(dev: &str, num: u32) -> Value { crate::start::enter(dev, num, crate::start::WAIT).unwrap_or_else(|x| { log(&format!("install: the choice at the start: {x}")); json!({ "systems": [], "listed": false }) }) }
 
 /// The system anew, the people and what is theirs as before.
-fn over(part: &str, say: Say) -> Res<Value> {
+fn over(part: &str, say: Say, speed: CopySpeed) -> Res<Value> {
     let k = found().into_iter().find(|k| k["part"] == part).ok_or("There is no astraOS on this disk any more")?; let dev = k["disk"].as_str().unwrap_or("").to_string(); files()?; step(say, "Looking at the disk", 0.01);
     let d = disk::all().into_iter().find(|d| d["dev"] == dev.as_str()).ok_or("This disk is no longer there")?; disk::free(&d)?; let _ = sh("fsck.ext4", &["-p", part]);
     let id = d["parts"].as_array().into_iter().flatten().find(|p| p["dev"] == part).and_then(|p| p["num"].as_u64()).and_then(|n| { let f = File::open(&dev).ok()?; disks::table(&f, d["block"].as_u64().unwrap_or(512)).parts.into_iter().find(|p| p.num as u64 == n) }).map(|p| p.uuid.to_lowercase()).filter(|u| !u.is_empty()).ok_or("The partition layout of this disk is not supported")?;
@@ -132,7 +138,7 @@ fn over(part: &str, say: Say) -> Res<Value> {
     let all = ground::tree::size(from); let need = all / 10 * 11 + (512 << 20); let free = crate::update::free(&at); if free < need { return Err(format!("Not enough room: {} GB more must be free on this disk", (need - free) / 1_000_000_000 + 1)); }
     // what they had added, by name
     let mut again: Vec<String> = crate::apt::added(&text(r.join("var/lib/dpkg/status")), &text(r.join("var/lib/apt/extended_states")), &text(from.join("var/lib/dpkg/status"))); again.extend(text(r.join(AGAIN)).lines().map(String::from)); again.sort(); again.dedup(); let was = text(r.join("var/lib/astra/nvidia-driver"));
-    step(say, "Copying astraOS", 0.04); let to = at.clone(); wait(move |tell| ground::early::lay(from, Path::new(&to), tell), |k| step(say, "Copying astraOS", 0.04 + 0.72 * k.min(1.0)))??;
+    step(say, "Copying astraOS", 0.04); let to = at.clone(); wait(move |tell| ground::early::lay_with_speed(from, Path::new(&to), tell, speed), |k| step(say, "Copying astraOS", 0.04 + 0.72 * k.min(1.0)))??;
     // from here on it goes quickly: names are changed, nothing is copied
     step(say, "Keeping what is yours", 0.78); unsafe { libc::sync(); } ground::early::exchange(r)?; settings(&at); let _ = fs::remove_file(r.join("var/lib/astra/nvidia-driver")); if !was.is_empty() { again.push(crate::drivers::NVIDIA.into()); } if again.is_empty() { let _ = fs::remove_file(r.join(AGAIN)); } else { put(&format!("{at}/{AGAIN}"), (again.join("\n") + "\n").as_bytes())?; }
     let _ = fs::create_dir_all(format!("{at}/boot/efi")); let t = text(r.join("etc/fstab")); let l = d["parts"].as_array().cloned().unwrap_or_default(); let boot = k["boot"].as_str().unwrap_or("").to_string(); if !t.contains(" /boot/efi ") { let b = l.iter().find(|p| p["dev"] == boot.as_str()).and_then(|p| p["id"].as_str()).unwrap_or("").to_lowercase(); put(&format!("{at}/etc/fstab"), fstab(&id, &b).as_bytes())?; }
