@@ -18,8 +18,10 @@ pub enum D { Open, With(String), Look, Info, Name, Says(String), Named, Twin, Pa
 enum On { Thing(usize), Pile(&'static str) }
 struct Thing { path: String, name: String, dir: bool, kind: &'static str, time: u64, size: u64, /// where it is, how much of it there is, how much of its name
     at: Motion<4>, gone: bool, /// how deep it lies in a closed pile
-    deep: Option<usize> }
-pub struct Desk { list: Vec<Thing>, spots: BTreeMap<String, [i32; 2]>, piles: Vec<(&'static str, Rect, usize)>, open: BTreeSet<&'static str>, pub sel: BTreeSet<String>, /// the keys are for the desktop
+    deep: Option<usize>, /// an app: its picture and its name
+    app: Option<(String, String)> }
+pub struct Desk { /// where they are when they lie freely: how far from the right and from the top
+    loose: BTreeMap<String, [f32; 2]>, list: Vec<Thing>, spots: BTreeMap<String, [i32; 2]>, piles: Vec<(&'static str, Rect, usize)>, open: BTreeSet<&'static str>, pub sel: BTreeSet<String>, /// the keys are for the desktop
     pub on: bool, /// a frame is drawn: from where, to where, and what was chosen before
     band: Option<([f32; 2], [f32; 2], BTreeSet<String>)>, press: Option<(String, [f32; 2], bool)>, /// taken from here, and the pointer was there
     drag: Option<[f32; 2]>, over: Option<usize>, last: (f64, String), pub pane: Pane, naming: Option<(String, String)>, next: f64, eager: f64, stamp: (u64, usize), size: (i32, i32), typed: (f64, String) }
@@ -28,6 +30,7 @@ const CH: f32 = 108.0;
 const ICON: f32 = 62.0;
 
 pub fn folder() -> PathBuf { crate::conf::home().join("Desktop") }
+fn frees() -> PathBuf { crate::conf::dir().join("desktop-free.json") }
 fn places() -> PathBuf { crate::conf::dir().join("desktop.json") }
 fn kind_of(name: &str, dir: bool) -> &'static str {
     if dir { return "folder"; } let e = name.rsplit_once('.').map_or(String::new(), |x| x.1.to_lowercase());
@@ -37,17 +40,17 @@ fn kind_name(k: &str) -> &'static str { match k { "image" => "Pictures", "video"
 /// A name that is still free in that folder.
 fn free(d: &Path, name: &str) -> PathBuf { let mut p = d.join(name); let (a, b) = match name.rsplit_once('.') { Some((a, b)) if !a.is_empty() && !d.join(name).is_dir() => (a.to_string(), format!(".{b}")), _ => (name.to_string(), String::new()) }; let mut i = 2; while p.symlink_metadata().is_ok() { p = d.join(format!("{a} {i}{b}")); i += 1; } p }
 /// The picture of a file as it is here; one that shows itself (a photograph) has its own shape.
-fn face(b: &Board, t: &Thing) -> (String, bool) { of_kind(b, t.kind, &t.path, &t.name, t.time) }
+fn face(b: &Board, t: &Thing) -> (String, bool) { match &t.app { Some(a) => (a.0.clone(), false), None => of_kind(b, t.kind, &t.path, &t.name, t.time) } }
 fn of_kind(b: &Board, k: &str, path: &str, name: &str, time: u64) -> (String, bool) { match k { "folder" => ("folder".into(), false), "image" if !name.ends_with(".svg") && !name.ends_with(".heic") => (if time > 0 { format!("{path}?{time}") } else { path.into() }, true), "app" => (b.file_icon(path), false), "document" => ("document".into(), false), k => (format!("doc-{k}"), false) } }
 /// The same for any file.
 pub fn picture(b: &Board, path: &str, name: &str, dir: bool, time: u64) -> (String, bool) { of_kind(b, kind_of(name, dir), path, name, time) }
 
 impl Desk {
-    pub fn new(t: Theme) -> Desk { let spots = std::fs::read(places()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default(); Desk { list: vec![], spots, piles: vec![], open: BTreeSet::new(), sel: BTreeSet::new(), on: false, band: None, press: None, drag: None, over: None, last: (-9.0, String::new()), pane: Pane::new(t), naming: None, next: 0.0, eager: 0.0, stamp: (0, 0), size: (0, 0), typed: (-9.0, String::new()) } }
+    pub fn new(t: Theme) -> Desk { let spots = std::fs::read(places()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default(); let loose = std::fs::read(frees()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default(); Desk { loose, list: vec![], spots, piles: vec![], open: BTreeSet::new(), sel: BTreeSet::new(), on: false, band: None, press: None, drag: None, over: None, last: (-9.0, String::new()), pane: Pane::new(t), naming: None, next: 0.0, eager: 0.0, stamp: (0, 0), size: (0, 0), typed: (-9.0, String::new()) } }
     /// Something is being done to the folder: look often for a while.
     fn soon(&mut self, now: f64) { self.eager = now + 6.0; self.next = now + 0.12; self.stamp = (0, 0); }
     pub fn writes(&self) -> bool { self.naming.is_some() }
-    fn keep(&self) { let _ = std::fs::write(places(), serde_json::to_vec(&self.spots).unwrap_or_default()); }
+    fn keep(&self) { let _ = std::fs::write(places(), serde_json::to_vec(&self.spots).unwrap_or_default()); if !self.loose.is_empty() { let _ = std::fs::write(frees(), serde_json::to_vec(&self.loose).unwrap_or_default()); } }
     pub fn tick(&mut self, dt: f32) -> bool { let mut go = self.pane.tick(dt); for t in &mut self.list { go |= t.at.tick(dt); } let n = self.list.len(); self.list.retain(|t| !(t.gone && !t.at.moving)); go | (n != self.list.len()) }
     /// Which of them are chosen, in the order in which they lie.
     fn chosen(&self) -> Vec<String> { self.list.iter().filter(|t| !t.gone && self.sel.contains(&t.path)).map(|t| t.path.clone()).collect() }
@@ -63,7 +66,7 @@ impl Board {
         let d = folder(); let at = std::fs::metadata(&d).and_then(|m| m.modified()).ok().and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |m| m.as_nanos() as u64); let n = self.desk.stamp.1 + 1; if at == self.desk.stamp.0 && n < 8 { self.desk.stamp.1 = n; return; } self.desk.stamp = (at, 0);
         let mut new: Vec<(String, String, bool, u64, u64)> = vec![]; for e in std::fs::read_dir(&d).into_iter().flatten().flatten() { let name = e.file_name().to_string_lossy().into_owned(); if name.starts_with('.') || matches!(name.as_str(), "desktop.ini" | "Thumbs.db") { continue; } let Ok(m) = std::fs::metadata(e.path()).or_else(|_| e.metadata()) else { continue }; new.push((e.path().display().to_string(), name, m.is_dir(), m.modified().ok().and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |m| m.as_secs()), m.len())); }
         let mut ch = false; for t in &mut self.desk.list { match new.iter().position(|n| n.0 == t.path && n.2 == t.dir) { Some(i) if !t.gone => { let n = new.swap_remove(i); if t.time != n.3 || t.size != n.4 { ch = true; (t.time, t.size) = (n.3, n.4); } } _ => if !t.gone { ch = true; t.gone = true; let [x, y, ..] = t.at.x; t.at.go_with([x, y, 0.0, 0.0], Spring::new(0.24, 1.0)); } } }
-        for (path, name, dir, time, size) in new { ch = true; let kind = kind_of(&name, dir); self.desk.list.push(Thing { path, kind, name, dir, time, size, at: Motion::new([f32::NAN, 0.0, 0.0, 0.0]).with(Spring::new(0.4, 0.82)).eps(0.01), gone: false, deep: None }); }
+        for (path, name, dir, time, size) in new { ch = true; let kind = kind_of(&name, dir); let app = if kind == "app" { self.app_behind(&path).map(|a| (a.icon.clone(), a.name.clone())) } else { None }; self.desk.list.push(Thing { app, path, kind, name, dir, time, size, at: Motion::new([f32::NAN, 0.0, 0.0, 0.0]).with(Spring::new(0.4, 0.82)).eps(0.01), gone: false, deep: None }); }
         if ch { let l: BTreeSet<String> = self.desk.list.iter().filter(|t| !t.gone).map(|t| t.path.clone()).collect(); self.desk.sel.retain(|p| l.contains(p)); self.desk_lay(); self.dirty = true; }
     }
     /// Everything into its place.
@@ -82,6 +85,8 @@ impl Board {
             let there: BTreeSet<&String> = self.desk.list.iter().filter(|t| !t.gone).map(|t| &t.name).collect(); let old: Vec<String> = self.desk.spots.keys().filter(|k| !there.contains(k)).cloned().collect(); if old.len() > 200 { for o in old { self.desk.spots.remove(&o); } ch = true; } if ch { self.desk.keep(); }
         }
         for (i, r, deep) in at { let t = &mut self.desk.list[i]; t.deep = deep; let to = match deep { None => [r.x, r.y, 1.0, 1.0], Some(d) => { let d = d.min(3) as f32; [r.x + d * 4.0 - 4.0, r.y - d * 4.0 + 4.0, if d < 3.0 { 1.0 } else { 0.0 }, 0.0] } }; if t.at.x[0].is_nan() { t.at.jump([to[0], to[1], 0.0, 0.0]); } t.at.go_with(to, Spring::new(0.4, 0.82)); }
+        // (freely: those that were put somewhere by hand lie just there)
+        if !piles && sort == "none" && self.conf.desk_free { let (a, ..) = self.desk_grid(); for t in self.desk.list.iter_mut().filter(|t| !t.gone) { if let Some(p) = self.desk.loose.get(&t.name) { let to = [(a.right() - p[0]).clamp(a.x, a.right() - CW).round(), (a.y + p[1]).clamp(a.y, a.bottom() - CH).round(), 1.0, 1.0]; t.at.go_with(to, Spring::new(0.4, 0.82)); } } }
         self.desk.piles = heaps; self.dirty = true;
     }
     /// The chosen shape of a thing: the part that is pressed.
@@ -129,7 +134,8 @@ impl Board {
         let from = self.desk.drag.take(); let into = self.desk.over.take().and_then(|i| self.desk.list.get(i)).map(|t| PathBuf::from(&t.path)); if !self.conf.desk_icons { return; } let (a, cols, rows) = self.desk_grid(); let cell = |x: f32, y: f32| [((a.right() - x) / CW).floor().clamp(0.0, (cols - 1) as f32) as i32, ((y - a.y) / CH).floor().clamp(0.0, (rows - 1) as f32) as i32]; let copy = self.mods[0] || self.foreign;
         let l: Vec<PathBuf> = what.lines().filter(|l| l.starts_with('/')).map(PathBuf::from).collect(); if l.is_empty() { return; } self.desk_focus(true); self.dirty = true;
         if let (Some(f), None) = (from, &into) {
-            if self.conf.desk_piles || self.conf.desk_sort != "none" { return; } let (q, w) = (cell(f[0], f[1]), cell(x, y)); let by = [w[0] - q[0], w[1] - q[1]]; let mine: Vec<String> = l.iter().filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).collect();
+            if self.conf.desk_piles || self.conf.desk_sort != "none" { return; } if self.conf.desk_free { for t in self.desk.list.iter().filter(|t| !t.gone && l.iter().any(|p| p.as_os_str() == t.path.as_str())) { let at = [(t.at.to[0] + x - f[0]).clamp(a.x, a.right() - CW), (t.at.to[1] + y - f[1]).clamp(a.y, a.bottom() - CH)]; self.desk.loose.insert(t.name.clone(), [a.right() - at[0], at[1] - a.y]); } self.desk.keep(); self.desk_lay(); return; }
+            let (q, w) = (cell(f[0], f[1]), cell(x, y)); let by = [w[0] - q[0], w[1] - q[1]]; let mine: Vec<String> = l.iter().filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).collect();
             let mut full: BTreeSet<[i32; 2]> = self.desk.list.iter().filter(|t| !t.gone && !mine.contains(&t.name)).filter_map(|t| self.desk.spots.get(&t.name).copied()).collect();
             for n in mine { let o = self.desk.spots.get(&n).copied().unwrap_or([0, 0]); let to = [(o[0] + by[0]).clamp(0, cols - 1), (o[1] + by[1]).clamp(0, rows - 1)]; let s = near(to, cols, rows, &full); full.insert(s); self.desk.spots.insert(n, s); } self.desk.keep(); self.desk_lay(); return;
         }
@@ -138,11 +144,13 @@ impl Board {
         if go.is_empty() { return; } self.desk.keep(); self.desk.sel = go.iter().map(|g| g.1.display().to_string()).collect(); self.desk.soon(self.now); if self.large(go.iter().map(|g| g.0.clone()).collect(), &d, !copy) { return; } self.host.job(move || for (p, to) in go { bring(&p, &to, copy); });
     }
 
+    pub fn desk_soon(&mut self) { let n = self.now; self.desk.soon(n); }
     fn desk_sorts(&self, a: &mut Acts) -> Item { let now = self.conf.desk_sort.clone(); let mut one = |k: &str, n: &str| item(&t(n), a.on(Msg::Conf("desk_sort".into(), k.into()))).on(now == k); let v = vec![one("none", "None"), line(), one("name", "Name"), one("kind", "Kind"), one("date", "Date"), one("size", "Size")]; item(&t("Sort By"), 0).sym("sort-ascending").sub(v) }
     /// The desktop as a whole: for its menu.
     pub fn desk_ways(&self, a: &mut Acts) -> Vec<Item> {
         let mut v = vec![]; let n = self.clip_files().len(); if n > 0 { v.push(item(&if n == 1 { t("Paste") } else { tf("Paste {} Items", &n.to_string()) }, a.on(Msg::Desk(D::Paste))).sym("clipboard").keys("cmd+v")); }
-        let (on, pl) = (self.conf.desk_icons, self.conf.desk_piles); if on { v.push(item(&t("Use Stacks"), a.on(Msg::Conf("desk_piles".into(), (!pl).into()))).sym("stack").on(pl)); v.push(self.desk_sorts(a)); if !pl && self.conf.desk_sort == "none" { v.push(item(&t("Clean Up"), a.on(Msg::Desk(D::Tidy))).sym("squares-four")); } }
+        let (on, pl) = (self.conf.desk_icons, self.conf.desk_piles); if on { v.push(item(&t("Use Stacks"), a.on(Msg::Conf("desk_piles".into(), (!pl).into()))).sym("stack").on(pl)); v.push(self.desk_sorts(a)); if !pl && self.conf.desk_sort == "none" { v.push(item(&t("Place Freely"), a.on(Msg::Conf("desk_free".into(), (!self.conf.desk_free).into()))).sym("arrows-out-cardinal").on(self.conf.desk_free)); v.push(item(&t("Clean Up"), a.on(Msg::Desk(D::Tidy))).sym("squares-four")); } }
+        if !self.conf.widget_at.is_empty() { v.push(item(&t("Line Up Widgets"), a.on(Msg::Conf("widget_at".into(), serde_json::json!({})))).sym("columns")); }
         v.push(item(&t("Show Files Here"), a.on(Msg::Conf("desk_icons".into(), (!on).into()))).sym("eye").on(on)); v
     }
     fn desk_items(&self, a: &mut Acts) -> Vec<Item> {
@@ -165,7 +173,7 @@ impl Board {
             D::Petal => self.petal_open(l), D::Copy => if !l.is_empty() { self.copy(l.join("\n")); },
             D::Paste if { let l: Vec<PathBuf> = self.clip_files().iter().map(PathBuf::from).collect(); self.large(l, &folder(), false) } => {}
             D::Paste => { let g: Vec<(PathBuf, PathBuf)> = self.clip_files().iter().map(|p| (PathBuf::from(p), free(&folder(), p.rsplit('/').next().unwrap_or("")))).collect(); self.desk.sel = g.iter().map(|g| g.1.display().to_string()).collect(); self.desk.soon(now); self.host.job(move || for (p, to) in g { bring(&p, &to, true); }); }
-            D::Tidy => { let mut l: Vec<&Thing> = self.desk.list.iter().filter(|t| !t.gone).collect(); l.sort_by(|a, b| (a.at.to[0] as i32, b.at.to[1] as i32).cmp(&(b.at.to[0] as i32, a.at.to[1] as i32)).reverse()); let rows = self.desk_grid().2; self.desk.spots = l.iter().enumerate().map(|(i, t)| (t.name.clone(), [i as i32 / rows, i as i32 % rows])).collect(); self.desk.keep(); self.desk_lay(); }
+            D::Tidy => { self.desk.loose.clear(); let _ = std::fs::remove_file(frees()); let mut l: Vec<&Thing> = self.desk.list.iter().filter(|t| !t.gone).collect(); l.sort_by(|a, b| (a.at.to[0] as i32, b.at.to[1] as i32).cmp(&(b.at.to[0] as i32, a.at.to[1] as i32)).reverse()); let rows = self.desk_grid().2; self.desk.spots = l.iter().enumerate().map(|(i, t)| (t.name.clone(), [i as i32 / rows, i as i32 % rows])).collect(); self.desk.keep(); self.desk_lay(); }
             D::Pile(k) => { if !self.desk.open.remove(k) { self.desk.open.insert(k); } self.desk_lay(); }
             D::New => { if !self.conf.desk_icons { let p = free(&folder(), &t("New Folder")); let _ = std::fs::create_dir_all(&p); self.open_file(&folder().display().to_string()); return; } let p = free(&folder(), &t("New Folder")); if std::fs::create_dir_all(&p).is_err() { return; } let p = p.display().to_string(); self.desk_focus(true); self.desk.sel = [p].into(); self.desk.next = 0.0; self.desk.stamp = (0, 0); self.desk_look(); self.desk_do(D::Name); }
         }
@@ -212,7 +220,7 @@ impl Board {
             c.with(|c| { c.fade(a); match gfx::assets::fetch(&f, 128.0) {
                 Ok(i) if own => { let k = ((ICON + 6.0) / i.w as f32).min(ICON / i.h as f32); let r = q.mid((i.w as f32 * k).round().max(8.0), (i.h as f32 * k).round().max(8.0)); c.shadow(r, 5.0, 7.0, 2.0, black(0.32), true); c.image(&i, None, r, 5.0, None); c.ring(r, 5.0, 1.0, white(0.75)); }
                 Ok(i) => c.image(&i, None, q, 0.0, None), Err(wait) => if !wait || own { if let Ok(i) = gfx::assets::fetch(if own { "doc-image" } else { "document" }, 128.0) { c.image(&i, None, q, 0.0, None); } } } });
-            if n > 0.01 && naming.as_ref() != Some(&t.path) { words(c, &t.name, x, y + ICON + 12.0, n.min(1.0) * a, sel); } c.fluid = keep;
+            if n > 0.01 && naming.as_ref() != Some(&t.path) { words(c, t.app.as_ref().map_or(&t.name, |a| &a.1), x, y + ICON + 12.0, n.min(1.0) * a, sel); } c.fluid = keep;
         }
         for (k, r, n) in &self.desk.piles { let q = rect(r.x + (CW - ICON) / 2.0, r.y + 7.0, ICON, ICON); if self.desk.open.contains(k) { let g = q.mid(46.0, 46.0); c.fill(g, 23.0, black(0.28)); c.ring(g, 23.0, 1.0, white(0.35)); c.symbol("caret-down.bold", g.mid(20.0, 20.0), white(1.0)); } else if *n > 1 { let s = gfx::text(&n.to_string(), &Style::new(11.5, 650), &Lay::default()); let w = (s.w + 11.0).max(20.0); let b = rect(q.right() - w * 0.55, q.y - 5.0, w, 20.0); c.fill(b, 10.0, black(0.62)); c.ring(b, 10.0, 1.0, white(0.25)); c.text(&s, b.cx() - s.w / 2.0, b.cy() - s.h / 2.0, white(1.0)); } words(c, &t(kind_name(k)), r.x, r.y + ICON + 12.0, 1.0, false); }
         if let Some((a, b, _)) = &self.desk.band { let r = rect(a[0].min(b[0]), a[1].min(b[1]), (b[0] - a[0]).abs(), (b[1] - a[1]).abs()); if r.w + r.h > 3.0 { let keep = c.fluid; c.fluid = true; c.fill(r, 3.0, white(0.16)); c.ring(r, 3.0, 1.0, white(0.6)); c.fluid = keep; } }

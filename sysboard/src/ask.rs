@@ -74,6 +74,7 @@ impl Board {
             "show_app" => { if let Some(a) = v.as_str() { self.show_app(a); } }
             "quiet_for" => { let m = v.as_u64().unwrap_or(0) as u32; self.quiet_for(m); }
             "limit_more" | "limit_none" => { let a = s(v); self.usage_more(&a, k == "limit_none"); }
+            "desk_app" => { if let Some(p) = v.as_str().and_then(|a| self.apps.get(a)).map(|a| a.path.clone()).filter(|p| p.exists()) { let d = crate::desk::folder(); let _ = std::fs::create_dir_all(&d); let to = d.join(p.file_name().unwrap_or_default()); if to.symlink_metadata().is_err() { let _ = std::os::unix::fs::symlink(&p, &to); } self.desk_soon(); } }
             "new_folder" => self.desk_do(crate::desk::D::New),
             "empty_trash" => self.dialog("trash-full", &t("Empty the trash?"), &t("Its contents will be permanently deleted. This cannot be undone."), &t("Empty Trash"), true, Msg::Conf("empty_trash_now".into(), Value::Null)), "empty_trash_now" => { let d = crate::conf::home().join(".local/share/Trash"); if !self.host.demo { for x in ["files", "info"] { let p = d.join(x); let _ = std::fs::remove_dir_all(&p); let _ = std::fs::create_dir_all(&p); } } self.close_panels(); }
             "power_ask" => self.off_open(true),

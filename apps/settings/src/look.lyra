@@ -69,7 +69,7 @@ component dock() { leaf("Desktop & Dock", none) {
     }
     group("Desktop") {
         setting("Show files on the desktop", symbol: "files.fill", color: hue.blue, sub: "Shows the contents of the Desktop folder") { toggle(conf.desk_icons) { v in put("desk_icons", v) } }
-        if conf.desk_icons { setting("Stacks", symbol: "stack.fill", color: hue.indigo, sub: "Group files on the desktop by kind") { toggle(conf.desk_piles) { v in put("desk_piles", v) } }
+        if conf.desk_icons { setting("Stacks", symbol: "stack.fill", color: hue.indigo, sub: "Group files on the desktop by kind") { toggle(conf.desk_piles) { v in put("desk_piles", v) } }; setting("Place files freely", symbol: "arrows-out-cardinal.bold", color: hue.teal, sub: "Without rows and columns") { toggle(conf.desk_free) { v in put("desk_free", v) } }
             setting("Sort by", symbol: "sort-ascending.bold", color: hue.grey) { picker([[id: "none", name: "None"], [id: "name", name: "Name"], [id: "kind", name: "Kind"], [id: "date", name: "Date"], [id: "size", name: "Size"]], conf.desk_sort) { v in put("desk_sort", v) } } }
         setting("Quit apps with their last window", symbol: "x-circle.fill", color: hue.red, sub: "Apps from others would otherwise stay open in the background") { toggle(conf.close_ends) { v in put("close_ends", v) } }
         more("Widgets", "squares-four.fill", hue.orange, "widgets", str(conf.widgets?.count ?? 0)); setting("Battery percentage in the bar", symbol: "battery-high.fill", color: hue.green) { toggle(conf.bar_percent) { v in put("bar_percent", v) } } }

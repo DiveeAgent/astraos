@@ -43,6 +43,8 @@ pub struct Conf {
     pub face: String, /// what was said once and need not be said again
     pub told: Vec<String>, pub quiet_apps: Vec<String>, pub launched: Vec<String>, pub corners: [String; 4], /// emoji and signs used lately
     pub signs: Vec<String>, /// what lies on the desktop is shown; its order (none, name, kind, date, size); in piles by its kind
+    /// widgets that were put somewhere by hand: how far from the left and from the bar; files on the desktop without rows
+    pub widget_at: std::collections::BTreeMap<String, [f32; 2]>, pub desk_free: bool,
     pub desk_icons: bool, pub desk_sort: String, pub desk_piles: bool, /// which app opens a kind of file, where the user has chosen another
     pub openers: std::collections::BTreeMap<String, String>, /// the screen comes closer with Super and the wheel; how large the pointer is; it grows while it is shaken
     pub zoom: bool, pub pointer: f32, pub shake: bool, /// other colours (gray, red, green, blue, invert, strong) and how much of them
@@ -66,7 +68,7 @@ impl Default for Conf {
             lang: "en".into(), region: "US".into(), zone: "America/New_York".into(), keys: "us".into(), layouts: vec![], h24: false, city: "New York".into(), place: [40.71, -74.01],
             mode: String::new(), screens: String::new(), screen_main: String::new(), screen_lay: Default::default(), screen_modes: Default::default(), screen_tint: Default::default(), hdr: false, hdr_white: crate::hdr::WHITE, focus: false, night: false, night_warm: 0.5, sound_ui: true, natural: true, tap_click: true, right_corner: true, mouse_speed: 0.5, mouse_flat: false, close_ends: true, cursor: String::new(), cursor_color: String::new(), screen_battery: 300, screen_plugged: 600, sleep_battery: 900, sleep_plugged: 0, finger: true, lock_wait: 0, lid_battery: "sleep".into(), lid_plugged: "sleep".into(), power_key: "ask".into(), saver: "flow".into(), saver_after: 300,
             miria: true, miria_model: "medium".into(), miria_voice: true, miria_web: true, dictation: true, search: "https://www.google.com/search?q=".into(),
-            petal: "always".into(), hand: false, clip_share: false, developer: false, updates_auto: true, updates_wait: 0.0, done: false, face: String::new(), told: vec![], quiet_apps: vec![], launched: vec![], corners: Default::default(), signs: vec![], desk_icons: true, desk_sort: "none".into(), desk_piles: false, openers: Default::default(),
+            petal: "always".into(), hand: false, clip_share: false, developer: false, updates_auto: true, updates_wait: 0.0, done: false, face: String::new(), told: vec![], quiet_apps: vec![], launched: vec![], corners: Default::default(), signs: vec![], widget_at: Default::default(), desk_free: false, desk_icons: true, desk_sort: "none".into(), desk_piles: false, openers: Default::default(),
             zoom: true, pointer: 1.0, shake: true, filter: String::new(), filter_how: 1.0, sticky: false, flash: false, loud: false, usage: true, limits: Default::default(),
             lock_font: "Poppins".into(), lock_weights: Default::default(), film_mic: false, swaps: [("(c)", "©"), ("(r)", "®"), ("(tm)", "™"), ("...", "…"), ("->", "→")].map(|(a, b)| (a.into(), b.into())).to_vec(), dots: true, caps: false, quiet_plan: false, quiet_from: 22 * 60, quiet_to: 7 * 60, quiet_days: [true; 7], quiet_auto: false, quiet_until: 0.0, loud_apps: vec![], }
     }
