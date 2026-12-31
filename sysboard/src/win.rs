@@ -17,7 +17,8 @@ pub struct Win {
     pub id: u32, pub gen: u32, pub owner: Owner, pub app: String, pub title: String, pub spec: Spec, pub ui: Ui, pub acts: crate::pane::Acts,
     pub r: Rect, pub at: Motion<4>, pub open: Anim, pub dying: bool, pub min: bool, pub down: Anim, pub focus: Anim, pub lift: Anim, pub old: Option<Rect>, pub fit: Fit, pub space: i32, /// stays over the others, on every desktop
     pub above: bool, /// by which name its place is kept
-    pub stay: String, /// made little: how it was before (place, smallest size, whether it was above)
+    pub stay: String, /// where it waits while another app has the desk
+    pub little_at: crate::aside::Little, /// made little: how it was before (place, smallest size, whether it was above)
     pub little: Option<(Rect, (f32, f32), bool)>, /// when it came to the front: the largest has the keys
     pub turn: u64, pub ready: bool, /// the glass under the three buttons: there while something lies below them
     /// the newest picture of a film that was drawn here
@@ -41,7 +42,7 @@ pub const RADIUS: f32 = 14.0;
 impl Win {
     pub fn new(id: u32, owner: Owner, app: &str, spec: Spec, r: Rect, theme: Theme) -> Win {
         let mut open = Anim::at(0.0).with(Spring::new(0.42, 0.72)); open.set(0.0);
-        Win { id, gen: 0, owner, app: app.into(), title: spec.title.clone(), ui: Ui::plain(r.w, r.h, theme), acts: Default::default(), spec, r, at: Motion::new(r.arr()).with(Spring::new(0.42, 0.76)).eps(0.05), open, dying: false, min: false, down: Anim::at(0.0).with(Spring::new(0.46, 0.86)), focus: Anim::at(0.0).with(Spring::SMOOTH), lift: Anim::at(0.0).with(Spring::new(0.3, 0.7)), old: None, fit: Fit::Free, space: 0, above: false, stay: String::new(), little: None, turn: 0, ready: false, films: 0, veil: Anim::at(0.0).with(Spring::new(0.3, 0.8)), lights: Anim::at(0.0).with(Spring::QUICK), hold: (0, Anim::at(0.0), Default::default()), age: 0.0, img: None, rend: Renderer::fast(), behind: vec![], damage: Region::default(), px: (0, 0), theme, way: None }
+        Win { id, gen: 0, owner, app: app.into(), title: spec.title.clone(), ui: Ui::plain(r.w, r.h, theme), acts: Default::default(), spec, r, at: Motion::new(r.arr()).with(Spring::new(0.42, 0.76)).eps(0.05), open, dying: false, min: false, down: Anim::at(0.0).with(Spring::new(0.46, 0.86)), focus: Anim::at(0.0).with(Spring::SMOOTH), lift: Anim::at(0.0).with(Spring::new(0.3, 0.7)), old: None, fit: Fit::Free, space: 0, above: false, stay: String::new(), little_at: Default::default(), little: None, turn: 0, ready: false, films: 0, veil: Anim::at(0.0).with(Spring::new(0.3, 0.8)), lights: Anim::at(0.0).with(Spring::QUICK), hold: (0, Anim::at(0.0), Default::default()), age: 0.0, img: None, rend: Renderer::fast(), behind: vec![], damage: Region::default(), px: (0, 0), theme, way: None }
     }
     /// The first content is there: now it may appear.
     pub fn show(&mut self, v: View) { self.ui.set(v); self.appear(); }
@@ -50,7 +51,7 @@ impl Win {
     pub fn go(&mut self, r: Rect) { self.r = r; self.at.go_with(r.arr(), Spring::new(0.42, 0.76)); }
     pub fn put(&mut self, r: Rect) { self.r = r; self.at.jump(r.arr()); }
     pub fn seen(&self) -> bool { self.ready && !self.min && !self.dying }
-    pub fn tick(&mut self, dt: f32) -> bool { self.age += dt; if self.way.is_none() && self.ready && self.lit() { let v = (self.ui.under(46.0, 26.0) > 3.0) as u8 as f32; if self.veil.goal() != v { self.veil.set(v); } } self.at.tick(dt) | self.open.tick(dt) | self.down.tick(dt) | self.focus.tick(dt) | self.lift.tick(dt) | self.lights.tick(dt) | self.veil.tick(dt) | self.hold.1.tick(dt) | self.hold.2.tick(dt) | (self.way.is_none() && self.ready && self.ui.tick(dt)) }
+    pub fn tick(&mut self, dt: f32) -> bool { self.age += dt; if self.way.is_none() && self.ready && self.lit() { let v = (self.ui.under(46.0, 26.0) > 3.0) as u8 as f32; if self.veil.goal() != v { self.veil.set(v); } } self.at.tick(dt) | self.little_at.tick(dt) | self.open.tick(dt) | self.down.tick(dt) | self.focus.tick(dt) | self.lift.tick(dt) | self.lights.tick(dt) | self.veil.tick(dt) | self.hold.1.tick(dt) | self.hold.2.tick(dt) | (self.way.is_none() && self.ready && self.ui.tick(dt)) }
     /// What was painted is lost: once more from the beginning.
     pub fn anew(&mut self) { self.img = None; self.rend.forget(); self.px = (0, 0); self.ui.dirty = true; }
     /// Paint the content, if it has changed. true: the surface is new.

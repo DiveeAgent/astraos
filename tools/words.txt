@@ -835,3 +835,4 @@ Above the first
 Below the first
 Full
 Limited
+Classic blur

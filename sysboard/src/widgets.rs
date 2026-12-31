@@ -51,7 +51,7 @@ fn power(s: &crate::host::Sys) -> View { let v = s.battery.unwrap_or(1.0); let m
 
 impl Board {
     pub fn widgets_view(&mut self) {
-        let tm = self.time; let mut v = vec![]; let mut loose: Vec<View> = vec![]; let s = sky::now(); let gaps = self.dock.gaps(&self.conf); let hand = self.widgets.held.as_ref().and_then(|h| Some((h.0.clone(), h.3?))); let mut a = Acts::default();
+        let tm = self.time; let mut v = vec![]; let mut loose: Vec<View> = vec![]; let s = sky::now(); let gaps = self.desk_gaps(); let hand = self.widgets.held.as_ref().and_then(|h| Some((h.0.clone(), h.3?))); let mut a = Acts::default();
         for w in self.conf.widgets.clone() { let x = match w.as_str() { "weather" => weather(&s, true).size(Z * 2.0 + 14.0, Z).press(0.97).tap(a.on(Msg::Open("weather".into()))), "weather-small" => small_weather(&s, a.on(Msg::Open("weather".into()))), "calendar" => small_day(&tm, &self.agenda, self.theme.dark, a.on(Msg::Open("calendar".into())), a.on(Msg::Start("calendar".into(), "new".into()))), "month" => month(&tm, 0, &mut a).pad(16.0).w(Z * 2.0 + 14.0).round(26.0).glass(Glass::Panel).border(1.0, Tone::Line), "clock" => clock(&tm).press(0.97).tap(a.on(Msg::Open("clock".into()))), "battery" => power(&self.host.sys), _ => continue }.shadow(26.0, 10.0, black(0.25)).key(("w", &w)).trans(Trans::Zoom);
             let pair = [("weather-small", "weather"), ("calendar", "month")].into_iter().find(|p| p.0 == w || p.1 == w); let mut m = vec![]; if let Some((s, l)) = pair { for (id, n) in [(s, "Small"), (l, "Large")] { let on = id == w; m.push(item(&t(n), if on { 0 } else { let l: Vec<String> = self.conf.widgets.iter().filter(|x| *x != id).map(|x| if *x == w { id.to_string() } else { x.clone() }).collect(); a.on(Msg::Conf("widgets".into(), serde_json::json!(l))) }).on(on)); } m.push(line()); }
             m.push(item(&t("Edit Widgets…"), a.on(Msg::Settings("widgets".into()))).sym("squares-four")); m.push(item(&t("Remove"), a.on(Msg::Conf("widgets".into(), serde_json::json!(self.conf.widgets.iter().filter(|x| **x != w).collect::<Vec<_>>())))).sym("trash")); let x = x.ctx(m);
@@ -62,8 +62,8 @@ impl Board {
         let v = row().gap(14.0).align(Side::Start).kids(cols).pad4(22.0 + l, 18.0, 0.0, 0.0); let r = rect(0.0, crate::bar::H, self.w, self.h - crate::bar::H); self.widgets.pane.view(r, |o| { *o = a; pile().fill().add(column().fill().add(v)).kids(loose) });
     }
     /// Where it is on the screen, below the bar.
-    fn widget_rect(&self, w: &str) -> Option<gfx::Rect> { let r = self.widgets.pane.ui.rect_of(key_of(w))?; let l = self.dock.gaps(&self.conf)[0]; Some(match self.conf.widget_at.get(w) { Some(p) => { let p = fit([p[0] + l, p[1]], [r.w, r.h], self.widget_room()); rect(p[0], p[1], r.w, r.h) } None => r }) }
-    fn widget_room(&self) -> gfx::Rect { let [l, r, d] = self.dock.gaps(&self.conf); rect(l + 4.0, 4.0, self.w - l - r - 8.0, self.h - crate::bar::H - d - 8.0) }
+    fn widget_rect(&self, w: &str) -> Option<gfx::Rect> { let r = self.widgets.pane.ui.rect_of(key_of(w))?; let l = self.desk_gaps()[0]; Some(match self.conf.widget_at.get(w) { Some(p) => { let p = fit([p[0] + l, p[1]], [r.w, r.h], self.widget_room()); rect(p[0], p[1], r.w, r.h) } None => r }) }
+    fn widget_room(&self) -> gfx::Rect { let [l, r, d] = self.desk_gaps(); rect(l + 4.0, 4.0, self.w - l - r - 8.0, self.h - crate::bar::H - d - 8.0) }
     fn widget_fit(&self, w: &str, p: [f32; 2]) -> [f32; 2] { let z = self.widgets.pane.ui.rect_of(key_of(w)).map_or([Z, Z], |r| [r.w, r.h]); fit(p, z, self.widget_room()) }
     /// The pointer is pressed on one of them: it may be a tap, or the start of a move.
     pub fn widget_down(&mut self, x: f32, y: f32) { let y = y - crate::bar::H; self.widgets.held = self.conf.widgets.iter().rev().find_map(|w| self.widget_rect(w).filter(|r| r.has(x, y)).map(|r| (w.clone(), [x - r.x, y - r.y], [x, y], None))); }
@@ -71,12 +71,12 @@ impl Board {
     pub fn widget_drag(&mut self, x: f32, y: f32) -> bool {
         let y = y - crate::bar::H; let Some((w, by, from, at)) = self.widgets.held.clone() else { return false }; if at.is_none() { if (x - from[0]).hypot(y - from[1]) < 7.0 { return false; }
             // (the others stay where they are)
-            self.widgets.pane.ui.cancel(); let l = self.dock.gaps(&self.conf)[0]; for w in self.conf.widgets.clone() { if let Some(r) = self.widget_rect(&w) { self.conf.widget_at.entry(w).or_insert([r.x - l, r.y]); } } }
+            self.widgets.pane.ui.cancel(); let l = self.desk_gaps()[0]; for w in self.conf.widgets.clone() { if let Some(r) = self.widget_rect(&w) { self.conf.widget_at.entry(w).or_insert([r.x - l, r.y]); } } }
         let p = self.widget_fit(&w, [x - by[0], y - by[1]]); if let Some(h) = &mut self.widgets.held { h.3 = Some(p); } self.stale = true; true
     }
     /// It is let go: beside another one, or at the edge, it finds the same line.
     pub fn widget_up(&mut self) -> bool {
-        let Some((w, _, _, Some(p))) = self.widgets.held.take() else { return false }; let me = self.widget_rect(&w).unwrap_or(rect(0.0, 0.0, Z, Z)); let room = self.widget_room(); let l = self.dock.gaps(&self.conf)[0];
+        let Some((w, _, _, Some(p))) = self.widgets.held.take() else { return false }; let me = self.widget_rect(&w).unwrap_or(rect(0.0, 0.0, Z, Z)); let room = self.widget_room(); let l = self.desk_gaps()[0];
         let (mut xs, mut ys) = (vec![l + 22.0, room.right() - 14.0 - me.w], vec![18.0, room.bottom() - 10.0 - me.h]); for o in self.conf.widgets.iter().filter(|o| **o != w) { if let Some(r) = self.widget_rect(o) { xs.extend([r.x, r.right() - me.w, r.right() + 14.0, r.x - 14.0 - me.w]); ys.extend([r.y, r.bottom() - me.h, r.bottom() + 14.0, r.y - 14.0 - me.h]); } }
         let near = |v: f32, l: &[f32]| l.iter().copied().filter(|x| (x - v).abs() < 12.0).min_by(|a, b| (a - v).abs().total_cmp(&(b - v).abs())).unwrap_or(v).round(); let to = [near(p[0], &xs), near(p[1], &ys)];
         self.conf.widget_at.insert(w, [to[0] - l, to[1]]); self.conf.save(); self.stale = true; true

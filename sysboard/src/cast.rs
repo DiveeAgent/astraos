@@ -51,7 +51,7 @@ impl Board {
     /// Where on the screen it lies, in its dots.
     fn cast_place(&self, w: What) -> Option<gfx::IRect> { let all = self.screen.rect(); let What::Win(id) = w else { return Some(all) }; let r = self.wins.iter().find(|w| w.id == id && !w.dying)?.r; let k = self.scale; Some(gfx::irect((r.x * k).round() as i32, (r.y * k).round() as i32, (r.right() * k).round() as i32, (r.bottom() * k).round() as i32).and(&all)) }
     /// A window alone is only shown while nothing else lies over it: others are not to see what was not chosen.
-    fn cast_clear(&self, id: u32) -> bool { let Some(i) = self.wins.iter().position(|w| w.id == id) else { return false }; let w = &self.wins[i]; w.seen() && !self.mission_on && (w.space == self.space || w.above) && !self.wins[i + 1..].iter().any(|o| o.seen() && (o.space == self.space || o.above) && { let (a, b) = (w.now(), o.now()); a.x < b.right() && b.x < a.right() && a.y < b.bottom() && b.y < a.bottom() }) }
+    fn cast_clear(&self, id: u32) -> bool { let Some(i) = self.wins.iter().position(|w| w.id == id) else { return false }; let w = &self.wins[i]; w.seen() && !w.little_at.on() && !self.mission_on && (w.space == self.space || w.above) && !self.wins[i + 1..].iter().any(|o| o.seen() && !o.little_at.on() && (o.space == self.space || o.above) && { let (a, b) = (w.now(), o.now()); a.x < b.right() && b.x < a.right() && a.y < b.bottom() && b.y < a.bottom() }) }
     pub fn cast_tick(&mut self) {
         if self.cast.0.is_empty() { return; } ui::later(EACH); let mut l = std::mem::take(&mut self.cast.0); let dark = self.lock.on; let mut end = vec![];
         for c in &mut l {
