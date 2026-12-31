@@ -9,6 +9,7 @@ use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use crate::c;
+use crate::io_pressure::Pacer;
 
 /// How many bytes the files below have.
 pub fn size(p: &Path) -> u64 { let mut n = 0; for f in fs::read_dir(p).into_iter().flatten().flatten() { let Ok(m) = f.metadata() else { continue }; n += if m.is_dir() { 4096 + size(&f.path()) } else if m.is_file() { m.len() } else { 512 }; } n }
@@ -104,6 +105,7 @@ fn copy_file(
     destination: &Path,
     total: &mut u64,
     pending_sync: &mut u64,
+    pacer: &mut Pacer,
     tell: &mut dyn FnMut(u64),
 ) -> io::Result<u64> {
     let mut buffer = vec![0u8; COPY_BUFFER];
@@ -121,6 +123,7 @@ fn copy_file(
         *total += n as u64;
         *pending_sync += n as u64;
         tell(*total);
+        pacer.pace(n);
 
         if *pending_sync >= SYNC_INTERVAL {
             syncfs_retry(output, destination)?;
@@ -157,6 +160,7 @@ pub struct Copy<'a> {
     links: HashMap<(u64, u64), PathBuf>,
     n: u64,
     pending_sync: u64,
+    pacer: Pacer,
 }
 
 impl<'a> Copy<'a> {
@@ -167,6 +171,7 @@ impl<'a> Copy<'a> {
             links: HashMap::new(),
             n: 0,
             pending_sync: 0,
+            pacer: Pacer::new(),
         }
     }
 
@@ -272,6 +277,7 @@ impl<'a> Copy<'a> {
                 destination,
                 &mut self.n,
                 &mut self.pending_sync,
+                &mut self.pacer,
                 self.tell,
             )?;
         } else {
